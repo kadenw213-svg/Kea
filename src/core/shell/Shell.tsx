@@ -100,7 +100,7 @@ function useWidth() {
 function Page({ children, kind = '' }: { children: React.ReactNode; kind?: string }) {
   const own = usePackAsk(kind);
   const start = (text: string) => {
-    if (own) return own.send(text);
+    if (own?.send) return own.send(text);
     const id = newChatTab(activeSpaceName());
     whenReady(id, () => void ask(id, text));
   };

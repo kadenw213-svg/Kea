@@ -203,6 +203,23 @@
     const asks = async () => (await take(window.api.jobs.list({ all: true }))).some((x) => x.id === j.id && x.waiting);
     for (let i = 0; i < 300 && !(await asks()); i++) await sleep(200);
   });
+  // (The approved pipeline, run once on the stand-in: the dashboard and its map have a run with its steps.)
+  if (cfg.pipeline && window.api.pipelinesPack) {
+    await made('a pipeline run', async () => {
+      await take(window.api.pipelinesPack.op('run', { dir: cfg.pipeline }));
+      const ended = async () => {
+        const g = await take(window.api.pipelinesPack.op('get', { dir: cfg.pipeline }));
+        return g.last && g.last.state !== 'running' && g.last.state !== 'paused' ? g.last : null;
+      };
+      let last = null;
+      for (let i = 0; i < 300 && !(last = await ended()); i++) await sleep(200);
+      if (!last || last.state !== 'done') throw new Error(last ? `it ended ${last.state}: ${last.error || ''}` : 'it did not end');
+    });
+    await step(`${dn}-data-pipelines`, async () => {
+      need(tid('place-studio'), 'Pipelines').click();
+      need(await waitFor(() => tid('pd-run') && qa('[data-testid="pd-row"]').length >= 2, 8000), 'the dashboard with both pipelines and the run');
+    }, 1200);
+  }
   await step(`${dn}-data-alerts`, async () => {
     need(tids('place-').find((b) => /alerts|notifications/.test(b.dataset.testid)), 'Alerts').click();
     need(await waitFor(() => tid('outbox-item') && tid('needs-jobs'), 8000), 'the job’s question and the post in the outbox');
@@ -251,6 +268,15 @@
       opened.push(id);
       need(await waitFor(() => window.__kea.editorRegistry.get(id), 30000), `the ${f.kind} editor`);
     }, f.settle || 2000);
+    if (f.as === 'pipeline') {
+      // (The map by itself, the chat beside it folded, with a step picked: its instructions and what it handed on.)
+      await step(`${en}-editor-pipeline-step`, async () => {
+        if (q('.file-chat')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'J', ctrlKey: true, shiftKey: true, bubbles: true }));
+        await waitFor(() => !q('.file-chat'), 3000);
+        need(tid('pipeline-step'), 'a step on the map').click();
+        need(await waitFor(() => tid('pipeline-step-detail'), 5000), 'the step’s instructions');
+      }, 900);
+    }
     if (f.sidebar) {
       // (The file's chat beside it: Ctrl+Shift+J; then the Context panel beside both.)
       await step(`${en}-editor-${f.as}-chat`, async () => {

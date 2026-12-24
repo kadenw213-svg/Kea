@@ -1,5 +1,4 @@
-// Pipelines code audit 2026-12-05, the web side (electron/pipelines/{net,web,limiter,credAdapter}.cjs and
-// electron/core/connect/credentials.cjs). Each test reproduces one finding against a local test server; none reaches the internet.
+// Pipelines code audit 2026-12-05, the web side (electron/core/connect/{net,web,limiter,credAdapter,credentials}.cjs). Each test reproduces one finding against a local test server; none reaches the internet.
 //   node --test packs/pipelines/test/audit-web.test.mjs
 // - H1: a key sent in the query string never shows in the log, the items, an error, or a URL that leaves net.cjs; the
 //   Connection (not the step) decides where its key goes; the YouTube step's key stays out of what it gives.
@@ -107,13 +106,6 @@ test('H1: the main process masks every saved secret in text (credentials.mask th
   } finally {
     cred._setStoreForTests(null);
   }
-});
-
-test('H1: the YouTube Ideas step doesn’t force the key into the address', () => {
-  const src = fs.readFileSync(path.resolve(here, '../lib/nodes/web.ts'), 'utf8');
-  const call = /registerRun\('ideas-youtube'[\s\S]*?web\('http', \{([^}]*)\}/.exec(src)?.[1] || '';
-  assert.ok(call, 'found the YouTube request');
-  assert.doesNotMatch(call, /authType: 'query'/, 'the step itself must not choose a query-string key');
 });
 
 // ---------- L2 ----------

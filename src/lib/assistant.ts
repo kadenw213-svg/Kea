@@ -9,7 +9,6 @@ import { setting } from '../core/settings';
 import { uid } from './util';
 import { aiEngine, aiProvider, ownMain, programFor, usePlus, type EngineId } from '../core/account/plus';
 import { builderChoice, kindKey, routeOfBrain } from './brains';
-import { PLAN_NOTE } from '../../packs/pipelines/lib/planGate';
 import { editorRegistry, useTabs, type AiHooks } from '../store';
 import { useSelections } from './selections';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../core/chat/store';
@@ -22,7 +21,6 @@ import { newPlaceholders, placeholderComment } from './placeholders';
 import { activeSpace, spaceOfPath } from './spaces';
 import { projectOfTab } from './projects';
 import { vault } from './api/vault';
-import { repairLoop } from './repairLoop';
 import { decideStart, recapBlock, recapOf, unseenBlock, type StartHow } from './docChatCore';
 import { onClear, projectOf, saveChat, startPolicy } from '../core/chat/keep';
 
@@ -80,9 +78,6 @@ export function capModel(model: string): string {
  * every pipeline step used to land under "pipeline").
  */
 function featureOf(tabId: string) {
-  // (A pipeline's AI step runs in a hidden chat, "pipeline:<run>:<step>": packs/pipelines/lib/nodes/ai.ts. Its call
-  // names its own feature, "pipeline:ai-step".)
-  if (tabId.startsWith('pipeline:')) return runTags.get(tabId)?.feature || 'pipeline';
   // (An editor that names its chat for KeaC's usage records: the pipeline builder, "pipeline:builder-chat".)
   const own = editorRegistry.get(tabId)?.ai?.feature;
   if (own) return own;
@@ -278,17 +273,10 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   // (Where this turn starts in the chat: an automatic problem report looks at what came after, problemReports.ts.)
   const turnFrom = chatOf(tabId).items.length;
   try {
-    // (Building a pipeline with the sidebar needs the person's own Claude plan: pipelines/planGate.ts.)
-    if (hooks?.feature === 'pipeline:builder-chat' && !opts.system && aiProvider() === 'kea') {
-      if (!opts.quiet) addItem(tabId, { kind: 'user', text } as any);
-      throw new Error(PLAN_NOTE);
-    }
     await askRun(tabId, text, opts, run, live);
   } catch (err: any) {
     if (live()) addItem(tabId, { kind: 'error', text: String(err?.message || err) });
   } finally {
-    // (An editor's own memory block the answer ended with: taken out of it and kept, before the chat is free again.)
-    if (live()) await noteTurn(tabId, turnFrom).catch(() => {});
     try {
       if (mine()) editorRegistry.get(tabId)?.ai?.endRun?.();
     } catch {}
@@ -298,10 +286,10 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
     }
     if (live()) patchChat(tabId, { busy: false, reqId: undefined });
     // (Every chat is kept as it grows: core/chat/keep.ts.)
-    if (live() && !tabId.startsWith('pipeline:')) saveChat(tabId);
+    if (live()) saveChat(tabId);
     if (live() && !run.stopped) void import('./problemReports').then((m) => m.autoReport(tabId, turnFrom));
     // (Files it worked on quietly close again, or show if they have unsaved changes: backgroundTabs.ts.)
-    if (!tabId.startsWith('pipeline:')) void import('./backgroundTabs').then((m) => m.settle(tabId));
+    void import('./backgroundTabs').then((m) => m.settle(tabId));
     // (Typed while this answer was being written, and the run couldn't take it: it goes next.)
     const next = live() && !run.stopped ? waitingToSend.get(tabId)?.join('\n\n') : '';
     waitingToSend.delete(tabId);
@@ -335,44 +323,20 @@ async function followUp(tabId: string, text: string) {
   waitingToSend.set(tabId, [...(waitingToSend.get(tabId) || []), text]);
 }
 
-/** After an answer: an editor's own memory block (a pipeline's plan) is taken out of it and kept. */
-async function noteTurn(tabId: string, turnFrom: number) {
-  // (An editor's own memory block, a pipeline's <kea-plan>: taken out of the answer and kept. pipelines/memory.ts.)
-  const tail = editorRegistry.get(tabId)?.ai?.memoryTail;
-  if (tail) {
-    const open = `<${tail.tag}>`;
-    let body = '';
-    for (const it of chatOf(tabId).items.slice(turnFrom)) {
-      if (it.kind !== 'assistant' || !it.text.toLowerCase().includes(open)) continue;
-      const { splitPlanTail } = await import('../../packs/pipelines/lib/memory');
-      const got = splitPlanTail(it.text);
-      body += `${got.body}\n`;
-      patchChat(tabId, (c) => ({ items: got.clean ? c.items.map((i) => (i.id === it.id ? { ...i, text: got.clean } : i)) : c.items.filter((i) => i.id !== it.id) }));
-    }
-    if (body.trim()) {
-      await tail.take(body).catch(() => {});
-      // (The model wrote that change itself: the memory is sent again only after a change from outside, or in a new
-      // conversation. Audit 2026-12-14 M1.)
-      const mem = editorRegistry.get(tabId)?.ai?.memory?.();
-      if (mem) patchChat(tabId, { editorMemSent: sigOf(mem) });
-    }
-  }
-}
-
 async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped: boolean }, live: () => boolean) {
   const hooks = editorRegistry.get(tabId)?.ai;
   // (Whether Scholar has classes decides the class tools and the classes guideline: looked up before the first call.)
   if (!opts.system) await checkScholar().catch(() => false);
   const facts = opts.system ? {} : await packFacts().catch(() => ({}));
   // (The vault's tools act in the project this chat is in.)
-  if (!opts.system && !tabId.startsWith('pipeline:')) await vault.chatProject(tabId, projectOf(tabId)).catch(() => {});
+  if (!opts.system) await vault.chatProject(tabId, projectOf(tabId)).catch(() => {});
   const content: any[] = [];
   // Which way this request goes (decided first: a conversation that starts over is given the assignment, notes and
   // recap again).
   // (Kea 0.147: a pipeline step's "Which AI" may send this request another way than Settings → AI.)
   // ("Which AI does what" → Building pipelines: the AI that builds pipelines with the person, when it's set.)
   // (The AI chosen for building: a pipeline's chat, and any sidebar chat once the person asks to build something there.)
-  if (!opts.via && !tabId.startsWith('pipeline:') && /^project_/.test(String(opts.feature || ''))) buildingChats.add(tabId);
+  if (!opts.via && /^project_/.test(String(opts.feature || ''))) buildingChats.add(tabId);
   const built = !opts.via && (hooks?.noun === 'pipeline' || buildingChats.has(tabId)) ? builderBrain(tabId) : null;
   if (built) opts = { ...opts, via: built.via, model: built.model };
   // (Kea 0.186: another AI runs everything: the sidebar too, on the model chosen in Settings → AI.)
@@ -394,7 +358,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   const prior = chatOf(tabId);
   let recap = '';
   let start: StartHow | undefined;
-  if (engine === 'claude-code' && !tabId.startsWith('pipeline:')) {
+  if (engine === 'claude-code') {
     // (Kea 0.188, owner: a pipeline's chat, a project's files and any chat building something go on with the whole
     // conversation, like a coding session (Claude Code compacts it when it grows too long), instead of a short recap
     // after an hour. Settings → AI → Advanced, "Planning and project chats go on by".)
@@ -407,7 +371,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
       recap = recapOf(prior.items);
       patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined });
     }
-  } else if (!prior.planSession && !tabId.startsWith('pipeline:') && prior.items.some((i) => i.kind === 'user')) {
+  } else if (!prior.planSession && prior.items.some((i) => i.kind === 'user')) {
     // (No conversation of this engine's to go on with: one brought back from the saved copy, or one that was on
     // another engine. It goes on from a recap, and is given the assignment and notes again.)
     recap = recapOf(prior.items);
@@ -525,7 +489,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   });
   if (run.stopped || !live()) return;
   // (A chat is in the list from its first message, not only once it is answered.)
-  if (!tabId.startsWith('pipeline:') && !opts.system && !chatOf(tabId).chatId) saveChat(tabId, true);
+  if (!opts.system && !chatOf(tabId).chatId) saveChat(tabId, true);
   // What the document said before Claude worked on it, so placeholders Claude adds can be told from the student's own.
   const before = hooks?.noun === 'document' ? await hooks.getDocument().then((d) => d.full).catch(() => null) : null;
   try {
@@ -544,15 +508,6 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     const web = via === 'plan' ? opts.web ?? setting('assistant.web') !== false : via === 'own' ? 'search' : opts.web;
     const send = (c: any[]) => askEngine(tabId, c, live, run, { ...way, model: on.model }, on, web, system);
     await send(content);
-    // The validate → repair loop (Kea 0.146, the pipeline builder audit): an editor that checks what Claude made (a
-    // pipeline: its problems and a test run) hands back what's still wrong, and Claude gets one more turn to fix it, at
-    // most twice, before the person is left with it.
-    const check = hooks?.afterTurn;
-    if (check)
-      await repairLoop((n) => check(n), (fix) => send([{ type: 'text', text: fix }]), {
-        alive: () => live() && !run.stopped,
-        onRepair: (fix) => addItem(tabId, { kind: 'tool', name: `Kea checked the ${hooks!.noun}`, text: 'Problems found, fixing them', ok: false, result: fix.split('\n').slice(1, 4).join('\n') })
-      });
   } finally {
     if (before !== null && live() && !run.stopped) await sweepPlaceholders(tabId, before).catch(() => {});
   }
@@ -634,7 +589,7 @@ async function askEngine(tabId: string, content: any[], live: () => boolean, run
       engine: on.engine,
       chat: tabId,
       // (A chat with the person stays open to what they type while it works; a pipeline step's hidden chat is one message.)
-      ...(own || tabId.startsWith('pipeline:') ? {} : { followUps: true }),
+      ...(own ? {} : { followUps: true }),
       ...(folder ? { cwd: folder } : {}),
       content,
       ...(chatOf(tabId).planSession ? { resume: chatOf(tabId).planSession } : {}),
@@ -685,7 +640,7 @@ export function clear(tabId: string) {
   // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
   patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, sessionEngine: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
   // (A cleared conversation is forgotten: the chat leaves the list.)
-  if (!tabId.startsWith('pipeline:')) saveChat(tabId);
+  saveChat(tabId);
 }
 
 // For Kea's own end-to-end tests (driven over the DevTools protocol), like window.__kea in store.ts.

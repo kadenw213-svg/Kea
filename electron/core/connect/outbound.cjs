@@ -1,4 +1,4 @@
-// Pipelines: the sending steps' way out (Kea 0.137), in the main process. The page asks; this sends:
+// Sending (Kea 0.137; tools since Stage 12: tools/builtin/sending.cjs), in the main process:
 // - 'email': one email through the person's Gmail (gmail.send, the connection made by Connect Google, mail.cjs), with
 //   To, Cc, Bcc, Reply-To, a plain-text or HTML body and attachments read here from disk (20 MB at most). Gmail's
 //   upload endpoint takes the whole message (up to 35 MB), so attachments work.
@@ -9,7 +9,7 @@
 //   back to the page, into an error message, the run log or the activity log. The request goes through the safe
 //   fetcher (net.cjs): https only, no local network (except an address on this computer, for tests), every redirect
 //   kept to the same host.
-// The page never decides whether something is approved here: the steps ask the person before calling this (approval.ts).
+// Whether a send may go out is the gate's to say (tools/gate.cjs), before this is called.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -201,23 +201,4 @@ function main() {
   return sender;
 }
 
-function register() {
-  const { ipcMain } = require('electron');
-  const { handleApp } = require('../ipc/ipcGuard.cjs');
-  handleApp(ipcMain, 'pipelines:outbound', async (_e, op, args = {}) => {
-    try {
-      if (op === 'email') return { ok: true, value: await main().email(args || {}) };
-      if (op === 'post') return { ok: true, value: await main().post(args || {}) };
-      if (op === 'reply') return { ok: true, value: await main().reply(args || {}) };
-      return { ok: false, error: `Unknown operation “${op}”.` };
-    } catch (e) {
-      let text = String(e?.message || e).replace(/^Error: /, '');
-      try {
-        text = require('./credentials.cjs').mask(text);
-      } catch {}
-      return { ok: false, error: text, ...(e?.code ? { code: e.code } : {}) };
-    }
-  });
-}
-
-module.exports = { register, makeOutbound, _test: { buildMessage, readFiles, serviceError } };
+module.exports = { sender: main, makeOutbound, _test: { buildMessage, readFiles, serviceError } };

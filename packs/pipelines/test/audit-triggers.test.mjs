@@ -2,13 +2,12 @@
 // pipelineTriggerCore.cjs, pipelineRemote.cjs). Each test reproduces one finding with the real services and a stand-in
 // Electron and server.
 //   node --test packs/pipelines/test/audit-triggers.test.mjs
-// - M1: triggers come from the published version (the draft only when it was never published).
 // - M3: a watched file that changes fires again; files a run writes don't restart it, even before the run ends;
 //   pipeline files are never trigger files.
 // - M5: a webhook event delivered again after a restart runs once (acknowledged as a duplicate), and an
 //   acknowledgement that couldn't be sent survives a restart.
 // - M7: catching up an every-minute schedule after a day off fires one "once" run, not one per tick.
-// - L1: runs the page never finishes (it reloaded or crashed) don't stay "in flight" or keep server leases forever.
+// - L5: a form answer to a field named like an object's own parts becomes an ordinary value.
 process.env.TZ = 'America/Denver';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,6 +15,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
+
+import { standInRunner, described } from './standInRunner.mjs';
 
 const require = createRequire(import.meta.url);
 const C = require('../../../electron/core/jobs/pipelineTriggerCore.cjs');
@@ -74,6 +75,7 @@ before(() => {
   });
   svc._test.reset();
   svc.register({ getWindow: () => null, wakeWindow: () => {} });
+  standInRunner(svc, handlers, sent);
   R.register({});
 });
 after(() => {
@@ -82,7 +84,7 @@ after(() => {
   Module._load = load;
   fs.rmSync(dir, { recursive: true, force: true });
 });
-const write = (file, flow) => fs.writeFileSync(file, JSON.stringify({ v: 1, edges: [], ...flow }));
+const write = (file, flow) => fs.writeFileSync(file, described(flow));
 const node = (id, type, config) => ({ id, type, title: id, x: 0, y: 0, config });
 
 // ---------- M7 ----------
@@ -95,7 +97,7 @@ test('M7: the slots of a long catch-up are the newest ones, so the last one is n
 });
 
 test('M7: an every-minute “once” schedule after a day off fires one run, not one per tick', async () => {
-  const f = path.join(dir, 'Minute.keaflow');
+  const f = path.join(dir, 'Minute.keapipe');
   write(f, { name: 'Minute', nodes: [node('s1', 'schedule', { every: 'minutes', n: 1, missed: 'once' })] });
   assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
   await handlers['pipelines:triggers:hello'](APP());
@@ -110,43 +112,12 @@ test('M7: an every-minute “once” schedule after a day off fires one run, not
   await handlers['pipelines:triggers:setActive'](APP(), f, false);
 });
 
-// ---------- M1 ----------
-test('M1: triggers come from the published version; the draft’s new trigger waits for Publish', async () => {
-  const f = path.join(dir, 'Pub.keaflow');
-  const watched = fs.mkdtempSync(path.join(dir, 'w-'));
-  // The published version: a folder trigger. The draft (the .keaflow, autosaved) adds a schedule and changes the folder.
-  write(f, { name: 'Pub', nodes: [node('f1', 'folder', { folder: path.join(dir, 'nowhere') }), node('s9', 'schedule', { every: 'minutes', n: 1 })] });
-  const published = { v: 1, name: 'Pub', nodes: [node('f1', 'folder', { folder: watched })], edges: [] };
-  fs.writeFileSync(f.replace(/\.keaflow$/, '.keaversions'), JSON.stringify({ v: 1, published: { id: 'p1', at: 1, label: 'Published', flow: published }, history: [] }));
-  const r = await handlers['pipelines:triggers:setActive'](APP(), f, true);
-  assert.equal(r.ok, true, r.error);
-  assert.deepEqual(Object.keys(r.value.triggers), ['f1'], 'only the published trigger is on');
-  assert.equal(svc.list().find((p) => p.path.toLowerCase() === f.toLowerCase()).triggers[0].note, `Watching ${path.basename(watched)}`, 'with the published folder');
-  // Publishing the draft (the sidecar changes, the .keaflow doesn't) brings its triggers in.
-  const st = fs.statSync(f);
-  fs.writeFileSync(f.replace(/\.keaflow$/, '.keaversions'), JSON.stringify({ v: 1, published: { id: 'p2', at: 2, label: 'Published', flow: { ...published, nodes: [...published.nodes, node('s9', 'schedule', { every: 'minutes', n: 1 })] } }, history: [] }));
-  fs.utimesSync(f, st.atime, st.mtime);
-  assert.deepEqual(Object.keys(handlers['pipelines:triggers:status'](APP(), f).triggers).sort(), ['f1'], '(not re-read yet)');
-  svc.list();
-  assert.deepEqual(Object.keys(handlers['pipelines:triggers:status'](APP(), f).triggers).sort(), ['f1', 's9']);
-  await handlers['pipelines:triggers:setActive'](APP(), f, false);
-});
-
-test('M1: a pipeline never published keeps using its saved file (both triggers and runs)', async () => {
-  const f = path.join(dir, 'Never.keaflow');
-  write(f, { name: 'Never', nodes: [node('s1', 'schedule', { every: 'day', at: '09:00' })] });
-  const r = await handlers['pipelines:triggers:setActive'](APP(), f, true);
-  assert.equal(r.ok, true, r.error);
-  assert.deepEqual(Object.keys(r.value.triggers), ['s1']);
-  await handlers['pipelines:triggers:setActive'](APP(), f, false);
-});
-
 // ---------- M3 ----------
 test('M3: a watched file that changes fires every time it changes (the run’s own input isn’t ignored)', async () => {
   const watched = fs.mkdtempSync(path.join(dir, 'chg-'));
   const sheet = path.join(watched, 'hours.csv');
   fs.writeFileSync(sheet, 'a,b\n');
-  const f = path.join(dir, 'Changed.keaflow');
+  const f = path.join(dir, 'Changed.keapipe');
   write(f, { name: 'Changed', nodes: [node('f1', 'folder', { folder: watched, change: 'changed', settle: 0 })] });
   assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
   await handlers['pipelines:triggers:hello'](APP());
@@ -166,7 +137,7 @@ test('M3: a watched file that changes fires every time it changes (the run’s o
 
 test('M3: a file a run writes into its watched folder doesn’t start it again, even before the run ends', async () => {
   const watched = fs.mkdtempSync(path.join(dir, 'out-'));
-  const f = path.join(dir, 'Writer.keaflow');
+  const f = path.join(dir, 'Writer.keapipe');
   write(f, { name: 'Writer', nodes: [node('f1', 'folder', { folder: watched, change: 'added', settle: 0 })] });
   assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
   await handlers['pipelines:triggers:hello'](APP());
@@ -192,50 +163,13 @@ test('M3: a file a run writes into its watched folder doesn’t start it again, 
 });
 
 test('M3: pipeline files and their sidecars are never trigger files', () => {
-  for (const n of ['Ads.keaflow', 'Ads.keaversions', 'Ads.kearuns']) assert.equal(C.isTempName(n), true, n);
+  for (const n of ['Ads.keapipe', 'Ads.keaversions', 'Ads.kearuns']) assert.equal(C.isTempName(n), true, n);
   assert.equal(C.isTempName('Ads.pdf'), false);
-});
-
-// ---------- L1 ----------
-test('L1: when the page reloads mid-run, its runs stop being “in flight” and say why', async () => {
-  const f = path.join(dir, 'Reload.keaflow');
-  write(f, { name: 'Reload', nodes: [node('s1', 'schedule', { every: 'day', at: '09:00' })] });
-  assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
-  await handlers['pipelines:triggers:hello'](APP());
-  sent.length = 0;
-  const pk = svc.keyOf(f);
-  assert.equal(svc._test.fire(pk, { node: 's1', type: 'schedule' }, [{ json: {} }], { key: 'reload-1' }), true);
-  assert.ok(await until(() => fires(f).length));
-  const ev = fires(f)[0];
-  await handlers['pipelines:triggers:took'](APP(), ev.id);
-  assert.equal(svc._test.inflight().has(ev.id), true);
-  // The page reloads (or crashes) and says hello again: the old run will never finish.
-  await handlers['pipelines:triggers:hello'](APP());
-  assert.equal(svc._test.inflight().has(ev.id), false, 'no longer in flight');
-  assert.match(handlers['pipelines:triggers:status'](APP(), f).triggers.s1.lastError || '', /stopped|reloaded|closed/i);
-  await handlers['pipelines:triggers:setActive'](APP(), f, false);
-});
-
-test('L1: a webhook event whose run was lost isn’t kept alive on the server forever', async () => {
-  const f = path.join(dir, 'Hook.keaflow');
-  write(f, { name: 'Hook', nodes: [node('w1', 'webhook', { hookId: HOOK })] });
-  assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
-  await handlers['pipelines:triggers:hello'](APP());
-  sent.length = 0;
-  calls.length = 0;
-  await R._test.handle([{ id: 'lost-1', trigger: HOOK, kind: 'webhook', receivedAt: Date.now(), attempts: 0, payload: { body: {} } }]);
-  assert.ok(await until(() => fires(f).length));
-  await handlers['pipelines:triggers:took'](APP(), fires(f)[0].id);
-  await handlers['pipelines:triggers:hello'](APP()); // the page reloaded mid-run
-  assert.ok(await until(() => calls.some(([, p]) => p === '/v1/pipelines/events/lost-1/fail')), 'handed back to the server to try again');
-  assert.equal(calls.find(([, p]) => p === '/v1/pipelines/events/lost-1/fail')[2].retry, true);
-  assert.equal(R._test.held.has('lost-1'), false, 'no longer heartbeated');
-  await handlers['pipelines:triggers:setActive'](APP(), f, false);
 });
 
 // ---------- M5 ----------
 test('M5: the same webhook event delivered again after a restart runs once and is acknowledged as a duplicate', async () => {
-  const f = path.join(dir, 'Dup.keaflow');
+  const f = path.join(dir, 'Dup.keapipe');
   write(f, { name: 'Dup', nodes: [node('w1', 'webhook', { hookId: HOOK })] });
   assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
   await handlers['pipelines:triggers:hello'](APP());

@@ -166,6 +166,9 @@ export interface OutboxItem {
   when?: string;
   problem?: string;
   approvedBy?: 'pc' | 'phone';
+  /** A queued post a pipeline made: the pipeline's name and the platform (for "post without asking"). */
+  pipeline?: string;
+  platform?: string;
 }
 
 type Answer<T> = Promise<{ ok: true; value: T } | { ok: false; error: string; notUser?: boolean }>;

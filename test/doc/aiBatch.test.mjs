@@ -19,7 +19,7 @@ let B, schema;
 before(async () => {
   const out = path.join(os.tmpdir(), `kea-doc-batch-${process.pid}.cjs`);
   await require('esbuild').build({
-    stdin: { contents: `export * from './src/editors/doc/aiBatch.ts'; export * from './packs/pipelines/lib/olderActions.ts'; export { Schema } from '@tiptap/pm/model'; export { EditorState } from '@tiptap/pm/state';`, resolveDir: repo, loader: 'ts' },
+    stdin: { contents: `export * from './src/editors/doc/aiBatch.ts'; export { Schema } from '@tiptap/pm/model'; export { EditorState } from '@tiptap/pm/state';`, resolveDir: repo, loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -209,29 +209,6 @@ test('what can’t be done is said, and a list that all fails changes nothing', 
   // Into an empty document: the empty line is taken by the text.
   e.edit([{ op: 'insert', at: 'end', text: 'Fresh start.' }]);
   assert.deepEqual(e.lines(), ['Fresh start.']);
-});
-
-test('a pipeline step saved before the batch edits still makes the same change', () => {
-  const e = editor(ESSAY());
-  const run = (tool, input) => {
-    const now = B.currentAction(tool, input);
-    assert.equal(now.tool, 'apply_edits');
-    return String(e.tools.find((t) => t.name === now.tool).run(now.input));
-  };
-  assert.match(run('format_paragraphs', { quote: 'Water wears', through_quote: 'Floods move', line_spacing: 2, align: 'justify' }), /Styled 2 paragraphs/);
-  assert.deepEqual([e.node(4).attrs.lineHeight, e.node(5).attrs.textAlign, e.node(2).attrs.textAlign], ['2', 'justify', null]);
-  assert.match(run('format_paragraphs', { all_body: true, first_line_indent: 0.5 }), /Styled 5 paragraphs/);
-  assert.match(run('format_text', { quote: 'most sediment', bold: true, heading: 0, align: 'center' }), /Styled 1 paragraph/);
-  assert.equal(e.node(5).attrs.textAlign, 'center');
-  assert.deepEqual(e.node(5).child(1).marks.map((m) => m.type.name), ['bold'], 'bold on the quoted words only');
-  assert.equal(e.node(5).child(0).marks.length, 0);
-  assert.match(run('join_paragraphs', { quote: 'Water wears' }), /Joined ¶4/);
-  assert.match(run('delete_text', { quote: ' slowly' }), /Replaced 1 match/);
-  assert.match(run('delete_text', { quote: 'Slow water', whole_paragraphs: true }), /Deleted ¶8/);
-  assert.ok(!e.lines().some((l) => /Slow water/.test(l)));
-  assert.deepEqual(B.currentAction('set_cells', { start: 'B2', rows: [[1, 2]], sheet: 'Q1' }), { tool: 'set_range', input: { range: 'B2', values: [[1, 2]], sheet: 'Q1' } });
-  assert.deepEqual(B.currentAction('add_slide', { layout: 'title', title: 'x' }, ['apply_edits', 'check_design']), { tool: 'apply_edits', input: { edits: [{ layout: 'title', title: 'x', op: 'add_slide' }] } });
-  assert.deepEqual(B.currentAction('rough_cut', { keep: 3 }, ['rough_cut', 'apply_edits']), { tool: 'rough_cut', input: { keep: 3 } });
 });
 
 // ---------- With the Word file it came from ----------

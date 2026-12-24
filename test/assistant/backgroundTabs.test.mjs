@@ -5,7 +5,7 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { bundleWith, root } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith, root } from '../stubBundle.mjs';
 
 const S = (globalThis.__bt = { tabs: [], activeId: 'home', recent: [], closed: [], revealed: [] });
 const store = `

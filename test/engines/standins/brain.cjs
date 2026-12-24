@@ -14,6 +14,9 @@
 //   SCENARIO:job      (a background job) job_report a line, job_ask the person a question, then says the answer
 //   SCENARIO:savetool  writes a tool and saves it (use_tool save_tool): NAME:<tool name> HOST:<host:port> in the message
 //   SCENARIO:usesaved  in another chat: find_tools for it, then runs it (use_tool NAME) and says what came back
+//   SCENARIO:pipeline  (packs/pipelines/test/talk.test.mjs) the person said "build it": find_tools, then pipeline_save
+//                      with the design (PIPELINE:<name with dashes>; one step on Gemini, one on the AI chosen in Kea),
+//                      then tries pipeline_run, and says what both answered
 'use strict';
 
 const SCENARIO = /SCENARIO:([a-z]+)/;
@@ -55,6 +58,13 @@ function decide({ prompt, results = [], turns = 1 }) {
     if (n === 1) return { call: { tool: 'use_tool', input: { tool: name, input: { n: 21 } } } };
     return { say: [`Found: ${said(0).includes(`${name}:`) ? name : 'nothing'}. It said: ${said(1)}`] };
   }
+  if (scenario === 'pipeline') {
+    const name = ((/PIPELINE:([A-Za-z0-9-]+)/.exec(String(prompt)) || [])[1] || 'Stand-in-pipeline').replace(/-/g, ' ');
+    if (n === 0) return { call: { tool: 'find_tools', input: { query: 'save a pipeline' } } };
+    if (n === 1) return { call: { tool: 'use_tool', input: { tool: 'pipeline_save', input: pipelineDesign(name) } } };
+    if (n === 2) return { call: { tool: 'use_tool', input: { tool: 'pipeline_run', input: { pipeline: name } } } };
+    return { say: [`Found: ${/pipeline_save/.test(said(0)) ? 'pipeline_save' : 'nothing'}. Saved: ${said(1)} Run: ${said(2)}`] };
+  }
   if (scenario === 'shell') return n === 0 ? { call: { tool: '(shell)', input: { command: 'echo kea-conformance' } } } : { say: [`The shell answered: ${said(0)}`] };
   return { say: ['Hello ', 'from the stand-in.'] };
 }
@@ -69,6 +79,20 @@ function savedTool(name, host) {
     hosts: [host],
     code: `export default async function (input, kea) {\n  const r = await kea.fetch('http://${host}/rate?n=' + input.n);\n  return 'The rate is ' + (await r.json()).value + '.';\n}\n`,
     test: `export default async function ({ run, assert, mock }) {\n  mock('/rate', { value: 14 });\n  assert.equal(await run({ n: 7 }), 'The rate is 14.');\n}\n`
+  };
+}
+
+/** The pipeline the stand-in "model" designs: every weekday morning, a step on Gemini, then one on the AI chosen in Kea. */
+function pipelineDesign(name) {
+  return {
+    name,
+    about: 'Every weekday morning it reads the three news sites and writes a short brief into a note.',
+    instructions: 'This pipeline writes the morning brief. Good work is five lines, each with its source. It never posts or sends anything.',
+    triggers: [{ type: 'schedule', title: 'Weekdays at 7', config: { every: 'week', days: 'mon-fri', at: '07:00' } }],
+    steps: [
+      { id: 'read', title: 'Read the news', about: 'Reads the three sites', engine: 'gemini-cli', instructions: 'Read the front pages of the three sites the instructions name and list the five biggest stories with their links.' },
+      { id: 'brief', title: 'Write the brief', about: 'Writes the note', instructions: 'Write the five stories from the step before into Brief.md in the project, one line each with its source.' }
+    ]
   };
 }
 

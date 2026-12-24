@@ -40,7 +40,7 @@ const OWNERS = [
   // ----- The main process today -----
   // (Since Stage 1 the general plumbing is in electron/core and the editors' main side in electron/editors. Every pack is
   // in packs/ since Stage 4: a file under packs/<id>/ is that pack's, its half of window.api (<name>.preload.cjs)
-  // included. electron/pipelines/** is connections, tools and triggers: all core.)
+  // included.)
   ['electron/', 'core'],
 
   // ----- The window today -----

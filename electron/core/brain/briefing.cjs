@@ -77,7 +77,7 @@ function createBriefing(o) {
     const seenJobs = new Set();
     for (const h of headers) {
       if (h.kind === 'chat') continue;
-      if (h.kind === 'job' && h.job) {
+      if ((h.kind === 'job' || h.kind === 'pipeline') && h.job) {
         if (seenJobs.has(h.job)) continue;
         seenJobs.add(h.job);
       }

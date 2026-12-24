@@ -15,7 +15,7 @@ import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith, src } from '../stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const P = require('../../electron/core/engine/ownAiProviders.cjs');
@@ -399,117 +399,4 @@ test('routes, prices and the usage ledger name per provider', () => {
   assert.equal(B.aiServiceOf('kea'), 'AI');
   assert.equal(B.aiServiceOf('default', 'ai-classify'), 'AI · OpenAI', 'a step on Default counts under its kind’s AI');
   assert.equal(B.aiServiceOf('default', 'ai-write'), 'AI');
-});
-
-// ---------- Routing per step in a real run (stand-in app) ----------
-const S = { calls: [], claude: [], settings: {}, plan: true };
-const STUBS = {
-  'src/lib/api': `export const api = {
-    ownAi: async (op, args) => { const S = globalThis.__B; S.calls.push({ op, args });
-      if (op === 'list') return { connections: [{ id: 'c1', name: 'My OpenAI', provider: 'openai', providerLabel: 'OpenAI', type: 'openai', local: false, customModels: [] }], providers: [{ id: 'openai', label: 'OpenAI', local: false }, { id: 'gemini', label: 'Google Gemini', local: false }], allowed: true, claudePlan: true };
-      if (op === 'complete') return { text: 'From GPT', data: null, usage: { input: 1000000, output: 100000 }, model: args.model, provider: 'openai', connection: 'My OpenAI' };
-      return {}; },
-    assistant: { send: async (id, req) => { globalThis.__B.claude.push(req); return { content: [{ type: 'text', text: 'From Claude' }], usage: { input_tokens: 1, output_tokens: 1 }, model: 'claude-sonnet-5-5' }; }, stop: async () => true, planStatus: async () => ({ loggedIn: globalThis.__B.plan }) },
-    usage: { add: async () => {} },
-    pipelinesLocal: async () => ({})
-  };`,
-  'src/store': `export const editorRegistry = new Map(); export const ask = async () => 'ok'; export const toast = () => {}; export const useTabs = { getState: () => ({ tabs: [] }) }; export const prompt = async () => null;`,
-  'src/lib/save': `export const silently = (f) => f();`,
-  'src/lib/open': `export const openPaths = async () => {};`,
-  'src/lib/google': `export {};`,
-  'src/lib/assistant': `export const ask = async () => {}; export const stop = () => {}; export const onKea = () => true; export const onOwnPlan = () => false; export const capModel = (m) => m;`,
-  'src/core/settings': `export const setting = (k) => globalThis.__B.settings[k]; export const useSettings = () => undefined; export const openSettings = () => {};`,
-  'src/core/chat/store': `export const useAssistant = { getState: () => ({ chats: {}, set() {} }) }; export const chatOf = () => ({ items: [], usage: {} });`
-};
-let R;
-before(async () => {
-  globalThis.__B = S;
-  R = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; export * from '${src('src/lib/ownAi.ts')}'; import '${src('packs/pipelines/lib/nodes/presets.ts')}';`, STUBS);
-});
-const flowOf = (nodes, settings) => ({ v: 1, name: 'T', ...(settings ? { settings } : {}), nodes: nodes.map(([id, type, config = {}]) => ({ id, type, title: id, x: 0, y: 0, config: { ...R.defaultConfig(type), ...config } })), edges: nodes.slice(1).map((n, i) => ({ from: nodes[i][0], to: n[0] })) });
-const run = (flow) => R.executeFlow({ flow, execId: 'x', trigger: 'test', host: { tabId: 't', folder: os.tmpdir(), ask: async () => ({ files: [] }), opened() {}, onStop() {} }, stopped: () => false, sleep: async () => {}, seed: [{ json: {}, text: 'A customer asks about the refund policy.' }] });
-const reset = (settings = {}) => Object.assign(S, { calls: [], claude: [], settings, plan: true });
-const WRITE = ['w', 'ai-write', { instructions: 'Reply kindly.' }];
-const SUM = ['s', 'ai-summarize', {}];
-
-test('each step on its own AI in one run: writing on GPT (Which AI does what), summarizing on Claude (default)', async () => {
-  reset({ 'pipelines.ai.writing': 'own:c1:gpt-6.2-sol' });
-  const r = await run(flowOf([['in', 'flowInput'], WRITE, SUM]));
-  assert.equal(r.status, 'done', JSON.stringify(r.nodes));
-  assert.equal(r.nodes.w.items[0].text, 'From GPT');
-  assert.equal(S.calls.find((c) => c.op === 'complete').args.model, 'own:c1:gpt-6.2-sol');
-  assert.equal(S.claude.length, 1, 'only the summary went to Claude');
-  assert.equal(S.claude[0].via, 'kea', 'Claude on the usual route (Kea’s AI)');
-  // (Usage per provider: GPT's list price on the writing step, under "AI · OpenAI".)
-  assert.ok(r.nodes.w.usage.by['AI · OpenAI'], JSON.stringify(r.nodes.w.usage));
-  assert.equal(r.nodes.w.usage.by['AI · OpenAI'].cost, 3);
-  assert.ok(r.nodes.s.usage.by.AI);
-});
-
-test('a pipeline’s own choice beats Settings; a step’s own choice beats both', async () => {
-  reset({ 'pipelines.ai.writing': 'own:c1:gpt-6.2-sol' });
-  let r = await run(flowOf([['in', 'flowInput'], WRITE], { ai: { writing: 'kea' } }));
-  assert.equal(r.nodes.w.items[0].text, 'From Claude', 'the pipeline says Claude for writing');
-  reset({});
-  r = await run(flowOf([['in', 'flowInput'], ['w', 'ai-write', { instructions: 'Hi', model: 'own:openai:gpt-6-luna' }]], { ai: { writing: 'kea' } }));
-  assert.equal(r.nodes.w.items[0].text, 'From GPT');
-  assert.equal(S.calls.find((c) => c.op === 'complete').args.model, 'own:c1:gpt-6-luna', 'a provider id runs on that provider’s connection');
-});
-
-test('no silent fallback: an AI that isn’t connected stops the step with what to connect, and nothing goes to Claude', async () => {
-  reset({});
-  let r = await run(flowOf([['in', 'flowInput'], ['w', 'ai-write', { instructions: 'Hi', model: 'own:gemini:gemini-3.8-flash' }]]));
-  assert.equal(r.nodes.w.status, 'failed');
-  assert.match(r.nodes.w.error, /Google Gemini, which isn’t connected on this PC.*Connect Google Gemini/);
-  assert.equal(S.claude.length, 0);
-  reset({ 'pipelines.ai.writing': 'own:gemini:gemini-3.8-flash' });
-  r = await run(flowOf([['in', 'flowInput'], WRITE]));
-  assert.equal(r.nodes.w.status, 'failed', 'a kind’s default that isn’t connected stops too');
-  assert.equal(S.claude.length, 0);
-  reset({});
-  S.plan = false;
-  r = await run(flowOf([['in', 'flowInput'], ['w', 'ai-write', { instructions: 'Hi', model: 'plan:claude-opus-5-5' }]]));
-  assert.equal(r.nodes.w.status, 'failed');
-  assert.match(r.nodes.w.error, /Claude plan, which isn’t connected/);
-  assert.equal(S.claude.length, 0);
-});
-
-// ---------- The pipeline AI builder ----------
-let A;
-before(async () => {
-  A = await bundleWith(`export * from '${src('packs/pipelines/lib/aiTools.ts')}';`);
-});
-const CHOICES = [
-  { id: 'kea', label: 'Kea’s AI', sub: 'Kea picks the Claude model' },
-  { id: 'own:c1:gpt-6.2-sol', label: 'gpt-6.2-sol', sub: 'My OpenAI', provider: 'openai' },
-  { id: 'own:c1:gpt-6-luna', label: 'gpt-6-luna', sub: 'My OpenAI', provider: 'openai' }
-];
-test('the builder sets a step’s AI by name; one not connected is set and flagged; a kind for the whole pipeline', () => {
-  const f0 = { v: 1, name: 'T', nodes: [], edges: [] };
-  let { flow, done } = A.applyChanges(f0, [{ op: 'add', id: 'write', type: 'ai-write', config: { instructions: 'Hi', model: 'GPT' } }], { brains: CHOICES });
-  assert.equal(flow.nodes[0].config.model, 'own:c1:gpt-6.2-sol');
-  assert.match(done[0], /Which AI: gpt-6\.2-sol \(My OpenAI\)/);
-  ({ flow, done } = A.applyChanges(flow, [{ op: 'update', node: 'write', config: { model: 'gpt-6-luna' } }], { brains: CHOICES }));
-  assert.equal(flow.nodes[0].config.model, 'own:c1:gpt-6-luna');
-  ({ flow, done } = A.applyChanges(flow, [{ op: 'update', node: 'write', config: { model: 'Gemini' } }], { brains: CHOICES }));
-  assert.equal(flow.nodes[0].config.model, 'own:gemini:gemini-3.8-flash');
-  assert.match(done[0], /isn’t connected on this PC yet: the step shows “Connect …”/);
-  ({ flow } = A.applyChanges(flow, [{ op: 'update', node: 'write', config: { model: 'Claude Haiku' } }], { brains: CHOICES }));
-  assert.equal(flow.nodes[0].config.model, 'claude-haiku-5-5');
-  ({ flow } = A.applyChanges(flow, [{ op: 'update', node: 'write', config: { model: 'Kea' } }], { brains: CHOICES }));
-  assert.equal(flow.nodes[0].config.model, 'kea');
-  ({ flow, done } = A.applyChanges(flow, [{ op: 'settings', ai: { writing: 'GPT', sorting: 'kea' } }], { brains: CHOICES }));
-  assert.deepEqual(flow.settings.ai, { writing: 'own:c1:gpt-6.2-sol', sorting: 'kea' });
-  assert.throws(() => A.applyChanges(flow, [{ op: 'settings', ai: { poems: 'GPT' } }], { brains: CHOICES }), /isn’t a kind of task/);
-  assert.throws(() => A.applyChanges(flow, [{ op: 'update', node: 'write', config: { model: 'a very clever robot' } }], { brains: CHOICES }), /pipeline_ai_choices/);
-});
-
-test('the builder’s guide and tools: Which AI only when asked; pipeline_ai_choices lists what’s connected', async () => {
-  assert.match(A.howto('services-and-connections'), /Which AI/);
-  assert.match(A.howto('services-and-connections'), /never change which AI a step uses unless the person asks/);
-  assert.doesNotMatch(A.PIPELINE_GUIDE, /Claude|KeaC/);
-  const tools = A.pipelineTools({ get: () => ({ v: 1, name: 'T', nodes: [], edges: [] }), commit() {}, run: async () => '', dryRun: async () => ({}), lastRun: () => null, brains: () => CHOICES });
-  const out = await tools.find((t) => t.name === 'pipeline_ai_choices').run({});
-  assert.match(out, /own:c1:gpt-6\.2-sol: gpt-6\.2-sol \(My OpenAI\)/);
-  assert.match(out, /Change a step’s AI only when the person asks/);
 });

@@ -25,24 +25,12 @@ const media = G('media.cjs');
 const { start, wav, png, mp4, KEYS } = require('./fakeProviders.cjs');
 
 let fake;
-let S; // genSpecs + genPrices + estimate + format, bundled
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-gen-'));
 const out = path.join(tmp, 'out');
 const bookFile = path.join(tmp, 'jobs.json');
 const CONN = { elevenlabs: 'ElevenLabs key', openai: 'OpenAI key', stability: 'Stability AI key', fal: 'fal.ai key', replicate: 'Replicate key', gemini: 'Google Gemini key', runway: 'Runway key', kling: 'Kling key', luma: 'Luma key', heygen: 'HeyGen key', hedra: 'Hedra key', higgsfield: 'Higgsfield key' };
 
 before(async () => {
-  const bundle = path.join(os.tmpdir(), `kea-genspecs-${process.pid}.cjs`);
-  await require('esbuild').build({
-    stdin: { contents: "export * from './genSpecs'; export * from '../../../src/core/connect/genPrices'; export * from './estimate'; export * from './format'; export * from './specs';", resolveDir: path.resolve(here, '../lib'), loader: 'ts' },
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    outfile: bundle,
-    logLevel: 'silent'
-  });
-  S = require(bundle);
-  fs.rmSync(bundle, { force: true });
   fake = await start({ polls: 1 });
   ghttp.setFakeBase(fake.base);
   gen._useBookFile(bookFile);
@@ -233,78 +221,6 @@ test('a Connection not allowed for the provider’s host is never used; a key ne
   }
 });
 
-// ---------- Jobs survive a restart ----------
-test('Higgsfield: Key id:secret, the model in the address, its own estimate first, pictures and clips, a first frame uploaded with no key', async () => {
-  // The step's settings → the connection name, the model and the live price.
-  assert.equal(S.connectionOf({ provider: 'higgsfield' }), 'Higgsfield key');
-  assert.deepEqual(S.providerOf('higgsfield').kinds, ['image', 'video']);
-  const pr = S.priceJob('image', 'higgsfield', {});
-  assert.equal(pr.live, true);
-  assert.equal(pr.dollars, null);
-  assert.equal(S.PRICE_SOURCES.higgsfield.checked, '2026-12-08');
-  const ij = S.planJobs('image', { ...S.defaultConfig('gen-image'), provider: 'higgsfield', prompt: 'a lake at dawn', hfRes: '1080p' });
-  assert.equal(ij[0].params.model, 'higgsfield-ai/soul/standard');
-  assert.equal(ij[0].params.resolution, '1080p');
-  const vj = S.planJobs('video', { ...S.defaultConfig('gen-video'), provider: 'higgsfield', prompt: 'a slow push-in', hfOther: ' kling-video/v3.0/pro/image-to-video ' });
-  assert.equal(vj[0].params.model, 'kling-video/v3.0/pro/image-to-video');
-  assert.equal(S.estimateStep('gen-image', { provider: 'higgsfield', prompt: 'x', maxSpend: 3 }).live, true);
-
-  // A picture: estimate, then submit to the same model address, then a poll or two.
-  let b = fake.calls.length;
-  const im = await make('higgsfield', 'image', { model: 'higgsfield-ai/soul/standard', prompt: 'a lake at dawn', aspect: '9:16', resolution: '720p', seed: 7, capLeft: 2 });
-  let mine = fake.calls.slice(b).filter((c) => c.provider === 'higgsfield');
-  assert.deepEqual(mine.map((c) => `${c.method} ${c.path.replace(/job\d+/, 'ID')}`).slice(0, 3), ['POST /higgsfield/estimate/higgsfield-ai/soul/standard', 'POST /higgsfield/higgsfield-ai/soul/standard', 'GET /higgsfield/requests/ID/status']);
-  assert.ok(mine.every((c) => c.headers.authorization === `Key ${KEYS.higgsfield}`));
-  assert.deepEqual(mine[1].json, { prompt: 'a lake at dawn', aspect_ratio: '9:16', resolution: '720p', seed: 7 });
-  assert.deepEqual(mine[0].json, mine[1].json, 'the estimate asks about exactly what is sent');
-  assert.match(mine[1].headers['idempotency-key'], /^[0-9a-f-]{36}$/);
-  assert.equal(im.w.files[0].kind, 'image');
-  assert.equal(im.s.cost, 0.094);
-
-  // A clip from a picture: upload address, a PUT with only the headers given (no key), then image-to-video.
-  const frame = path.join(tmp, 'hf-frame.png');
-  fs.writeFileSync(frame, png(32, 32));
-  b = fake.calls.length;
-  const vid = await make('higgsfield', 'video', { model: 'kling-video/v3.0/pro/text-to-video', prompt: 'the lake comes alive', aspect: '9:16', seconds: 40, audio: true, firstFrame: frame, capLeft: 5 });
-  const all = fake.calls.slice(b);
-  const put = all.find((c) => c.provider === 'hf-upload');
-  assert.equal(put.method, 'PUT');
-  assert.equal(put.headers.authorization, undefined, 'no key goes to the storage address');
-  assert.equal(put.headers['x-amz-tagging'], 'kea=test');
-  assert.equal(put.headers['content-type'], 'image/png');
-  mine = all.filter((c) => c.provider === 'higgsfield');
-  assert.deepEqual(mine[0].json, { content_type: 'image/png' });
-  const submit = mine.find((c) => c.path === '/higgsfield/kling-video/v3.0/pro/image-to-video');
-  assert.ok(submit, 'a first frame switches Kling 3.0 to image-to-video');
-  assert.deepEqual(submit.json, { prompt: 'the lake comes alive', duration: 15, image_url: `${fake.base}/files/${put.path.split('/').pop()}`, sound: 'on' });
-  assert.equal(vid.w.files[0].kind, 'video');
-
-  // Text to video: aspect ratio, no image.
-  b = fake.calls.length;
-  await make('higgsfield', 'video', { model: 'kling-video/v3.0/pro/text-to-video', prompt: 'waves', aspect: '1:1', seconds: 1, capLeft: 5 });
-  const tv = fake.calls.slice(b).find((c) => c.path === '/higgsfield/kling-video/v3.0/pro/text-to-video');
-  assert.deepEqual(tv.json, { prompt: 'waves', duration: 3, aspect_ratio: '1:1', sound: 'off' });
-
-  // Over the limit by Higgsfield's own price: nothing is made.
-  fake.state.hfUsd = '1.50';
-  const submits = () => fake.calls.filter((c) => c.provider === 'higgsfield' && c.method === 'POST' && !/estimate|files/.test(c.path)).length;
-  const was = submits();
-  try {
-    await assert.rejects(() => make('higgsfield', 'image', { prompt: 'expensive', capLeft: 1 }), /Higgsfield would charge \$1\.50 .* \(\$1\.00\)/);
-    assert.equal(submits(), was, 'never submitted');
-  } finally {
-    delete fake.state.hfUsd;
-  }
-  // nsfw and failed end the job in plain words; a bad model address is refused before anything is sent.
-  fake.state.hfFail = 'nsfw';
-  try {
-    await assert.rejects(() => make('higgsfield', 'image', { prompt: 'something', capLeft: 1 }), /unsafe content \(nsfw\)\. It isn’t charged/);
-  } finally {
-    delete fake.state.hfFail;
-  }
-  await assert.rejects(() => make('higgsfield', 'image', { model: '../admin', prompt: 'x' }), /isn’t a Higgsfield model address/);
-});
-
 test('a job still running when Kea closes is polled again on start and picked up, not paid for twice', async () => {
   fake.state.polls = 3;
   try {
@@ -389,156 +305,6 @@ test('a provider that says the job failed ends it with its reason', async () => 
   book.update(s.id, { poll: { id: 'nope' } });
   gen._useBookFile(bookFile);
   await assert.rejects(() => gen.wait({ id: s.id, pollMs: 20, timeoutMs: 5000 }), /Runway doesn’t know this/);
-});
-
-// ---------- Spending limit and estimates ----------
-test('price cards: the estimate maths', () => {
-  const p = (kind, provider, params) => S.priceJob(kind, provider, params).dollars;
-  assert.equal(p('voice', 'elevenlabs', { text: 'x'.repeat(1500), model: 'eleven_multilingual_v2' }), 0.12);
-  assert.equal(p('voice', 'elevenlabs', { text: 'x'.repeat(1000), model: 'eleven_flash_v2_5' }), 0.04);
-  assert.equal(p('voice', 'openai', { text: 'x'.repeat(2000), model: 'tts-1' }), 0.03);
-  assert.equal(p('music', 'elevenlabs', { seconds: 30 }), 0.075);
-  assert.equal(p('sfx', 'elevenlabs', { seconds: 6 }), 0.012);
-  assert.equal(p('image', 'openai', { quality: 'medium', aspect: '1:1' }), 0.053);
-  assert.equal(p('image', 'openai', { quality: 'low', aspect: '9:16' }), 0.009);
-  assert.equal(p('image', 'stability', { model: 'ultra' }), 0.08);
-  assert.equal(p('image', 'fal', { model: 'fal-ai/flux-2', aspect: '1:1' }), 0.024);
-  assert.equal(p('image', 'fal', { model: 'fal-ai/flux-2-pro', aspect: '1:1' }), 0.045);
-  assert.equal(p('image', 'gemini', { model: 'gemini-3-pro-image', size: '4K' }), 0.24);
-  assert.equal(p('video', 'runway', { model: 'gen4.5', seconds: 10 }), 1.2);
-  assert.equal(p('video', 'kling', { model: 'kling-2.6', seconds: 5, resolution: '720p', audio: true }), 0.7);
-  assert.equal(p('video', 'kling', { model: 'kling-3.0', seconds: 5, resolution: '1080p' }), 0.56);
-  assert.equal(p('video', 'luma', { seconds: 5, resolution: '720p' }), null, 'Luma needs the person’s credit price');
-  assert.equal(p('video', 'luma', { seconds: 10, resolution: '1080p', creditPrice: 0.001 }), 1.2);
-  assert.equal(p('avatar', 'heygen', { seconds: 30 }), null);
-  assert.equal(p('avatar', 'heygen', { seconds: 30, perMinute: 3 }), 1.5);
-  assert.equal(S.priceJob('avatar', 'hedra', {}).live, true);
-  assert.equal(S.PRICES_CHECKED, '2026-12-09');
-  for (const id of ['elevenlabs', 'openai', 'stability', 'fal', 'replicate', 'gemini', 'runway', 'kling', 'luma', 'heygen', 'hedra']) assert.match(S.PRICE_SOURCES[id].checked, /^2026-12-0[49]$/);
-});
-
-test('the spending limit refuses before sending', async () => {
-  assert.equal(S.overCap(0, { dollars: 1.2, how: '' }, 2), '');
-  assert.match(S.overCap(1.5, { dollars: 1.2, how: '' }, 2), /over its spending limit of \$2\.00/);
-  assert.equal(S.overCap(10, { dollars: 1.2, how: '' }, 0), '', '0: no limit');
-  assert.match(S.overCap(0, { dollars: null, how: 'set your price' }, 2), /can’t tell what this would cost \(set your price\)/);
-  // Hedra prices it itself: over what's left, nothing is made.
-  const voice = path.join(tmp, 'v2.wav');
-  const face = path.join(tmp, 'f2.png');
-  fs.writeFileSync(voice, wav(1));
-  fs.writeFileSync(face, png(16, 16));
-  const runs = () => fake.calls.filter((c) => c.provider === 'hedra' && /^\/hedra\/v3\/models\/[\w-]+$/.test(c.path)).length;
-  const was = runs();
-  await assert.rejects(() => make('hedra', 'avatar', { photo: face, audio: voice, capLeft: 0.1 }), /Hedra would charge \$0\.42 .* \(\$0\.10\)/);
-  assert.equal(runs(), was, 'the job was never started');
-});
-
-test('jobs from a step’s settings: notes, spoken text, long text in pieces', () => {
-  const script = 'Hook: Iced coffee, but better. [B-roll: iced coffee being poured]\nIt takes two minutes. [Picture: a stopwatch on a counter]\n# Ending\nTry it today! [b-roll: a smiling person sipping]';
-  assert.deepEqual(S.notesIn(script), ['iced coffee being poured', 'a stopwatch on a counter', 'a smiling person sipping']);
-  assert.equal(S.spokenText(script), 'Iced coffee, but better.\nIt takes two minutes.\nEnding\nTry it today!');
-  const parts = S.chunkText('One. Two two. Three three three. Four.', 20);
-  assert.ok(parts.every((x) => x.length <= 20) && parts.length === 3);
-  assert.equal(parts.join(' '), 'One. Two two. Three three three. Four.');
-  const img = S.planJobs('image', { provider: 'openai', prompt: script, split: 'notes', aspect: '9:16', maxImages: 2, style: 'photo', quality: 'low', craft: false });
-  assert.equal(img.length, 2);
-  assert.equal(img[0].params.prompt, 'iced coffee being poured. photo');
-  // (Kea 0.151: by default the natural-look cues and "no lettering" follow the person's words.)
-  assert.match(S.planJobs('image', { provider: 'openai', prompt: 'iced coffee', aspect: '9:16' })[0].params.prompt, /^iced coffee\. Photographed with a real camera[\s\S]*No captions, titles/);
-  assert.equal(S.planJobs('image', { provider: 'ideogram', prompt: 'A poster that says "OPEN"', aspect: '9:16' })[0].params.prompt, 'A poster that says "OPEN"', 'lettering providers are left alone');
-  // (Audit 2026-12-11 M7: the verified gpt-image-2 until OpenAI turns it off on 10 February 2027.)
-  assert.equal(img[0].params.model, Date.now() < Date.parse('2027-02-10T00:00:00Z') ? 'gpt-image-2' : 'gpt-image-2.6-sunburst');
-  const voice = S.planJobs('voice', { provider: 'openai', text: 'x '.repeat(5000), spokenOnly: true, oaModel: 'tts-1' });
-  assert.equal(voice.length, 3);
-  assert.ok(voice.every((j) => j.params.text.length <= 4000));
-  const av = S.planJobs('avatar', { provider: 'hedra', script: 'Hello', hdModel: 'hedra-avatar' }, { image: 'C:\\a.png', audio: 'C:\\v.wav', audioSeconds: 12 });
-  assert.equal(av[0].params.photo, 'C:\\a.png');
-  assert.equal(av[0].params.seconds, 12);
-  assert.equal(av[0].params.model, 'hedra-avatar');
-});
-
-test('the run estimate: Generate steps count as reaching outside and as paid, with their spend', () => {
-  const t = S.TEMPLATES.find((x) => x.id === 'creator-tiktok');
-  assert.ok(t, 'the creator template is listed');
-  const flow = t.make();
-  const est = S.estimateRun(flow, null, 0.08);
-  assert.equal(est.aiRuns, 1);
-  assert.deepEqual(est.paid.map((p) => p.id), ['n3', 'n4', 'n5']);
-  assert.ok(est.outside.some((o) => o.id === 'n3') && est.outside.some((o) => o.id === 'n4'));
-  // Voice: a guessed 600 characters × $0.08/1k = 0.048; 6 pictures × $0.009; music 35 s × $0.15/min = 0.0875.
-  assert.equal(est.paid[0].dollars, 0.05);
-  assert.equal(est.paid[1].dollars, 0.05);
-  assert.equal(est.paid[2].dollars, 0.09);
-  assert.equal(est.spend, 0.19);
-  assert.match(est.text, /On your own provider accounts \(not Kea’s\): “Voice-over” up to 1 voice-over on ElevenLabs, about \$0\.05; “B-roll pictures” up to 6 pictures on OpenAI, about \$0\.05; “Music bed” 1 music track on ElevenLabs, about \$0\.09\. At most about \$0\.19/);
-  // The spending limit caps a step's estimate; an unknown price makes the whole unknown.
-  const capped = S.estimateStep('gen-video', { provider: 'runway', prompt: 'x', seconds: 10, rwModel: 'veo3.1', maxSpend: 2 });
-  assert.equal(capped.dollars, 2);
-  assert.match(capped.text, /stops at the \$2\.00 limit/);
-  const luma = S.estimateStep('gen-video', { provider: 'luma', prompt: 'x' });
-  assert.equal(luma.dollars, null);
-  flow.nodes.push({ id: 'n9', type: 'gen-video', title: 'Clip', x: 0, y: 0, config: { ...S.defaultConfig('gen-video'), provider: 'luma', prompt: 'x' } });
-  assert.equal(S.estimateRun(flow, null, 0.08).spend, null);
-  // Every Generate step is listed for the AI builder, with its settings.
-  for (const type of ['gen-voice', 'gen-music', 'gen-sfx', 'gen-image', 'gen-video', 'gen-avatar', 'gen-assemble']) assert.match(S.describeSpec(S.specOf(type)), new RegExp(`^- ${type}: `));
-  assert.match(S.briefSpec(S.specOf('gen-image')), /\(outside Kea\)/);
-});
-
-// ---------- Assemble video ----------
-test('Assemble’s plan: voice on the storyline, pictures spread over it with slow zooms, music ducked, SFX at the cuts', () => {
-  const media = [
-    { id: 'v1', path: 'a.wav', kind: 'audio', role: 'voice', duration: 6, hasAudio: true },
-    { id: 'v2', path: 'b.wav', kind: 'audio', role: 'voice', duration: 4, hasAudio: true },
-    ...[1, 2, 3, 4].map((i) => ({ id: `i${i}`, path: `${i}.png`, kind: 'image', role: 'image', duration: 0 })),
-    { id: 'm1', path: 'm.wav', kind: 'audio', role: 'music', duration: 30, hasAudio: true },
-    { id: 's1', path: 's.wav', kind: 'audio', role: 'sfx', duration: 1, hasAudio: true }
-  ];
-  // (Kea 0.151: by default the free style finishes the edit, shaped by any guidelines; 'none' is the plain plan.)
-  const styled = S.assemblePlan(media, { aspect: '9:16' }).plan;
-  assert.deepEqual(styled.style, { id: 'free' }, 'no preset by default');
-  assert.ok(styled.broll.every((b) => !b.ken_burns), 'the style moves the pictures itself');
-  assert.equal(styled.fade_out, undefined);
-  assert.deepEqual([styled.music[0].fade_in, styled.music[0].fade_out], [1, 2], 'music in over two beats, out over a bar');
-  const guided = S.assemblePlan(media, { aspect: '9:16', guidelines: 'slow, handwritten captions', formatNotes: 'trending: lo-fi POV', platforms: ['tiktok'] }).plan;
-  assert.deepEqual([guided.guidelines, guided.format_notes, guided.platforms], ['slow, handwritten captions', 'trending: lo-fi POV', ['tiktok']], 'the guidelines go to edit_plan');
-  const carded = S.assemblePlan(media, { aspect: '16:9', fadeOut: 0.5, endCard: { brand: 'North Brew', cta: 'Shop now' } }).plan;
-  assert.equal(carded.style.id, 'free');
-  assert.deepEqual(carded.end_card, { brand: 'North Brew', offer: '', cta: 'Shop now' });
-  assert.equal(carded.fade_out, undefined, 'it ends on the card, not on black');
-  assert.deepEqual(S.assemblePlan(media, { aspect: '9:16', style: 'ugc', styleConfig: { stTransitions: 'cuts', stSeed: 7 }, beats: [1, 2] }).plan.style, { id: 'ugc', transitions: { allowed: [], per30: 0 } });
-  const { plan, summary } = S.assemblePlan(media, { aspect: '9:16', style: 'none' });
-  assert.deepEqual(plan.settings, { width: 1080, height: 1920 });
-  assert.deepEqual(plan.main, [{ media_id: 'v1' }, { media_id: 'v2' }]);
-  assert.deepEqual(plan.broll.map((b) => [b.media_id, b.at, b.duration]), [['i1', 0, 2.5], ['i2', 2.5, 2.5], ['i3', 5, 2.5], ['i4', 7.5, 2.5]]);
-  assert.deepEqual(plan.broll[0].ken_burns, { from: { scale: 100 }, to: { scale: 112 } });
-  assert.deepEqual(plan.broll[1].ken_burns, { from: { scale: 112 }, to: { scale: 100 } });
-  assert.deepEqual(plan.music, [{ media_id: 'm1', at: 0, duration: 10, volume_db: -18, fade_in: 1, fade_out: 2 }]);
-  assert.equal(plan.duck, undefined, 'ducked (edit_plan’s default)');
-  assert.deepEqual(plan.sfx.map((s) => s.at), [2.35, 4.85, 7.35]);
-  assert.equal(plan.replace, true);
-  assert.deepEqual(summary, { voice: 2, avatar: 0, images: 4, clips: 0, music: 1, sfx: 1, duration: 10 });
-  // No voice: 4 s a picture; clips at their own length; options.
-  const b = S.assemblePlan([{ id: 'i1', kind: 'image', role: 'image', duration: 0 }, { id: 'c1', kind: 'video', role: 'clip', duration: 5, hasAudio: false }], { aspect: '16:9', kenBurns: false, duck: false, style: 'none' });
-  assert.deepEqual(b.plan.settings, { width: 1920, height: 1080 });
-  assert.deepEqual(b.plan.broll, [{ media_id: 'i1', at: 0, duration: 4 }, { media_id: 'c1', at: 4, duration: 5 }]);
-  assert.equal(b.summary.duration, 9);
-  // An avatar video carries the storyline; pictures become short cutaways over it.
-  const c = S.assemblePlan([{ id: 'a1', kind: 'video', role: 'avatar', duration: 12, hasAudio: true }, { id: 'i1', kind: 'image', role: 'image', duration: 0 }]);
-  assert.deepEqual(c.plan.main, [{ media_id: 'a1' }]);
-  assert.deepEqual([c.plan.broll[0].at, c.plan.broll[0].duration], [4.5, 3]);
-  // Roles of files that came in from elsewhere.
-  assert.equal(S.roleOfFile('C:\\x\\intro.png'), 'image');
-  assert.equal(S.roleOfFile('C:\\x\\music bed.mp3'), 'music');
-  assert.equal(S.roleOfFile('C:\\x\\take.wav'), 'voice');
-  assert.equal(S.roleOfFile('C:\\x\\a.wav', { role: 'sfx' }), 'sfx');
-  assert.equal(S.roleOfFile('C:\\x\\notes.docx'), '');
-  // The bin, read from the video editor's own description.
-  const bin = S.readBin('Media bin:\n- media m1 "Voice-over.wav" [audio] 6.20 s · C:\\Gen\\Voice-over.wav\n- media m2 "B-roll 1.png" [image] 1024×1536 · C:\\Gen\\B-roll 1.png\n- media m3 "clip.mp4" [video] 5.00 s 1280×720 with sound · C:\\Gen\\clip.mp4');
-  assert.deepEqual(bin, [
-    { id: 'm1', name: 'Voice-over.wav', kind: 'audio', duration: 6.2, hasAudio: true, path: 'C:\\Gen\\Voice-over.wav' },
-    { id: 'm2', name: 'B-roll 1.png', kind: 'image', duration: 0, hasAudio: false, path: 'C:\\Gen\\B-roll 1.png' },
-    { id: 'm3', name: 'clip.mp4', kind: 'video', duration: 5, hasAudio: true, path: 'C:\\Gen\\clip.mp4' }
-  ]);
 });
 
 // ---------- Media checks ----------

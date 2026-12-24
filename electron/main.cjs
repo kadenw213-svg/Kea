@@ -72,7 +72,6 @@ app.whenReady().then(() => {
   // (Claude Code and Codex sessions: an opt-in feature, Settings → AI & tools → Advanced.)
   require('./sessions/index.cjs').register({ getWindow });
   require('./core/connect/web.cjs').register();
-  require('./core/connect/outbound.cjs').register();
   require('./core/tools/builtin/generate/index.cjs').register();
   require('./core/engine/local.cjs').register({ getWindow });
   require('./editors/fonts.cjs').register();
@@ -142,7 +141,6 @@ app.whenReady().then(() => {
   // Webhook and Kea form triggers (answered by the Kea account server while this PC is off) and this PC as a runner.
   require('./core/account/pipelineRemote.cjs').register({ log });
   // Business steps: Google Sheets rows, Drive upload, the Kea calendar and named folders (core/tools/builtin/biz.cjs).
-  require('./core/tools/builtin/biz.cjs').register();
   // The Kea browser (Kea 0.185): hidden tabs the AI opens and works in, signed in as the person (keaBrowser.cjs).
   require('./core/logins/keaBrowser.cjs').register();
   // Kea's own web search, for an AI that can't search by itself (Kea 0.186, freeSearch.cjs).

@@ -22,8 +22,7 @@ const ENDED = new Set(['done', 'failed', 'stopped']);
 /** Claude Code permission modes a pipeline's session may use (ask the person, plan only, or refuse). */
 const PIPELINE_MODES = ['', 'plan', 'dontAsk'];
 // (With outside text in a pipeline's prompt, only narrow "Allowed without asking" rules: Read, Grep, Glob, one specific
-// Bash command, Edit or Write scoped to a path. The same rules as packs/pipelines/lib/sessionModes.ts narrowRule; the
-// test checks they agree.)
+// Bash command, Edit or Write scoped to a path.)
 const RUNS_ANYTHING = /^(sh|bash|zsh|fish|dash|ksh|cmd|cmd\.exe|command|powershell|powershell\.exe|pwsh|node|nodejs|python|python3|py|perl|ruby|php|deno|bun|bunx|npx|pnpx|env|xargs|eval|exec|source|sudo|runas|start|iex|invoke-expression|curl|wget|ssh|scp|nc|ncat|wsl)$/i;
 function narrowRule(rule) {
   const r = String(rule || '').trim();
@@ -187,7 +186,7 @@ class Sessions extends EventEmitter {
     if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error(`The folder ${folder} isn’t there.`);
     if (kind !== 'chat' && !String(o.prompt || '').trim()) throw new Error('Say what the session should do.');
     // (Audit 2026-12-11 H4: a pipeline's prompt can carry text from an email or a web page, so its sessions never skip
-    // or auto-approve permission checks; packs/pipelines/lib/sessionModes.ts is the same list.)
+    // or auto-approve permission checks.)
     if (kind === 'pipeline' && c === 'claude' && !PIPELINE_MODES.includes(String(o.mode || ''))) throw new Error('A pipeline can’t start Claude Code with permission checks skipped or approved by themselves. Use “Ask me”, “Plan only” or “Don’t ask”.');
     if (kind === 'pipeline' && c === 'codex' && o.sandbox === 'danger-full-access') throw new Error('A pipeline can’t start Codex with full access.');
     if (kind === 'pipeline' && c === 'claude' && (o.outside === true || /<untrusted\b/i.test(String(o.prompt || '')))) {

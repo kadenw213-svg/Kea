@@ -99,6 +99,11 @@ goal with what it had reported. Paused jobs wait for their time. News not yet gi
   holds that engine, and runs at the next tick after. `list()` of packs shows `held` with why.
 - `start(input)`: a background AI job under the pack (`pack`, feature `<pack>:job`, priority `low` by default; give
   `chat` for one that reports to a chat). `list()`, `stop(id)`: the pack's own.
+- Since Stage 12 (the Pipelines pack runs each step as one): `start(input, more)` takes the engine, model, effort,
+  size, feature and priority of the job, and in `more` what only the pack's own code may give (`ref`, `dir`, `said`,
+  `more`: rules added to the job's own, `kind`); `get(id)` is one of the pack's jobs as it stands; `on(fn)` hears
+  every event of the pack's jobs (`{ type, job, text? }`) until the pack unloads; `send(id, message)` is a change of
+  mind or the go-ahead after a budget.
 
 ## 2. What the sidebar shows now
 

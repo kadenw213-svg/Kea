@@ -185,8 +185,11 @@ function createJobs(o) {
    *            priority? (high | normal | low), size? (small | medium | large), budget? (tokens), easy?, pack?, feature? }
    *   role, ref: from Kea's own code only, never the AI's input. `role`: the job works by that role's rules too
    *   (o.roles). `ref`: what the job belongs to ("playbook:<id>"), so its owner can find and stop its jobs.
+   *   `dir`: the folder it works in when that isn't the project's own (a pipeline's folder). `said`: what the person
+   *   asked for, when it isn't their last message in a chat (a pipeline's approved instructions). `more`: added to
+   *   the job's instructions. `kind`: what the run log files its runs under ('pipeline').
    */
-  function start(input, { chat = '', role = '', ref = '' } = {}) {
+  function start(input, { chat = '', role = '', ref = '', dir = '', said = '', more = '', kind = '' } = {}) {
     const goal = String(input?.goal || '').trim();
     if (!goal) throw new Error('A job needs a goal: what to do, in a sentence or a few.');
     const c = o.choice ? o.choice() : { engine: 'kea-account', model: '', effort: 'medium' };
@@ -204,7 +207,7 @@ function createJobs(o) {
       chat: String(chat || ''),
       project: p ? p.id : '',
       projectName: p ? p.name : '',
-      dir: p && p.dir ? p.dir : '',
+      dir: dir ? String(dir) : p && p.dir ? p.dir : '',
       title: clip(String(input.title || '').trim() || goal.split(/\s+/).slice(0, 8).join(' '), 80),
       goal: clip(goal, 8000),
       plan: String(input.plan || 'brief'),
@@ -219,7 +222,9 @@ function createJobs(o) {
       feature: String(input.feature || 'job'),
       ...(role && roles.has(role) ? { role } : {}),
       ...(ref ? { ref: String(ref).slice(0, 200) } : {}),
-      said: String((o.said && chat ? o.said(chat) : '') || ''),
+      said: String(said || (o.said && chat ? o.said(chat) : '') || ''),
+      ...(more ? { more: String(more).slice(0, 60000) } : {}),
+      ...(kind ? { kind: String(kind) } : {}),
       state: 'queued',
       createdAt: now(),
       used: 0,
@@ -304,7 +309,7 @@ function createJobs(o) {
       engine: j.engine,
       chat: chatOf(j.id),
       content: text(body),
-      system: (o.system || SYSTEM) + roleSystem(j, caps) + (j.dir && !caps.ownFileTools ? `\n\nThe project’s files: find_tools and use_tool with project “${j.dir}” list, read and change them.` : ''),
+      system: (o.system || SYSTEM) + roleSystem(j, caps) + (j.more ? `\n\n${j.more}` : '') + (j.dir && !caps.ownFileTools ? `\n\nThe project’s files: find_tools and use_tool with project “${j.dir}” list, read and change them.` : ''),
       ...(j.model ? { model: j.model } : {}),
       effort: j.effort,
       ...(j.dir && caps.ownFileTools && fs.existsSync(j.dir) ? { cwd: j.dir } : {}),
@@ -314,6 +319,7 @@ function createJobs(o) {
       tools: 'all',
       ...(o.connectors === undefined ? {} : { connectors: o.connectors }),
       job: j.id,
+      ...(j.kind ? { kind: j.kind } : {}),
       title: j.title,
       tags: { feature: j.feature, call: { feature: j.feature, reason: 'background job', conv: `job-${j.id}`, kind: 'job' } }
     };

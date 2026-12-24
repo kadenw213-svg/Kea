@@ -1,5 +1,5 @@
 // "Which AI does what" follows the person to other PCs (Kea 0.155): electron/core/engine/aiRef.cjs, electron/core/engine/aiChoices.cjs, and
-// the window's side in src/lib/brains.ts and packs/pipelines/lib/needsHere.ts. Two stand-in PCs share one pipelines
+// the window's side in src/lib/brains.ts. Two stand-in PCs share one pipelines
 // folder (as Kea cloud › Pipelines does), each with its own settings and its own AI connections. No key, no network.
 //   node --test test/ownai/aiChoices.test.mjs
 import { test, before, after } from 'node:test';
@@ -8,8 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
-import { needsHere, needText } from '../../packs/pipelines/lib/needsHere.ts';
+import { bundleWith, src } from '../stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const ref = require('../../electron/core/engine/aiRef.cjs');
@@ -155,32 +154,4 @@ test('the newer choice wins on every PC; a conflict copy is merged and removed; 
   assert.equal(C.travels('own:openai@Work%20key:gpt-5'), true);
   assert.equal(C.travels('own:3f9a0c1d22aa:gpt-5'), false);
   assert.equal(C.travels(`claude-opus-5-5 ${KEY}`), false);
-});
-
-test('pipelines saved before: their id choices become portable when opened on the PC that has those connections', async () => {
-  const F = await bundleWith(`export { upgradeFlow } from '${src('packs/pipelines/lib/format.ts')}';`);
-  const conns = [{ id: 'a2', provider: 'openai', name: 'Work key', providerLabel: 'OpenAI' }];
-  const raw = { v: 1, name: 'Mail', nodes: [{ id: 'n1', type: 'ai', title: 'Draft', config: { model: 'own:a2:gpt-6.2-sol' } }, { id: 'n2', type: 'ai', title: 'Other', config: { model: 'own:zz99:gpt-5' } }], edges: [], settings: { ai: { judging: 'own:a2:gpt-5', writing: 'claude-opus-5-5' } } };
-  // (Before the connections are known: kept as they are.)
-  assert.equal(F.upgradeFlow(raw).nodes[0].config.model, 'own:a2:gpt-6.2-sol');
-  globalThis.__keaPortableBrain = (s) => B.portableBrain(s, conns);
-  try {
-    const f = F.upgradeFlow(raw);
-    assert.equal(f.nodes[0].config.model, 'own:openai@Work%20key:gpt-6.2-sol');
-    assert.equal(f.nodes[1].config.model, 'own:zz99:gpt-5', 'a connection not on this PC: left for the banner to name');
-    assert.deepEqual(f.settings.ai, { judging: 'own:openai@Work%20key:gpt-5', writing: 'claude-opus-5-5' });
-  } finally {
-    delete globalThis.__keaPortableBrain;
-  }
-});
-
-test('a pipeline from another PC: a choice of a provider connected here needs nothing; one that isn’t says which', () => {
-  const flow = { nodes: [{ id: 'a', type: 'ai', title: 'Draft', config: { model: 'own:openai@Work%20key:gpt-6.2-sol' } }, { id: 'b', type: 'ai-summarize', title: 'Sum up', config: { model: 'own:gemini:gemini-3.8-flash' } }], settings: { ai: { judging: 'own:3f9a0c1d22aa:gpt-5' } } };
-  const here = { mcp: [], apis: [], services: [], conns: [{ id: 'z9', provider: 'openai', name: 'OpenAI' }], providers: [{ id: 'openai', label: 'OpenAI' }, { id: 'gemini', label: 'Google Gemini' }] };
-  const n = needsHere(flow, here);
-  assert.deepEqual(n.map((x) => [x.name, x.steps]), [['gemini', ['Sum up']], ['3f9a0c1d22aa', ['Pipeline settings']]]);
-  assert.equal(needText(n[0]), 'Google Gemini, gemini-3.8-flash, isn’t connected here (Sum up)');
-  assert.equal(needText(n[1]), 'An AI connection from another computer (Pipeline settings)');
-  // (Older banners passing only ids keep working.)
-  assert.equal(needsHere(flow, { mcp: [], apis: [], services: [], conns: ['3f9a0c1d22aa'] }).length, 2);
 });

@@ -127,24 +127,3 @@ test('interview mode: a large job starts only when the person said to build', as
   const core = fs.readFileSync(path.resolve(import.meta.dirname, '../../src/lib/guidelines/core.md'), 'utf8');
   assert.match(core, /Big ideas: interview first:[\s\S]*Say plainly when you think an idea is weak[\s\S]*Build only when they say so[\s\S]*ask for everything that is still missing, once/);
 });
-
-test('the pipeline builder’s research goes the same way: no store beside the pipeline', async () => {
-  const s = make();
-  const B = require('../../electron/core/tools/builtin/research.cjs');
-  B._test.setCore(() => ({ research: () => s.research, vault: () => s.vault, jobs: () => s.jobs }));
-  const file = path.join(s.root, 'Media', 'Ads.keaflow');
-  fs.writeFileSync(file, '{}');
-  const { slug } = await B.start(file, { topic: 'Hooks that work', angles: ['first seconds'], brief: 'For product ads.', pipeline: 'Ads' });
-  await settle();
-  assert.equal(slug, 'hooks-that-work');
-  assert.equal(s.research.list({ project: 'Media' })[0].pipeline, path.resolve(file));
-  s.research.saveFinding(s.research.list()[0], { finding: 'Showing the result first lifts 3-second retention.', source: { title: 'Meta ads guide', url: 'https://www.facebook.com/business/ads-guide' }, angle: 'First seconds' });
-  s.adapter.last().finish({ text: '- Show the result first.' });
-  await settle();
-  const [listed] = B.list(file);
-  assert.deepEqual([listed.slug, listed.status, listed.digest], ['hooks-that-work', 'done', '- Show the result first.']);
-  assert.equal(B.read(file, 'hooks-that-work'), '- Show the result first.');
-  assert.match(B.read(file, 'hooks-that-work', 'first seconds'), /^## First seconds\n- Showing the result first/);
-  assert.equal(fs.existsSync(path.join(s.root, 'Media', 'Ads.kearesearch')), false);
-  B._test.setCore(() => require('../../electron/core/brain/index.cjs'));
-});

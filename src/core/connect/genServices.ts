@@ -3,7 +3,7 @@
 // setCustomServices). No key is ever here: a service names its Connection.
 import { create } from 'zustand';
 import { api } from '../../lib/api';
-import { setCustomServices, type CustomService } from '../../../packs/pipelines/lib/genCustom';
+import { setCustomServices, type CustomService } from './genCustom';
 
 async function gen(op: string, args: Record<string, any> = {}): Promise<any> {
   if (!api.pipelinesGen) throw new Error('This copy of Kea can’t set up services yet. Restart Kea to finish its update.');

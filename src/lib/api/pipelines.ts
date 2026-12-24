@@ -102,26 +102,22 @@ export interface SocialApi {
 
 /** This module’s part of window.api. */
 export interface PipelinesPart {
-  /** A pipeline's teleprompter opened (true) or closed (false): the camera is allowed only in between (older Kea: missing). */
-  teleprompterCamera?(on: boolean): Promise<boolean>;
-  /** A new scratch folder for a pipeline test run (in the system's temp folder). */
-  testRunFolder?(): Promise<string>;
   /**
    * Pipelines' web steps (electron/core/connect/web.cjs): op "http" | "fetch" | "agent-start" | "agent-open" | "agent-click"
    * | "agent-end" | "sign-in" | "stop" | "check-sites". Failures come back as { error } in plain words. Optional: an older
    * preload has none.
    */
   pipelinesWeb?(op: string, args?: Record<string, any>): Promise<any>;
-  /** Pipelines' sending steps (electron/core/connect/outbound.cjs): op "email" | "post"; answers { ok, value } or { ok: false, error }. */
-  pipelinesOutbound?(op: 'email' | 'post' | 'reply', args: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string; code?: string }>;
-  /** Pipelines' Generate steps (electron/pipelines/generate/): op "submit" | "wait" | "stop" | "jobs" | "providers". */
+  /** The generation services (electron/core/tools/builtin/generate/): op "submit" | "wait" | "stop" | "jobs" | "providers". */
   pipelinesGen?(op: string, args?: Record<string, any>): Promise<any>;
-  /** Business steps (electron/core/tools/builtin/biz.cjs): Google Sheets rows, Drive upload, calendar items, named folders. { ok, value | error }. */
-  pipelinesBiz?(op: string, args?: Record<string, any>): Promise<{ ok: true; value: any } | { ok: false; error: string }>;
   /** Pipelines' "On this PC" models (electron/core/engine/local.cjs): op "catalog" | "state" | "ensure" | "pause" | "remove" | "speak" | "llm". */
   pipelinesLocal?(op: string, args?: Record<string, any>): Promise<any>;
   /** A local model's download progress, while "ensure" runs. */
   onPipelinesLocalState?(cb: (s: { key: string; installed: boolean; size: number; have: number; download: { status: string; received: number; total: number; error?: string } | null }) => void): () => void;
   approvals?: ApprovalsApi;
   social?: SocialApi;
+  /** The trigger service's log (electron/core/jobs/pipelineTriggers.cjs). */
+  pipelineTriggers?: { log(n?: number): Promise<any[]>; onChanged(cb: () => void): () => void };
+  /** The Pipelines pack (packs/pipelines/main/index.cjs): one call with the name of what to do, and its events. */
+  pipelinesPack?: { op(name: string, args?: Record<string, any>): Promise<ApiResult<any>>; onEvent(cb: (ev: any) => void): () => void };
 }

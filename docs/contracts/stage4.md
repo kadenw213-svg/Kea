@@ -343,11 +343,11 @@ Merge order: A, then B rebases and runs the full suite.
   The router to each organization's server is the core's (`core/account/orgs.cjs`), and what the account server can
   do is `core/account/features.cjs`. Its window entry fills the slots `home.upnext` and `settings.runnerPcs`, and its
   place takes `{ ask }` (an approval to open). A `kea://join` link turns Work on (`core/app/links.cjs`).
-- **Pipelines** (`packs/pipelines`): a screen `studio`, the editor `flow`, its Settings section and the slot
-  `settings.pipelines`. It has no place of its own: `studio` is one of the core's workspace tabs (section 2), shown
+- **Pipelines** (`packs/pipelines`; what a pipeline is since Stage 12: `stage12.md`): a screen `studio`, the editor
+  `flow`, its Settings section and the slot `settings.pipelines`. It has no place of its own: `studio` is one of the core's workspace tabs (section 2), shown
   while a loaded pack draws that screen. Its main entry un-pauses the trigger service and the runs sent between PCs
   (`setPaused`); the main process pauses both before the packs start, so with the pack off nothing starts by itself.
-  With it off there is no New pipeline, Home's pipeline cards wait, and a pipeline file says where to turn it on.
+  With it off the AI has no pipeline tools, and a pipeline file says where to turn it on.
 - **Window pack API**: one file per core module a pack uses in `src/core/packs/api/` (a re-export).
 - **Settings › Packs** (`src/components/settings/PacksPanel.tsx`): one switch per pack; Advanced lists what each adds
   and deletes an off pack's data. New workspace on the rail offers the premade workspace of a pack that is off.

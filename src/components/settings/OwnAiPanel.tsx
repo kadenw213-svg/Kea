@@ -9,7 +9,7 @@ import { Cpu, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { toast, ask } from '../../store';
 import { useSettings } from '../../core/settings';
 import { modelsOf, ownCall, useOwnAi, type OwnConnection, type OwnProvider } from '../../lib/ownAi';
-import '../../../packs/pipelines/ui/flow/triggers.css';
+import './triggers.css';
 import { usePlus } from '../../core/account/plus';
 import { useKeyServices } from '../connections/QuickConnect';
 import { ConnectRun } from '../../core/connect/ConnectRun';

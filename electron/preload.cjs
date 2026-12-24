@@ -54,8 +54,6 @@ module.exports = ({ ipcRenderer, webUtils, webFrame }) => ({
   platform: process.platform,
   setZoom: (f) => webFrame.setZoomFactor(f),
   setTitleOverlay: (color, symbolColor) => ipcRenderer.send('app:set-title-overlay', color, symbolColor),
-  // A pipeline's teleprompter is open (true) or closed (false): the camera is allowed only in between.
-  teleprompterCamera: (on) => ipcRenderer.invoke('media:camera', !!on),
   getPendingOpen: () => ipcRenderer.invoke('app:get-pending-open'),
   getPathForFile: (file) => {
     try {
@@ -153,16 +151,6 @@ module.exports = ({ ipcRenderer }) => ({
       return () => ipcRenderer.removeListener('assistant:plan-usage', h);
     }
   }
-});
-return module.exports;
-})({ exports: {} })(electron));
-
-// ---------- electron/core/ipc/biz.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  // Business steps (electron/core/tools/builtin/biz.cjs): Google Sheets rows, Drive upload, calendar items, named folders.
-  pipelinesBiz: (op, args) => ipcRenderer.invoke('pipelines:biz', op, args)
 });
 return module.exports;
 })({ exports: {} })(electron));
@@ -636,16 +624,6 @@ module.exports = ({ ipcRenderer }) => ({
 return module.exports;
 })({ exports: {} })(electron));
 
-// ---------- electron/core/ipc/outbound.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  // Pipelines' sending steps (electron/core/connect/outbound.cjs): Gmail and secret web addresses, read only in main.
-  pipelinesOutbound: (op, args) => ipcRenderer.invoke('pipelines:outbound', op, args)
-});
-return module.exports;
-})({ exports: {} })(electron));
-
 // ---------- electron/core/ipc/ownAi.preload.cjs ----------
 Object.assign(api, ((module) => {
 // Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
@@ -703,8 +681,8 @@ return module.exports;
 Object.assign(api, ((module) => {
 // Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
 module.exports = ({ ipcRenderer }) => ({
-  // Pipelines: triggers on this PC (electron/core/jobs/pipelineTriggers.cjs) and Connections (electron/core/connect/credentials.cjs; the
-  // page can add, list names and remove, never read a secret back).
+  // Pipelines: triggers on this PC (electron/core/jobs/pipelineTriggers.cjs). The runs themselves are background jobs in
+  // main (packs/pipelines/main/run.cjs); the window only shows them.
   pipelineTriggers: {
     setActive: (p, on) => ipcRenderer.invoke('pipelines:triggers:setActive', p, on),
     status: (p) => ipcRenderer.invoke('pipelines:triggers:status', p),
@@ -714,17 +692,7 @@ module.exports = ({ ipcRenderer }) => ({
     sample: (p, node) => ipcRenderer.invoke('pipelines:triggers:sample', p, node),
     pickGoogle: (kind) => ipcRenderer.invoke('pipelines:triggers:pickGoogle', kind),
     mailAccess: (modify) => ipcRenderer.invoke('pipelines:triggers:mailAccess', modify),
-    hello: () => ipcRenderer.invoke('pipelines:triggers:hello'),
-    took: (id) => ipcRenderer.invoke('pipelines:triggers:took', id),
-    needs: (id, message, name) => ipcRenderer.invoke('pipelines:triggers:needs', id, message, name),
-    finished: (id, r) => ipcRenderer.invoke('pipelines:triggers:finished', id, r),
-    notify: (a) => ipcRenderer.invoke('pipelines:triggers:notify', a),
     failed: (info) => ipcRenderer.invoke('pipelines:triggers:failed', info),
-    onFire: (cb) => {
-      const fn = (_e, ev) => cb(ev);
-      ipcRenderer.on('pipelines:fire', fn);
-      return () => ipcRenderer.removeListener('pipelines:fire', fn);
-    },
     onChanged: (cb) => {
       const fn = () => cb();
       ipcRenderer.on('pipelines:triggers-changed', fn);
@@ -734,11 +702,6 @@ module.exports = ({ ipcRenderer }) => ({
       const fn = (_e, p) => cb(p);
       ipcRenderer.on('pipelines:focus', fn);
       return () => ipcRenderer.removeListener('pipelines:focus', fn);
-    },
-    onStop: (cb) => {
-      const fn = (_e, id) => cb(id);
-      ipcRenderer.on('pipelines:stop', fn);
-      return () => ipcRenderer.removeListener('pipelines:stop', fn);
     }
   }
 });
@@ -1085,7 +1048,6 @@ module.exports = ({ ipcRenderer }) => ({
   searchDir: (dir, q, opts) => ipcRenderer.invoke('fs:search', dir, q, opts),
   statMany: (paths) => ipcRenderer.invoke('fs:stat-many', paths),
   knownFolders: () => ipcRenderer.invoke('fs:known-folders'),
-  testRunFolder: () => ipcRenderer.invoke('fs:test-run-folder'),
   openFolderDialog: () => ipcRenderer.invoke('dialog:open-folder'),
   // Context folders (Kea 0.101.2): add and remove their files in Kea.
   context: {
@@ -1293,6 +1255,24 @@ module.exports = ({ ipcRenderer }) => ({
     list: () => ipcRenderer.invoke('personal:list'),
     save: (e) => ipcRenderer.invoke('personal:save', e),
     remove: (id) => ipcRenderer.invoke('personal:delete', id)
+  }
+});
+return module.exports;
+})({ exports: {} })(electron));
+
+// ---------- packs/pipelines/main/pipelines.preload.cjs ----------
+Object.assign(api, ((module) => {
+// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
+module.exports = ({ ipcRenderer }) => ({
+  // The Pipelines pack (packs/pipelines/main/index.cjs): one call with the name of what to do, and its events.
+  // → { ok: true, value } or { ok: false, error }.
+  pipelinesPack: {
+    op: (name, args) => ipcRenderer.invoke('pipelines:op', name, args),
+    onEvent: (cb) => {
+      const fn = (_e, ev) => cb(ev);
+      ipcRenderer.on('pipelines:event', fn);
+      return () => ipcRenderer.removeListener('pipelines:event', fn);
+    }
   }
 });
 return module.exports;

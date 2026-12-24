@@ -204,9 +204,28 @@ function createLoader(deps) {
          * Start a background AI job of this pack's (core/jobs): { goal, title?, project?, size?, priority?, chat? … }
          * as job_start takes it. → the job. It is counted under "<pack>:job" unless `feature` says otherwise.
          */
-        start(input = {}) {
+        start(input = {}, more = {}) {
           if (!mine()) throw new Error(`${id} is switched off.`);
-          return coreJobs().start({ priority: 'low', ...input, pack: id, feature: input.feature || `${id}:job` }, { chat: String(input.chat || '') });
+          // (`more`, from the pack's own code: ref, dir, said, more, kind, as core/jobs start takes them.)
+          return coreJobs().start({ priority: 'low', ...input, pack: id, feature: input.feature || `${id}:job` }, { ...more, chat: String(input.chat || '') });
+        },
+        /** One of this pack's jobs as it stands (null when it isn't this pack's). */
+        get(jobId) {
+          const j = coreJobs().get(String(jobId || ''));
+          return j && j.pack === id ? j : null;
+        },
+        /** Something for one of this pack's jobs: a change of mind, or the go-ahead after its budget (core/jobs send). */
+        send(jobId, message) {
+          const j = coreJobs().get(String(jobId || ''));
+          return j && j.pack === id ? coreJobs().send(j.id, String(message || '')) : '';
+        },
+        /** fn({ type, job, text? }) for every event of this pack's jobs, while the pack is loaded. → stop. */
+        on(fn) {
+          const l = mine();
+          if (!l) return () => {};
+          const off = coreJobs().on((ev) => ev?.job?.pack === id && fn(ev));
+          l.undo.push(off);
+          return off;
         },
         /** This pack's background AI jobs, the ended ones too. */
         list: () => coreJobs().list({ pack: id, all: true }),

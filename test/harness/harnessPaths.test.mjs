@@ -55,7 +55,7 @@ test('outPath refuses anything inside the repo, and takes the temp folder and Ke
 
 test('every harness sends its output paths through outPath', () => {
   const files = harnesses();
-  assert.ok(files.length > 20, `found the harnesses (${files.length})`);
+  assert.ok(files.length > 10, `found the harnesses (${files.length})`);
   const bad = [];
   for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');

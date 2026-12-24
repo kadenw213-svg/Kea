@@ -68,6 +68,16 @@ const SERVICES = {
   // Notifications and triggers.
   notify: '../jobs/notify.cjs',
   pipelineTriggers: '../jobs/pipelineTriggers.cjs',
+  // What the Pipelines pack runs on: the engines there are, the AI the person chose, the run log's figures, the
+  // tools' side (what a chat's person typed), a real click on Kea's window, Kea cloud's folder, named places.
+  engines: '../engine/adapter.cjs',
+  engineChoice: '../engine/engineChoice.cjs',
+  runlog: '../runlog/index.cjs',
+  tools: '../tools/index.cjs',
+  userAction: '../tools/outbox/approvals/userAction.cjs',
+  keaCloud: '../account/keaCloud.cjs',
+  pipelineFolders: '../vault/pipelineFolders.cjs',
+  places: '../tools/builtin/biz.cjs',
   // The feed of dated items (packs publish through their handle; this is for saying one changed).
   dates: '../dates/index.cjs'
 };

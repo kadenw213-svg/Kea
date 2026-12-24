@@ -12,35 +12,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith, src } from '../stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const read = (p) => fs.readFileSync(src(p), 'utf8');
-
-test('builder core: short, plan first, quiz, no cheap pipelines, build only when ready; know-how by topic, none lost', async () => {
-  const A = await bundleWith(`export * from '${src('packs/pipelines/lib/aiTools.ts')}';`);
-  const g = A.PIPELINE_GUIDE;
-  assert.ok(g.length < 6000, `core is ${g.length} characters`);
-  assert.match(g, /until the idea is fleshed out and the person has said they're ready to build/);
-  assert.match(g, /niche choices and the design philosophy/);
-  assert.match(g, /No cheap pipelines/);
-  assert.match(g, /pipeline_howto/);
-  assert.match(g, /no new steps or decisions slipped into the build/);
-  assert.match(g, /<kea-plan>/);
-  assert.doesNotMatch(g, /Claude|KeaC/);
-  // Every part of the old guide is either in the core's subject (planning, untrusted data, memory) or served by topic.
-  const unserved = A.unservedParts().map((p) => p.slice(0, 40));
-  assert.equal(unserved.length, 6, unserved.join(' | '));
-  for (const t of Object.keys(A.HOWTO_TOPICS)) assert.ok(A.howto(t).length > 300, t);
-  assert.match(A.howto('directing-video'), /dir-storyboard/);
-  assert.match(A.howto('email-and-office'), /email-new/);
-  assert.equal(A.howto('nope'), '');
-  // The tool serves it.
-  const tools = A.pipelineTools({ getFlow: () => ({ v: 1, name: 'x', nodes: [], edges: [] }) });
-  const h = tools.find((t) => t.name === 'pipeline_howto');
-  assert.ok(h, 'pipeline_howto is offered');
-  assert.match(await h.run({ topic: 'web-pages' }), /fetch/);
-});
 
 test('the plan run in a folder: file tools and shell, --restricted, acceptEdits, Kea’s permission tool; none without one', () => {
   require('../worker/electronStub.cjs');

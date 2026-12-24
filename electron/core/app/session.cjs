@@ -30,20 +30,6 @@ function guardDefaultSession(ses) {
   });
 }
 
-// A pipeline's teleprompter opened or closed (packs/pipelines/ui/flow/Teleprompter.tsx): the camera is allowed only while one is
-// open in that window, and never after the window reloads or closes (audit L9).
-const cameraWatched = new Set();
-handleApp(ipcMain, 'media:camera', (e, on) => {
-  const id = e.sender.id;
-  if (!cameraWatched.has(id)) {
-    cameraWatched.add(id);
-    const forget = () => appPerms.forgetWindow(id);
-    e.sender.once('destroyed', () => (forget(), cameraWatched.delete(id)));
-    e.sender.on('did-navigate', forget);
-  }
-  return appPerms.setCamera(id, !!on);
-});
-
 function register() {
   guardDefaultSession(session.defaultSession);
   const applySpell = () => session.defaultSession.setSpellCheckerEnabled(settings.get('general.spellcheck', true) !== false);

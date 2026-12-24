@@ -1,4 +1,4 @@
-// Pipelines for organizations (Kea 0.138: packs/pipelines/lib/orgSpecs.ts, nodes/orgAssign.ts, packs/work/main/orgPipelines.cjs):
+// Pipelines for organizations (Kea 0.138: packs/work/main/orgPipelines.cjs):
 // the Organization event and Notify steps, a Checkpoint assigned to a person or role, what counts as using a saved
 // connection, and this PC as an organization's runner: the credential check before a run, events handed to the
 // trigger service and acknowledged on the organization's server, the person's own webhooks left alone, and an older
@@ -14,69 +14,12 @@ import crypto from 'node:crypto';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+import { standInRunner, described } from './standInRunner.mjs';
+
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------- The steps and rules (pure) ----------
-let S;
-before(async () => {
-  const out = path.join(os.tmpdir(), `kea-org-specs-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: "export * from './core'; export * from './orgSpecs'; export * from './approval'; export { AUTO_TRIGGERS } from './triggerSpecs';", resolveDir: path.resolve(here, '../lib'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
-  S = require(out);
-  fs.rmSync(out, { force: true });
-});
-
-test('Organization event is a trigger that runs by itself; Notify a person or role is an output step; plain words', () => {
-  const ev = S.specOf('org-event');
-  assert.equal(ev.category, 'trigger');
-  assert.ok(S.AUTO_TRIGGERS.has('org-event'), 'turns on with the Active switch');
-  assert.ok(S.fieldsOf(ev).some((f) => f.key === 'missed' && f.advanced));
-  assert.ok(!Object.keys(S.ORG_EVENT_WORDS).some((k) => /pay|punch|timecard|stub|rate/.test(k)), 'never payroll');
-  const n = S.specOf('org-notify');
-  assert.equal(n.category, 'output');
-  assert.deepEqual(n.each, { key: 'each', iterate: true });
-  for (const s of [ev, n]) {
-    for (const f of S.fieldsOf(s)) assert.ok('default' in f && f.label, `${s.type}.${f.key}`);
-    assert.ok(!/KeaC|Claude/.test(JSON.stringify([s.title, s.what, S.fieldsOf(s).map((f) => [f.label, f.help])])), `${s.type}: plain words`);
-  }
-  assert.equal(n.summary({ title: 'Cover Saturday?', toName: 'Ana Ruiz' }), 'Notifies Ana Ruiz: Cover Saturday?');
-});
-
-test('the Checkpoint gains “Who approves”: me by default, or someone in the organization with a deadline and a fallback', () => {
-  const f = S.fieldsOf(S.specOf('checkpoint'));
-  const who = f.find((x) => x.key === 'assign');
-  assert.deepEqual([who.default, who.showIf], ['me', { key: 'mode', equals: 'approve' }]);
-  assert.deepEqual(f.find((x) => x.key === 'fallback').options.map((o) => o.value), ['remind', 'reassign', 'reject']);
-  assert.equal(f.find((x) => x.key === 'deadlineHours').default, 24);
-  assert.deepEqual(f.find((x) => x.key === 'fallbackTo').showIf, { key: 'fallback', equals: 'reassign' });
-});
-
-test('what counts as using a saved connection (the same rule as the organization’s server)', () => {
-  assert.deepEqual(S.usesConnections({ nodes: [{ id: 'a', type: 'set', config: {} }, { id: 'b', type: 'http', config: { url: 'x' } }] }), []);
-  assert.deepEqual(S.usesConnections({ nodes: [{ id: 'b', type: 'http', config: { credential: ' Shop key ' } }, { id: 'c', type: 'email', title: 'Mail', config: {} }, { id: 'd', type: 'chat-slack', config: { connection: 'Team Slack' } }] }), ['Mail (this PC’s sign-in)', 'Shop key', 'Team Slack']);
-});
-
-test('Notify and assigned approvals: the bodies sent, plain text, and the decision as the approval card’s answer', () => {
-  assert.throws(() => S.notifyBody({ title: 'x' }, 'P'), /Choose who to notify/);
-  const b = S.notifyBody({ to: 'role:r1', title: 'Pool <b>closes</b>\u0007 early', message: 'At 5.', todo: true, todoDays: 2 }, 'Closures', 1000);
-  assert.deepEqual(b, { to: { kind: 'role', id: 'r1' }, title: 'Pool closes early', message: 'At 5.', pipeline: 'Closures', todo: { dueAt: 1000 + 2 * 86400_000 } });
-  assert.deepEqual(S.parseTarget('person:abc'), { kind: 'person', id: 'abc' });
-  assert.equal(S.parseTarget('nobody'), null);
-  const rows = [{ key: '1', title: 'Email to Sam', fields: [{ key: 'to', label: 'To', value: 'sam@x.org' }], files: ['C:\\Users\\me\\Docs\\quote.pdf'] }];
-  const a = S.askBody({ assignTo: 'person:p1', deadlineHours: 2, fallback: 'reassign', fallbackTo: 'role:mgr' }, { step: 'Approve', what: '1 email', rows, each: false, message: 'Check it.', pipeline: 'Orders' });
-  assert.deepEqual([a.to, a.deadlineHours, a.fallback, a.fallbackTo, a.rows[0].files], [{ kind: 'person', id: 'p1' }, 2, 'reassign', { kind: 'role', id: 'mgr' }, ['quote.pdf']]);
-  assert.throws(() => S.askBody({ assignTo: 'person:p1', fallback: 'reassign' }, { step: '', what: '', rows: [], each: false, message: '', pipeline: '' }), /Choose who it goes to/);
-  assert.equal(S.answerOf({ status: 'waiting' }), null);
-  assert.deepEqual(S.answerOf({ status: 'decided', decision: { all: 'reject' } }), { decisions: {} }, 'a missed deadline with “reject”: all rejected');
-  assert.deepEqual(S.answerOf({ status: 'decided', decision: { decisions: { 1: 'approve' }, edits: { 1: { body: 'Hi' } } } }), { decisions: { 1: 'approve' }, edits: { 1: { body: 'Hi' } } });
-  assert.deepEqual(S.answerOf({ status: 'cancelled', decision: null }), { decisions: {} });
-  // The approval hook: org people and roles can be approvers once orgAssign.ts installs its check.
-  assert.equal(S.canApprove({ kind: 'person', id: 'p1' }), false, 'not without the org module');
-  S.setApproverCheck((who) => who.kind === 'runner' || ((who.kind === 'person' || who.kind === 'role') && !!who.id));
-  assert.equal(S.canApprove({ kind: 'role', id: 'r1' }), true);
-  assert.equal(S.canApprove({ kind: 'role' }), false);
-  S.setApproverCheck(null);
-});
 
 // ---------- This PC as an organization's runner (packs/work/main/orgPipelines.cjs) ----------
 const OHOOK = `o${'abcdefghijklmnopqrstuvwxyz'}`;
@@ -137,6 +80,7 @@ before(() => {
   });
   svc._test.reset();
   svc.register({ getWindow: () => null, wakeWindow: () => {} });
+  standInRunner(svc, handlers, sent);
   R.register({});
   O.register({});
 });
@@ -149,7 +93,7 @@ after(() => {
 });
 const flowDir = () => path.join(dir, 'Westside Pool', 'Automations');
 const flowFile = () => path.join(flowDir(), 'orders.keaflow');
-const FLOW = (url = 'https://shop.example/api') => JSON.stringify({ v: 1, name: 'Orders', nodes: [{ id: 'w1', type: 'webhook', title: 'Order came in', x: 0, y: 0, config: { hookId: OHOOK, orgId: 'org1' } }, { id: 'e1', type: 'org-event', title: 'Someone joined', x: 0, y: 80, config: { hookId: OEVENT, orgId: 'org1', events: 'member.joined' } }, { id: 'h1', type: 'http', title: 'Tell the shop', x: 200, y: 0, config: { url, credential: 'Shop key' } }], edges: [] });
+const FLOW = (url = 'https://shop.example/api') => described({ name: 'Orders', about: url, nodes: [{ id: 'w1', type: 'webhook', title: 'Order came in', x: 0, y: 0, config: { hookId: OHOOK, orgId: 'org1' } }, { id: 'e1', type: 'org-event', title: 'Someone joined', x: 0, y: 80, config: { hookId: OEVENT, orgId: 'org1', events: 'member.joined' } }, { id: 'h1', type: 'http', title: 'Tell the shop', x: 200, y: 0, config: { url, credential: 'Shop key' } }] });
 const writeFlow = (text = FLOW()) => (fs.mkdirSync(flowDir(), { recursive: true }), fs.writeFileSync(flowFile(), text), crypto.createHash('sha256').update(fs.readFileSync(flowFile())).digest('hex'));
 
 test('with Work turned off, an organization’s link says so and nothing is made on its server', async () => {

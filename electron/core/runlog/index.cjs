@@ -11,7 +11,7 @@ let log = null;
 const ending = new Set(); // runs whose end is being written (tests wait for them: settled())
 
 /** A run's kind, from the chat it belongs to. */
-const kindOf = (spec) => (spec.job ? 'job' : /^pipeline:/.test(String(spec.chat || '')) ? 'pipeline' : 'chat');
+const kindOf = (spec) => (spec.kind === 'pipeline' ? 'pipeline' : spec.job ? 'job' : /^pipeline:/.test(String(spec.chat || '')) ? 'pipeline' : 'chat');
 /** Runs that do nothing worth a line: a question with no tools (a grade estimate, a pipeline step's one question). */
 const skipped = (spec) => !spec || spec.tools === 'none' || /^grade:/.test(String(spec.chat || ''));
 /** What the person asked, in a few words: the message's last paragraph (what goes before it is Kea's context). */

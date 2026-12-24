@@ -6,7 +6,7 @@
 import { useMemo, useState } from 'react';
 import { Check, FlaskConical, KeyRound, Loader2, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import { useGenServices, type ServiceTest } from '../../core/connect/genServices';
-import { AUTH_WORDS, KIND_WORDS, SERVICE_PRESETS, TEMPLATE_VARS, UNIT_WORDS, blankService, generateOps, priceCustom, serviceFromCurl, serviceFromOpenApi, serviceProblems, type CustomAuth, type CustomKind, type CustomService, type PriceUnit } from '../../../packs/pipelines/lib/genCustom';
+import { AUTH_WORDS, KIND_WORDS, SERVICE_PRESETS, TEMPLATE_VARS, UNIT_WORDS, blankService, generateOps, priceCustom, serviceFromCurl, serviceFromOpenApi, serviceProblems, type CustomAuth, type CustomKind, type CustomService, type PriceUnit } from '../../core/connect/genCustom';
 import { isCurl } from '../../core/connect/apiImport';
 import { credentials } from '../../core/connect/credentials';
 import { useSettings } from '../../core/settings';

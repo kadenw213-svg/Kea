@@ -1,6 +1,6 @@
 // Spaces (Kea 0.184, electron/core/vault/spaces.cjs): make, list, rename and delete a space (only an empty one); move a file, a
-// folder or a pipeline (with the files beside it) into a space and out again; and the pipelines library seeing every
-// space when none is picked (':Name' folders, electron/pipelines/library.cjs placeOf/treeShown).
+// folder or a pipeline (its folder) into a space and out again, with the triggers told where each pipeline went
+// (electron/core/vault/pipelineFolders.cjs).
 //   node --test test/spaces/spaces.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,10 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const S = require('../../electron/core/vault/spaces.cjs');
-const L = require('../../electron/pipelines/library.cjs');
+const L = require('../../electron/core/vault/pipelineFolders.cjs');
+/** Hear where pipelines went, in place of the trigger service. */
+const onMoved = (fn) => (L.notifyMoved = fn);
+const pipeline = (dir) => write(path.join(dir, 'pipeline.keapipe'), '{"kea":"pipeline","v":2}');
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kea-spaces-'));
 const write = (p, s = '{"v":1,"name":"x","nodes":[],"edges":[]}') => (fs.mkdirSync(path.dirname(p), { recursive: true }), fs.writeFileSync(p, s));
 
@@ -33,15 +36,15 @@ test('a space is a folder with its Pipelines folder, a space file and an AI fold
 test('rename keeps what’s in it and tells the triggers where its pipelines went; delete only an empty space', () => {
   const home = scratch();
   const moves = [];
-  L._test.setOnMoved((a, b) => moves.push([a, b]));
+  onMoved((a, b) => moves.push([a, b]));
   S.create(home, 'Media');
-  write(path.join(home, 'Media', 'Pipelines', 'Ads.keaflow'));
+  pipeline(path.join(home, 'Media', 'Pipelines', 'Ads'));
   const r = S.rename(home, 'Media', 'Content');
-  assert.ok(fs.existsSync(path.join(r.pipelines, 'Ads.keaflow')));
+  assert.ok(fs.existsSync(path.join(r.pipelines, 'Ads', 'pipeline.keapipe')));
   assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir, '.kea-space.json'), 'utf8')).name, 'Content');
-  assert.deepEqual(moves, [[path.join(home, 'Media', 'Pipelines', 'Ads.keaflow'), path.join(home, 'Content', 'Pipelines', 'Ads.keaflow')]]);
+  assert.deepEqual(moves, [[path.join(home, 'Media', 'Pipelines', 'Ads', 'pipeline.keapipe'), path.join(home, 'Content', 'Pipelines', 'Ads', 'pipeline.keapipe')]]);
   assert.throws(() => S.remove(home, 'Content'), /still has 1 thing/);
-  fs.rmSync(path.join(r.pipelines, 'Ads.keaflow'));
+  fs.rmSync(path.join(r.pipelines, 'Ads'), { recursive: true });
   fs.writeFileSync(path.join(r.dir, '.kea-memory.md'), 'notes');
   assert.equal(S.remove(home, 'Content'), true, 'Kea’s own files and an empty Pipelines folder don’t count');
   assert.deepEqual(S.list(home), []);
@@ -63,50 +66,25 @@ test('moving a file, a folder and a pipeline into a space and out again', () => 
   assert.equal(S.spaceOf(home, f), 'Media');
   // A folder with a pipeline in it: its trigger follows.
   const tmoves = [];
-  L._test.setOnMoved((a, b) => tmoves.push([a, b]));
-  write(path.join(out, 'Shoots', 'Edit.keaflow'));
+  onMoved((a, b) => tmoves.push([a, b]));
+  pipeline(path.join(out, 'Shoots', 'Edit'));
   const d = S.moveInto(home, path.join(out, 'Shoots'), 'YMCA', { outside: out, outsidePipes: outPipes, hooks });
-  assert.ok(fs.existsSync(path.join(d, 'Edit.keaflow')));
-  assert.deepEqual(tmoves, [[path.join(out, 'Shoots', 'Edit.keaflow'), path.join(d, 'Edit.keaflow')]]);
-  // A pipeline goes to the space's Pipelines folder with its memory.
-  write(path.join(outPipes, 'Daily ad.keaflow'));
-  fs.writeFileSync(path.join(outPipes, 'Daily ad.keamemory.md'), 'goal');
-  const p = S.moveInto(home, path.join(outPipes, 'Daily ad.keaflow'), 'Media', { outside: out, outsidePipes: outPipes, hooks });
-  assert.equal(p, path.join(media.pipelines, 'Daily ad.keaflow'));
-  assert.ok(fs.existsSync(path.join(media.pipelines, 'Daily ad.keamemory.md')));
+  assert.ok(fs.existsSync(path.join(d, 'Edit', 'pipeline.keapipe')));
+  assert.deepEqual(tmoves, [[path.join(out, 'Shoots', 'Edit', 'pipeline.keapipe'), path.join(d, 'Edit', 'pipeline.keapipe')]]);
+  // A pipeline (its folder, with everything in it) goes to the space's Pipelines folder, and its triggers follow.
+  pipeline(path.join(outPipes, 'Daily ad'));
+  write(path.join(outPipes, 'Daily ad', 'PIPELINE.md'), 'goal');
+  const p = S.moveInto(home, path.join(outPipes, 'Daily ad'), 'Media', { outside: out, outsidePipes: outPipes, hooks });
+  assert.equal(p, path.join(media.pipelines, 'Daily ad'));
+  assert.ok(fs.existsSync(path.join(media.pipelines, 'Daily ad', 'PIPELINE.md')));
+  assert.deepEqual(tmoves.at(-1), [path.join(outPipes, 'Daily ad', 'pipeline.keapipe'), path.join(media.pipelines, 'Daily ad', 'pipeline.keapipe')]);
   // And out of every space.
   const back = S.moveInto(home, p, '', { outside: out, outsidePipes: outPipes, hooks });
-  assert.equal(back, path.join(outPipes, 'Daily ad.keaflow'));
+  assert.equal(back, path.join(outPipes, 'Daily ad'));
   assert.equal(S.spaceOf(home, back), '');
   assert.equal(moved.length, 4);
   assert.throws(() => S.moveInto(home, media.dir, 'YMCA', { outside: out, outsidePipes: outPipes }), /can’t be moved into another space/);
   assert.throws(() => S.moveInto(home, path.join(out, 'gone.txt'), 'Media', { outside: out }), /can’t find/);
-});
-
-test('the pipelines library: every space as a ":Name" folder when none is picked, and moves between them', () => {
-  const home = scratch();
-  const base = scratch();
-  const media = S.create(home, 'Media');
-  write(path.join(base, 'Loose.keaflow'));
-  write(path.join(media.pipelines, 'Ads', 'Hook test.keaflow'));
-  const spaces = S.list(home);
-  assert.deepEqual(L.treeShown(base, spaces, null).pipelines.map((p) => p.name), ['Loose'], 'Everything: only what is in no space (0.192)');
-  const t = L.treeShown(base, spaces, null, true);
-  assert.deepEqual(t.folders.map((f) => [f.rel, f.parent]), [[':Media', ''], [':Media/Ads', ':Media']]);
-  assert.deepEqual(t.pipelines.map((p) => [p.name, p.folder]), [['Loose', ''], ['Hook test', ':Media/Ads']]);
-  assert.equal(t.roots[':Media'], media.pipelines);
-  // Picked: only the space's own tree.
-  const inSpace = L.treeShown(media.pipelines, spaces, spaces[0]);
-  assert.equal(inSpace.space, 'Media');
-  assert.deepEqual(inSpace.pipelines.map((p) => p.folder), ['Ads']);
-  // ':Media/Ads' is the space's folder; ':' would be outside every space.
-  const at = L.placeOf(base, ':Media/Ads', spaces);
-  assert.equal(at.root, media.pipelines);
-  assert.equal(at.rel, 'Ads');
-  assert.deepEqual(L.placeOf(base, 'School', spaces), { root: base, rel: 'School' });
-  assert.throws(() => L.placeOf(base, ':Gone', spaces), /isn’t there any more/);
-  const to = L.movePipeline(at.root, path.join(base, 'Loose.keaflow'), at.rel);
-  assert.equal(to, path.join(media.pipelines, 'Ads', 'Loose.keaflow'));
 });
 
 test('a short note per Claude Code session; a pipeline step’s note leaves out what the model said', () => {

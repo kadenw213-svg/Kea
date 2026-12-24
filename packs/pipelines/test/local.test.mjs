@@ -36,19 +36,7 @@ after(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-let S; // localModels + localSpecs + genSpecs + specs, bundled
 before(async () => {
-  const bundle = path.join(os.tmpdir(), `kea-localspecs-${process.pid}.cjs`);
-  await require('esbuild').build({
-    stdin: { contents: "export * from './localModels'; export * from './localSpecs'; export * from './genSpecs'; export * from './specs'; export * from '../../../src/core/connect/genPrices'; export * from './estimate';", resolveDir: path.resolve(here, '../lib'), loader: 'ts' },
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    outfile: bundle,
-    logLevel: 'silent'
-  });
-  S = require(bundle);
-  fs.rmSync(bundle, { force: true });
 });
 
 // ---------- The catalogue ----------
@@ -75,22 +63,6 @@ test('every local model has a task, size, licence, source and a SHA-256 for each
   for (const f of k.files.filter((x) => x.path.startsWith('misaki/'))) assert.match(f.url, /^https:\/\/raw\.githubusercontent\.com\/hexgrad\/misaki\/[0-9a-f]{40}\//);
   // No non-commercial licence slips in (RMBG and MusicGen were left out for that).
   for (const m of list) assert.doesNotMatch(m.license, /NC|non-?commercial/i, m.key);
-});
-
-test('the window’s list of local models matches the main process’s', () => {
-  const byKey = Object.fromEntries(catalog().map((m) => [m.key, m]));
-  for (const m of S.LOCAL_MODELS) {
-    const main = byKey[m.key];
-    assert.ok(main, `${m.key} exists in the main process`);
-    assert.equal(m.size, main.size, `${m.key} size`);
-    assert.equal(m.task, main.task, `${m.key} task`);
-    assert.equal(m.license, main.license, `${m.key} licence`);
-  }
-  const voices = byKey['tts/kokoro'].files.filter((f) => f.path.startsWith('voices/')).map((f) => f.path.slice(7, -4));
-  assert.deepEqual(S.KOKORO_VOICES.map((v) => v.id).sort(), voices.sort(), 'every voice offered is downloaded');
-  assert.equal(S.sizeText(173516187), '165 MB');
-  assert.equal(S.sizeText(986048768), '940 MB');
-  assert.equal(S.sizeText(4683074240), '4.4 GB');
 });
 
 test('models are stored under Kea’s app data', () => {
@@ -271,83 +243,4 @@ test('the real misaki dictionaries load and cover common words (when downloaded)
   const d = process.env.KEA_MISAKI_DIR;
   const g = makeG2P({ gold: JSON.parse(fs.readFileSync(path.join(d, 'us_gold.json'), 'utf8')), silver: JSON.parse(fs.readFileSync(path.join(d, 'us_silver.json'), 'utf8')) });
   assert.equal(g.phonemize('Hello world.'), 'həlˈO wˈɜɹld.');
-});
-
-// ---------- The steps ----------
-test('Voice-over can run on this PC, never by default, and it’s free', () => {
-  const voice = S.specOf('gen-voice');
-  const provider = voice.fields.find((f) => f.key === 'provider');
-  assert.ok(provider.options.some((o) => o.value === 'local' && /On this PC \(free\)/.test(o.label)));
-  assert.notEqual(provider.default, 'local', 'local is never the default');
-  const model = voice.fields.find((f) => f.key === 'localModel');
-  assert.equal(model.type, 'localmodel');
-  assert.deepEqual(model.showIf, { key: 'provider', equals: 'local' });
-  assert.equal(model.default, 'tts/kokoro');
-  assert.match(model.options[0].label, /165 MB/, 'the size shows in the choice');
-  assert.deepEqual(voice.fields.find((f) => f.key === 'connection').showIf, { key: 'provider', equals: ['elevenlabs', 'gemini', 'openai'] }, 'no key asked for on this PC');
-  const c = { ...S.defaultConfig('gen-voice'), provider: 'local', kVoice: 'bm_george', text: 'Line one.\n[B-roll: a cup]\nLine two.', format: 'mp3', speed: 1.1 };
-  const jobs = S.planJobs('voice', c);
-  assert.equal(jobs.length, 1);
-  assert.deepEqual(jobs[0].params, { model: 'tts/kokoro', text: 'Line one.\nLine two.', format: 'wav', speed: 1.1, voice: 'bm_george' });
-  assert.equal(S.priceJob('voice', 'local', jobs[0].params).dollars, 0);
-  const est = S.estimateStep('gen-voice', c, 3);
-  assert.equal(est.dollars, 0);
-  assert.match(est.text, /free/);
-  assert.match(est.text, /165 MB/);
-  assert.deepEqual(S.cleanConfig('gen-voice', { provider: 'local', localModel: 'tts/kokoro' }).problems, []);
-  // The run's estimate: a voice-over on this PC is neither paid nor outside Kea; the same step on ElevenLabs is both.
-  const flow = (provider) => ({ v: 1, name: 't', nodes: [{ id: 'v', type: 'gen-voice', title: 'Voice-over', x: 0, y: 0, config: { ...S.defaultConfig('gen-voice'), provider, text: 'Hello there.' } }], edges: [] });
-  const local = S.estimateRun(flow('local'));
-  assert.deepEqual([local.paid.length, local.outside.length], [0, 0]);
-  assert.match(local.text, /no AI and nothing outside Kea/);
-  const paid = S.estimateRun(flow('elevenlabs'));
-  assert.deepEqual([paid.paid.length, paid.outside.length], [1, 1]);
-  assert.match(S.cleanConfig('gen-voice', { localModel: 'tts/nope' }).problems.join(' '), /must be one of/);
-});
-
-test('Transcribe, AI step (on this PC) and Read text in pictures are steps', () => {
-  for (const t of ['transcribe', 'ai-local', 'ocr']) assert.ok(S.specOf(t), t);
-  assert.equal(S.defaultConfig('transcribe').localModel, 'speech/base-words');
-  assert.equal(S.defaultConfig('ai-local').localModel, 'llm/light', 'the smallest text model by default');
-  assert.match(S.specOf('ai-local').what, /much less capable than the AI step/);
-  assert.equal(S.specOf('ai-local').cost, undefined, 'no AI requests are spent');
-  assert.equal(S.specOf('ai').fields.find((f) => f.key === 'model').type, 'model', 'the AI step itself is unchanged');
-  assert.equal(S.specOf('transcribe').check({ files: [] }, { inputs: 0 })[0].level, 'error');
-  assert.deepEqual(S.specOf('transcribe').check({ files: [] }, { inputs: 1 }), []);
-  assert.ok(S.AUDIO_VIDEO.test('C:\\a\\b.MP4') && S.AUDIO_VIDEO.test('x.wav') && !S.AUDIO_VIDEO.test('x.png'));
-  assert.ok(S.PICTURE.test('scan.JPG') && !S.PICTURE.test('a.pdf'));
-});
-
-test('a first download asks a person, and a trigger run never downloads', () => {
-  assert.equal(S.downloadDecision({ installed: true }, { trigger: 'schedule' }), 'ready');
-  assert.equal(S.downloadDecision({ installed: false }, { trigger: 'manual' }), 'ask');
-  assert.equal(S.downloadDecision({ installed: false }, {}), 'ask');
-  assert.equal(S.downloadDecision({ installed: false }, { trigger: 'schedule' }), 'refuse');
-  assert.equal(S.downloadDecision({ installed: false }, { trigger: 'gform' }), 'refuse');
-  assert.equal(S.downloadDecision({ installed: false }, { trigger: 'manual', dry: true }), 'refuse', 'a test run never downloads');
-  const q = S.downloadQuestion('tts/kokoro');
-  assert.match(q.title, /Download Kokoro/);
-  assert.match(q.message, /165 MB, Apache-2\.0 licence/);
-  assert.match(S.refuseText('llm/light'), /940 MB.*trigger never downloads/);
-  assert.match(S.progressText('tts/kokoro', { key: 'tts/kokoro', installed: false, size: 100, have: 0, download: { status: 'downloading', received: 45, total: 100 } }), /Downloading Kokoro.*45%/);
-  assert.match(S.progressText('tts/kokoro', { key: 'tts/kokoro', installed: true, size: 173516187, have: 173516187, download: null }), /is on this PC \(165 MB\)/);
-});
-
-test('helpers: captions, the local prompt and answer fields', () => {
-  assert.equal(S.srtOf([{ text: ' Hi there. ', start: 0, end: 1.25 }, { text: 'Next', start: 61.5, end: 61.6 }]), '1\n00:00:00,000 --> 00:00:01,250\nHi there.\n\n2\n00:01:01,500 --> 00:01:01,800\nNext\n');
-  assert.equal(S.localPrompt('Sort it.', 'Sort it.', 'a message'), 'Sort it.\n\nThe text:\n"""\na message\n"""');
-  assert.equal(S.localPrompt('Sort: hi', 'Sort: {{ $text }}', 'hi'), 'Sort: hi', 'a prompt that places the input itself gets nothing added');
-  assert.deepEqual(S.fieldsSchema(' name, email ,name'), { names: ['name', 'email'], schema: { type: 'object', properties: { name: { type: 'string' }, email: { type: 'string' } }, required: ['name', 'email'] } });
-  assert.equal(S.fieldsSchema('').schema, null);
-});
-
-test('the sidebar AI sees the local options', () => {
-  const all = S.allSpecs().map((s) => s.type);
-  for (const t of ['transcribe', 'ai-local', 'ocr', 'gen-voice']) assert.ok(all.includes(t), t);
-  const voice = S.describeSpec(S.specOf('gen-voice'));
-  assert.match(voice, /provider \(select: "local" \| "elevenlabs" \| "gemini" \| "openai"/);
-  assert.match(voice, /localModel \(localmodel: "tts\/kokoro"/);
-  assert.match(voice, /kVoice \(select: "af_heart"/);
-  assert.match(S.describeSpec(S.specOf('ai-local')), /localModel \(localmodel: "llm\/light" \| "llm\/balanced" \| "llm\/best"/);
-  assert.match(S.briefSpec(S.specOf('transcribe')), /^transcribe: Transcribe \(on this PC\)/);
 });

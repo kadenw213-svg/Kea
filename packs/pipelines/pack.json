@@ -9,6 +9,9 @@
   "ui": "ui/index.tsx",
   "screens": [{ "id": "studio" }],
   "editors": [{ "id": "flow" }],
+  "tools": ["pipelines"],
+  "prompts": [{ "id": "pipelines", "file": "prompts/pipelines.md", "when": "!lean" }],
   "settings": { "sections": ["pipelines"], "keys": ["pipelines."] },
-  "jobs": [{ "id": "triggers", "about": "Starts pipelines on their schedules and triggers." }]
+  "jobs": [{ "id": "triggers", "about": "Starts pipelines on their schedules and triggers." }],
+  "data": { "machine": true }
 }

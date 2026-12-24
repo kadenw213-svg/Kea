@@ -23,7 +23,7 @@ const PIPES = 'Pipelines';
 /** Kea's own files in a space: a space with nothing else in it can be deleted. */
 const OWN = new Set([SPACE_FILE, PROJECT_FILE, '.kea-memory.md', '.kea', 'desktop.ini']);
 
-const lib = () => require('../../pipelines/library.cjs');
+const lib = () => require('./pipelineFolders.cjs');
 const cleanName = (name) => lib().cleanName(name, 'space');
 const inside = (root, p) => {
   const r = path.resolve(root).toLowerCase();
@@ -193,16 +193,9 @@ function moveInto(home, file, name, { outside, outsidePipes, hooks = {} } = {}) 
   const s = name ? find(home, name) : null;
   if (name && !s) throw new Error('That space isn’t there any more.');
   for (const sp of list(home)) if (path.resolve(sp.dir).toLowerCase() === from.toLowerCase()) throw new Error('A space can’t be moved into another space.');
-  if (/\.keaflow$/i.test(from)) {
-    const dest = s ? s.pipelines : outsidePipes;
-    if (!dest) throw new Error('Kea doesn’t know where to put it.');
-    fs.mkdirSync(dest, { recursive: true });
-    if (path.dirname(from).toLowerCase() === path.resolve(dest).toLowerCase()) return from;
-    const to = lib().movePipeline(dest, from, '');
-    hooks.moved?.(from, to);
-    return to;
-  }
-  const dest = s ? s.dir : outside;
+  // (A pipeline, its folder, goes into the workspace's Pipelines folder; everything else beside its files.)
+  const pipe = lib().isPipeline(from);
+  const dest = pipe ? (s ? s.pipelines : outsidePipes) : s ? s.dir : outside;
   if (!dest) throw new Error('Kea doesn’t know where to put it.');
   if (inside(from, dest)) throw new Error('A folder can’t be moved into itself.');
   if (path.dirname(from).toLowerCase() === path.resolve(dest).toLowerCase()) return from;

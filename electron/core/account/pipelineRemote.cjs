@@ -2,7 +2,7 @@
 //
 // Webhooks and Kea forms are answered by the Kea account server, so they take events while this PC is off. A PC with
 // "This PC runs my pipelines when I'm away" on (Settings → Pipelines, on by default) asks the server for them (a
-// long-poll, only while a pipeline with such a trigger is on), runs each with the pipeline's published version through
+// long-poll, only while a pipeline with such a trigger is on), runs each through
 // the trigger service (pipelineTriggers.cjs: the same queue, missed-run policy, hourly cap, tray and log as triggers on
 // this PC), keeps the server's 5-minute lease alive while it runs, and acknowledges it when the run ends (the server then
 // drops the event). The server design is KeaC's server/pipelines.mjs (docs/protocol.md section 9).
@@ -206,7 +206,8 @@ let registeredAs = '';
 async function registerRunner() {
   const want = JSON.stringify([runnerId(), pcName(), runnerOn(), takesRuns()]);
   if (registeredAs === want) return;
-  await server.req('PUT', `/v1/pipelines/runners/${runnerId()}`, { name: pcName(), on: runnerOn(), jobs: takesRuns() });
+  // (`forms`: the newest form of a sent run this Kea can run: 2, a pipeline's folder. An older Kea leaves it out.)
+  await server.req('PUT', `/v1/pipelines/runners/${runnerId()}`, { name: pcName(), on: runnerOn(), jobs: takesRuns(), forms: 2 });
   registeredAs = want;
 }
 let syncing = null;
@@ -399,8 +400,10 @@ async function loop() {
         await nap(a?.state === 'offline' ? 60_000 : 5 * 60_000);
         continue;
       }
+      // (jobs=2: folders too, from a server that has them; jobs=1 asks an older server for the older form only.)
+      const forms = jobsToo && (await jobs2Server()) ? 2 : 1;
       const which = ids.length ? `&triggers=${ids.map(encodeURIComponent).join(',')}` : '&notriggers=1';
-      const r = await server.req('GET', `/v1/pipelines/next?runner=${encodeURIComponent(runnerId())}&wait=${WAIT_MS}&max=5${which}${jobsToo ? '&jobs=1' : ''}`, undefined, { timeout: WAIT_MS + 10_000 });
+      const r = await server.req('GET', `/v1/pipelines/next?runner=${encodeURIComponent(runnerId())}&wait=${WAIT_MS}&max=5${which}${jobsToo ? `&jobs=${forms}` : ''}`, undefined, { timeout: WAIT_MS + 10_000 });
       lastPoll = { at: Date.now(), error: '' };
       backoff = 0;
       if (Array.isArray(r?.events) && r.events.length) await handle(r.events);
@@ -414,22 +417,37 @@ async function loop() {
   }
 }
 
-// ---------- Runs sent between my PCs (Kea 0.189, KeaC 0.39 "pipelineJobs") ----------
-// "Run on: Desktop" on the laptop: only the pipeline itself (its steps, as text) and where it sits in Kea cloud travel
-// through the Kea account server. Footage, renders and other files never do: the desktop reads its own copies and keeps
-// what it makes (owner 2026-12-20: syncing videos "will kill bandwidth and make lag"). The laptop gets a notice with the
-// names of the files it made.
+// ---------- Runs sent between my PCs ("Run on: Desktop"; docs/contracts/stage12.md, section 5) ----------
+// What travels through the Kea account server is the pipeline's folder: its description, its instructions and the
+// scripts built for it, as text (KeaC 0.43 "pipelineJobs2", payload { v: 2, files }). Footage, renders and other big
+// files never do: the desktop reads its own copies and keeps what it makes (owner 2026-12-20: syncing videos "will
+// kill bandwidth and make lag"). The laptop gets a notice with the names of the files it made.
+//
+// The older form (Kea 0.189 to 0.208, KeaC 0.39 "pipelineJobs", payload { v: 1, flow }: the pipeline's steps as
+// text) is still taken: a PC with an older Kea can send this PC a run, and the Pipelines pack converts it into a
+// folder and runs that. This Kea only sends folders, and the server says plainly when the PC it is sent to has a
+// Kea too old to run one.
 const JOBS = 'pipelineJobs';
+const JOBS2 = 'pipelineJobs2';
 const JOB_WORDS = {
   old: 'Running a pipeline on another PC needs a newer Kea account server.',
-  self: 'That’s this PC. Use Run.'
+  self: 'That’s this PC. Use Run.',
+  off: 'Pipelines is switched off on this PC (Settings → Packs).'
 };
-const jobsServer = async () => {
+const hasFeature = async (name) => {
   try {
-    return ((await server.features()) || []).includes(JOBS);
+    return ((await server.features()) || []).includes(name);
   } catch {
     return false;
   }
+};
+const jobsServer = () => hasFeature(JOBS);
+const jobs2Server = () => hasFeature(JOBS2);
+/** What the Pipelines pack offers by name (it packs, unpacks and converts; this file only carries). */
+const pack = (name, ...args) => {
+  const r = require('../packs/loader.cjs').ask(name, ...args);
+  if (r === undefined) throw new Error(JOB_WORDS.off);
+  return r;
 };
 const jobsHeld = new Map(); // job id → { at }
 const jobsToTell = []; // finishes that couldn't be sent yet: { id, body }
@@ -445,31 +463,37 @@ function cloudRootHere() {
 }
 const escRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
- * The sending PC's Kea cloud folder, written in the pipeline's text (its steps' folders and files), becomes this PC's
- * (a different user name or drive). Pure: tested.
+ * The sending PC's Kea cloud folder, written in the pipeline's text (its instructions, its description, a script),
+ * becomes this PC's (a different user name or drive): as it is written in JSON, in plain text, and with forward
+ * slashes. A folder that only starts the same ("Kea cloudy") is left. Pure: tested.
  */
 function rewriteRoots(text, from, to) {
   if (!from || !to || from === to) return text;
   let out = String(text);
   for (const [a, b] of [
     [JSON.stringify(from).slice(1, -1), JSON.stringify(to).slice(1, -1)],
+    [from, to],
     [from.replace(/\\/g, '/'), to.replace(/\\/g, '/')]
   ]) {
+    if (a === b) continue;
     const bb = b.replace(/\$/g, '$$$$');
-    out = out.replace(new RegExp(`${escRe(a)}(?=$|[\\\\/"])`, 'gi'), bb);
+    out = out.replace(new RegExp(`${escRe(a)}(?![\\w-])`, 'gi'), bb);
   }
   return out;
 }
-/** Where a sent pipeline is on this PC: the same place in Kea cloud, or "Sent from other PCs" in Documents. Pure: tested. */
+/**
+ * Where a sent pipeline's folder is on this PC: the same place in Kea cloud, or "Sent from other PCs" in Documents.
+ * (`rel` is the folder's place in the sender's Kea cloud; an older Kea sends its .keaflow file's.) Pure: tested.
+ */
 function placeForJob(payload, { cloudRoot, fallbackDir }) {
   const name = String(payload?.name || 'Pipeline').replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/[. ]+$/, '').trim().slice(0, 80) || 'Pipeline';
-  const rel = String(payload?.rel || '');
-  if (cloudRoot && rel && /\.keaflow$/i.test(rel) && !rel.split('/').some((x) => x === '..' || x === '') && !path.isAbsolute(rel)) {
+  const rel = String(payload?.rel || '').replace(/\.keaflow$/i, '');
+  if (cloudRoot && rel && !rel.split('/').some((x) => x === '..' || x === '') && !path.isAbsolute(rel)) {
     const full = path.join(cloudRoot, ...rel.split('/'));
     const back = path.relative(cloudRoot, full);
     if (back && !back.startsWith('..') && !path.isAbsolute(back)) return full;
   }
-  return path.join(fallbackDir, `${name}.keaflow`);
+  return path.join(fallbackDir, name);
 }
 
 async function takeJobs(list) {
@@ -478,17 +502,18 @@ async function takeJobs(list) {
     jobsHeld.set(j.id, { at: Date.now() });
     try {
       const p = j.payload || {};
-      if (!p.flow || typeof p.flow !== 'string') throw new Error('The pipeline didn’t come through. Send it again.');
       if (!takesRuns()) throw new Error(`${pcName()} is set not to take runs from your other PCs.`);
       const cloudRoot = cloudRootHere();
-      const file = placeForJob(p, { cloudRoot, fallbackDir: path.join(E().app.getPath('documents'), 'Kea pipelines', 'Sent from other PCs') });
-      const flow = rewriteRoots(p.flow, p.cloudRoot, cloudRoot);
-      // (The pipeline's own file here, for its folder and run history: made when it isn't here yet; never overwritten.)
-      if (!fs.existsSync(file)) {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, flow);
-      }
-      svc().fireJob({ job: j.id, path: file, flow, from: j.fromName || 'another PC', name: j.pipelineName || p.name || '' });
+      const dir = placeForJob(p, { cloudRoot, fallbackDir: path.join(E().app.getPath('documents'), 'Kea pipelines', 'Sent from other PCs') });
+      let took;
+      if (Array.isArray(p.files)) {
+        // The folder as it was sent; the sender's Kea cloud folder, where its text names it, becomes this PC's.
+        took = pack('pipelines.take', { ...p, files: p.files.map((f) => (f && typeof f.text === 'string' ? { ...f, text: rewriteRoots(f.text, p.cloudRoot, cloudRoot) } : f)) }, dir);
+      } else if (p.flow && typeof p.flow === 'string') {
+        // (An older Kea sent it: the pipeline as its steps. It becomes a folder here.)
+        took = pack('pipelines.takeOld', rewriteRoots(p.flow, p.cloudRoot, cloudRoot), dir);
+      } else throw new Error('The pipeline didn’t come through. Send it again.');
+      svc().fireJob({ job: j.id, path: took.file, from: j.fromName || 'another PC', name: j.pipelineName || took.name || p.name || '', approved: took.approved || '' });
     } catch (e) {
       await jobEnded(j.id, 'failed', String(e?.message || e), []);
     }
@@ -527,20 +552,22 @@ async function jobsHeartbeat() {
 }
 
 // From the sending PC.
-/** Send a pipeline to run on another of my PCs. flow: the pipeline as text (as it is in the editor, saved or not). */
-async function sendRun({ to, flow, path: file, name }) {
+/** Send a pipeline to run on another of my PCs. `path`: its description file (or its folder). */
+async function sendRun({ to, path: file, name }) {
   await must();
-  if (!(await jobsServer())) throw new Error(JOB_WORDS.old);
+  if (!(await jobs2Server())) throw new Error(JOB_WORDS.old);
   if (String(to) === runnerId()) throw new Error(JOB_WORDS.self);
-  if (typeof flow !== 'string' || !flow) throw new Error('There’s no pipeline to send.');
+  if (!file) throw new Error('There’s no pipeline to send.');
+  const payload = pack('pipelines.payload', String(file));
   const cloudRoot = cloudRootHere();
+  const dir = /\.keapipe$/i.test(String(file)) ? path.dirname(path.resolve(String(file))) : path.resolve(String(file));
   let rel = '';
-  if (cloudRoot && file) {
-    const r = path.relative(cloudRoot, path.resolve(String(file)));
+  if (cloudRoot) {
+    const r = path.relative(cloudRoot, dir);
     if (r && !r.startsWith('..') && !path.isAbsolute(r)) rel = r.split(path.sep).join('/');
   }
-  const pipelineName = String(name || (file ? path.basename(String(file), '.keaflow') : 'Pipeline')).slice(0, 120);
-  return server.req('POST', '/v1/pipelines/jobs', { to: String(to), from: runnerId(), fromName: pcName(), pipelineName, payload: { v: 1, flow, rel, name: pipelineName, cloudRoot: cloudRoot || '' } });
+  const pipelineName = String(name || payload.name || path.basename(dir)).slice(0, 120);
+  return server.req('POST', '/v1/pipelines/jobs', { to: String(to), from: runnerId(), fromName: pcName(), pipelineName, form: 2, payload: { ...payload, rel, cloudRoot: cloudRoot || '' } });
 }
 async function jobs(n = 30) {
   await must();

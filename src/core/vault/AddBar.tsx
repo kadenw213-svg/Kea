@@ -89,7 +89,6 @@ function findItems(q: string, f: Found, close: () => void, max = 60): Item[] {
     { id: 'new-sheet', group: 'New', label: 'New spreadsheet', icon: <Sheet size={16} />, run: act(() => void newFile('sheet')) },
     { id: 'new-slides', group: 'New', label: 'New presentation', icon: <Presentation size={16} />, run: act(() => void newFile('slides')) },
     { id: 'new-text', group: 'New', label: 'New text file', icon: <FileCode2 size={16} />, run: act(() => void newFile('code')) },
-    ...(packEditorOn('flow') ? [{ id: 'new-flow', group: 'New', label: 'New pipeline', icon: <Workflow size={16} />, run: act(() => void newFile('flow')) }] : []),
     // (A file made in a connected drive, so everyone it is shared with sees it: Google Drive, Microsoft 365, Dropbox.)
     ...menuGroups(useCloudStatus.getState().states).shown.flatMap((p) =>
       p.kinds.map((k) => ({ id: `new-${p.id}-${k.kind}`, group: 'New', label: `New ${k.label}`, hint: p.label, icon: <DriveLogo id={p.mark} size={16} />, run: act(() => newCloudFile(p.id, k.kind)) }))

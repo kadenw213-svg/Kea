@@ -6,7 +6,6 @@ import { openSettings } from '../../../src/core/packs/api/settings';
 import { api } from '../../../src/core/packs/api/api';
 import { act, clock, countdown, fmtDay, useHub, useWork, Tab } from './workStore';
 import type { TodoItem } from './types';
-import { WaitingList } from '../../../src/core/packs/api/WaitingList';
 
 const ICON: Record<string, JSX.Element> = {
   availability: <ClipboardList size={16} />,
@@ -129,7 +128,6 @@ export function TodoBox({ orgId }: { orgId?: string | null }) {
           </button>
         )}
       </header>
-      <WaitingList />
       <PipelineAskHost onDone={reload} />
       {items.length === 0 ? (
         <div className="wk-todo-clear">

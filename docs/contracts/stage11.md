@@ -215,8 +215,8 @@ The harness walk makes one of each without AI (`scripts/walk/eval.js`, "With som
 
 ## 10. What waits
 
-- The social queue screen in Studio and the pipeline's research report viewer (Stage 12, with the pipelines).
-- Old `.kearesearch` reports and the library's research export (Stage 12, with the data move).
+- (Done in Stage 12, `stage12.md`: the social queue screen is gone, posts that wait are in the outbox; old
+  `.kearesearch` reports are brought into the project's notes by the Pipelines pack's converter.)
 - A reply through an engine's own connector can't wait in the outbox: it is refused and sent through Kea's tools.
 - The brain compares lines by their words: two lines that say the same in different words are merged only when the
   AI's answer names them.

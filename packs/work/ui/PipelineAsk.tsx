@@ -5,9 +5,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { api } from '../../../src/core/packs/api/api';
 import { toast } from '../../../src/core/packs/api/store';
-import { ApprovalCard } from '../../pipelines/ui/flow/ApprovalCard';
-import { RUNNER, type ApproveAnswer } from '../../pipelines/lib/approval';
-import '../../pipelines/ui/flow/flow.css';
+import { ApprovalCard, type ApproveAnswer } from './ApprovalCard';
 
 export interface AskRef {
   orgId: string;
@@ -73,9 +71,8 @@ export function PipelineAskHost({ onDone }: { onDone?: () => void }) {
             </p>
             <ApprovalCard
               ask={{
-                nodeId: '',
                 message: ask.message || 'Check and approve.',
-                approve: { step: ask.step, what: ask.message, kind: 'items', rows, each: !!ask.each && rows.length > 1, who: RUNNER },
+                approve: { step: ask.step, what: ask.message, kind: 'items', rows, each: !!ask.each && rows.length > 1 },
                 answer: (a) => {
                   if (a.approval) decide(rows[0].key === '_' ? { decisions: { _: a.approval.decisions._ } } : a.approval);
                 }

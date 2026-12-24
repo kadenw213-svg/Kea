@@ -1,4 +1,4 @@
-// Pipelines, business steps in the main process (Kea biz2), over 'pipelines:biz' (op, args):
+// Business work in the main process (Kea biz2), for the Google tools (builtin/google.cjs) and the trigger service:
 //   - Google Sheets: read rows, add rows, update a row, on a sheet the person picked in Google's picker (drive.file,
 //     the same connection and access as the "Google Sheet new row" trigger). Values go in as RAW (never run as
 //     formulas); "Read values like typing them" uses USER_ENTERED but still never sends text starting with = as one.
@@ -31,7 +31,7 @@ function googleStepError(err, what = 'sheet') {
   return new Error(msg || `${service} didn’t answer.`);
 }
 
-// ---------- Sheets: the same rules as packs/pipelines/lib/sheetRows.ts ----------
+// ---------- Sheets ----------
 const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 const colName = (i) => {
   let s = '';
@@ -291,24 +291,8 @@ async function handle(op, args = {}, fetchJson = googleJson) {
     case 'places.resolve':
       return resolvePlace(a.value, placesHere());
     default:
-      // (Kea 0.143: My pipelines, the folder pipelines are kept in, with its folders: pipelines/library.cjs.)
-      if (op.startsWith('library.')) return require('../../../pipelines/library.cjs').handle(op.slice(8), a);
-      // (Kea 0.167: research runs and reports for a pipeline, on the person's own Claude subscription: research.cjs.)
-      if (op.startsWith('research.')) return require('./research.cjs').handle(op.slice(9), a);
       throw new Error(`Unknown step operation “${op}”.`);
   }
 }
 
-function register() {
-  const { ipcMain } = require('electron');
-  const { handleApp } = require('../../ipc/ipcGuard.cjs');
-  handleApp(ipcMain, 'pipelines:biz', async (_e, op, args) => {
-    try {
-      return { ok: true, value: await handle(String(op || ''), args) };
-    } catch (e) {
-      return { ok: false, error: String(e?.message || e) };
-    }
-  });
-}
-
-module.exports = { register, handle, sheetRead, sheetAppend, sheetUpdate, driveUpload, googleStepError, placesFrom, resolvePlace, placesHere, tableOf };
+module.exports = { handle, sheetRead, sheetAppend, sheetUpdate, driveUpload, googleStepError, placesFrom, resolvePlace, placesHere, tableOf };

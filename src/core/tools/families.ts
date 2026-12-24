@@ -3,7 +3,6 @@
 //   file         another open file's editor tools, for a chat working in it (find_tools / use_tool with `file`)
 //   outside      for an app outside Kea: the workspace tools (tabs, open a file, jobs) and the active file's
 //   connections  the person's MCP servers and saved APIs on a session's allow-list (src/lib/connectionTools.ts)
-//   project      one project folder's tools (src/lib/projectLive.ts)
 // An editor's own tools reach the registry through its AiHooks (the "chat" and "file" families); an editor that wants
 // a family of its own (B: batch tools) calls provide() from host.ts the same way.
 import { api } from '../../lib/api';
@@ -167,11 +166,6 @@ export function startTools() {
   // (Not ask_person: an outside app's questions belong in its own app, not in a Kea chat.)
   provide('outside', (s) => (kindOf(s) === 'outside' ? [...outsideTools(), ...toolsFor(editorRegistry.get(activeTabId())?.ai, activeTabId(), { outside: true })] : []));
   provide('connections', async (s) => (kindOf(s) === 'connections' ? (await import('../../lib/connectionTools')).connectionTools(s.refs || [], s.label) : []));
-  provide('project', async (s) => {
-    if (kindOf(s) !== 'project') return [];
-    const { projectFolderTools } = await import('../../lib/projectLive');
-    return projectFolderTools(String(s.project || ''), s.info);
-  });
   startToolHost({
     run,
     resources: resourceList,

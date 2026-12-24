@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith, src } from '../stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const OWN = 'own:c1:gpt-5';

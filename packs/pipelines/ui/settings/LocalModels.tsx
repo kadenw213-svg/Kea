@@ -5,9 +5,17 @@
 import { useEffect, useState } from 'react';
 import { Check, Cpu, Trash2 } from 'lucide-react';
 import { ask, toast } from '../../../../src/core/packs/api/store';
-import { sizeText } from '../../lib/localModels';
-import { local } from '../../lib/nodes/local';
-import '../flow/local.css';
+import { api } from '../../../../src/core/packs/api/api';
+import { sizeText } from '../../../../src/core/packs/api/localModels';
+import './local.css';
+
+/** The models' manager in main (electron/core/engine/local.cjs). */
+async function local(op: string, args: Record<string, any> = {}): Promise<any> {
+  if (!api.pipelinesLocal) throw new Error('This copy of Kea can’t run models on this PC yet. Restart Kea to finish its update.');
+  const r = await api.pipelinesLocal(op, args);
+  if (r && typeof r === 'object' && typeof r.error === 'string') throw new Error(r.error);
+  return r;
+}
 
 interface Row {
   key: string;

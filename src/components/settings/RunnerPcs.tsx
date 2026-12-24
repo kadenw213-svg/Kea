@@ -4,9 +4,10 @@
 import { useEffect, useState } from 'react';
 import { Monitor, Trash2 } from 'lucide-react';
 import { toast } from '../../store';
-import { remote, type RemoteRun, type RunnersInfo } from '../../../packs/pipelines/lib/remoteApi';
+import { remote, type RemoteRun, type RunnersInfo } from '../../lib/remoteRuns';
 import { must } from '../../core/connect/credentials';
-import '../../../packs/pipelines/ui/flow/remote.css';
+import './triggers.css';
+import './remote.css';
 import { PackSlot } from '../../core/packs/PackSlot';
 
 const seen = (ms: number | null) => {
@@ -56,7 +57,7 @@ export function RunnerPcs() {
   return (
     <section data-testid="pl-runners">
       <h3>PCs that run my pipelines</h3>
-      <p className="pl-sub">Webhooks and Kea forms are answered by Kea’s server, so they take calls while your PCs are off. The calls wait there (up to 7 days) until a PC below is on; it runs them then, with the pipeline’s published version.</p>
+      <p className="pl-sub">Webhooks and Kea forms are answered by Kea’s server, so they take calls while your PCs are off. The calls wait there (up to 7 days) until a PC below is on; it runs them then.</p>
       <div className="pl-list">
         <div className="pl-row rp-row">
           <Monitor size={16} />

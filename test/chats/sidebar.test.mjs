@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
-import { bundleWith } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith } from '../stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const { createChats } = require('../../electron/core/chats/chats.cjs');
@@ -27,7 +27,7 @@ const storeIn = (n) => createChats({ dir: () => path.join(scratch, `store-${n}`)
 const sid = () => crypto.randomUUID();
 
 // ---------- The policy ----------
-const C = await bundleWith("export * from '../../../src/lib/docChatCore';");
+const C = await bundleWith("export * from './docChatCore';");
 test('continue while warm and not huge; after the cache expires only a small one; otherwise the recap', () => {
   const now = 10_000_000_000;
   const min = 60000;
@@ -108,7 +108,7 @@ globalThis.__dcApi = {
 };
 globalThis.api = globalThis.__dcApi; // (window.api: the chats and the vault are called on it directly)
 const M = await bundleWith(
-  ["export { ask, clear, stop } from '../../../src/lib/assistant';", "export { useTabs, editorRegistry } from '../../../src/store';", "export { chatOf, patchChat, useAssistant } from '../../../src/core/chat/store';", "export { useSettings } from '../../../src/core/settings';", "export { restoreFileChat } from '../../../src/core/chat/keep';"].join('\n'),
+  ["export { ask, clear, stop } from './assistant';", "export { useTabs, editorRegistry } from '../store';", "export { chatOf, patchChat, useAssistant } from '../core/chat/store';", "export { useSettings } from '../core/settings';", "export { restoreFileChat } from '../core/chat/keep';"].join('\n'),
   {
     'src/lib/api': 'export const api = new Proxy({}, { get: (_t, k) => (k in globalThis.__dcApi ? globalThis.__dcApi[k] : async () => { throw new Error("test: api." + String(k) + " isn’t here"); }) });',
     'src/lib/homeBoard': 'export const postFeed = (f) => f; export const forgetFeed = () => {};'

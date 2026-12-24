@@ -9,11 +9,10 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith, src } from '../stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const S = require('../../electron/core/vault/spaces.cjs');
-const L = require('../../electron/pipelines/library.cjs');
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'kea-ws-'));
 const read = (p) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
 
@@ -52,17 +51,6 @@ test('School and Work: made the first time, marked with their pack, kept; rename
   assert.deepEqual(S.list(home).map((s) => [s.name, s.builtin || '']), [['Kesowyn', ''], ['School', 'school'], ['Work', 'work']]);
 });
 
-test('Everything: pipelines in no workspace only; a picked workspace its own', () => {
-  const base = scratch();
-  const home = scratch();
-  fs.writeFileSync(path.join(base, 'Loose.keaflow'), '{"v":1,"name":"Loose","nodes":[],"edges":[]}');
-  const k = S.create(home, 'Kesowyn');
-  fs.writeFileSync(path.join(k.pipelines, 'Ads.keaflow'), '{"v":1,"name":"Ads","nodes":[],"edges":[]}');
-  const spaces = S.list(home);
-  assert.deepEqual(L.treeShown(base, spaces, null).pipelines.map((p) => p.name), ['Loose']);
-  assert.deepEqual(L.treeShown(k.pipelines, spaces, spaces[0]).pipelines.map((p) => p.name), ['Ads']);
-});
-
 test('each workspace’s home is the chat home with the packs’ quiet cards; no pipelines in School or Work', () => {
   // (docs/contracts/stage5.md: no board. A pack's card shows only when it has something to say.)
   const page = read('src/core/chat/ChatPage.tsx');
@@ -87,21 +75,6 @@ test('School and Work are lighter: no shell or file tools there (a file in them,
   const t = read('src/lib/editorTools.ts');
   assert.match(t, /family\(projectTools\(tabId\), /);
   assert.match(t, /family\(fileTools\(tabId\), /);
-});
-
-test('pipelines open as a map (0.193): no ports, adding or settings; a click opens the sidebar on the step; ⋯ → Edit by hand', () => {
-  const c = read('packs/pipelines/ui/flow/Canvas.tsx');
-  assert.match(c, /if \(readOnly\) return;/, 'no dragging on the map');
-  assert.match(c, /\{!readOnly && ports\.inputs\.map/);
-  assert.match(c, /\{!readOnly && <button\s+className=\{`fl-plus/);
-  const f = read('packs/pipelines/ui/flow/FlowEditor.tsx');
-  assert.match(f, /useState\(\(\) => setting\('pipelines\.handEdit'\) === true\)/);
-  assert.match(f, /readOnly=\{!handEdit\}/);
-  assert.match(f, /data-testid="flow-hand-edit"/);
-  assert.match(f, /setFocus\(tab\.id, \{ text: sum, where: `the step “\$\{n\.title\}”` \}\);\s+setAssistantOpen\(true, tab\.id\);/);
-  assert.match(f, /viewOnly=\{!handEdit\}/);
-  assert.match(read('packs/pipelines/ui/flow/NodePanel.tsx'), /viewOnly \? \['input', 'output'\]/);
-  assert.match(read('packs/pipelines/lib/aiTools.ts'), /It shows as a map: the person changes it by asking you/);
 });
 
 test('a pack’s workspace turns off from its ⋯ (nothing deleted); the switches are in Settings → Packs', () => {

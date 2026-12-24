@@ -89,7 +89,7 @@ before(async () => {
   services._useFile(path.join(tmp, 'services.json'));
   cred._setStoreForTests({ 'Svc key': { value: KEY, hosts: ['127.0.0.1'] }, 'Elsewhere key': { value: 'sk-other-123456789', hosts: ['api.example.com'] } });
   const bundle = path.join(os.tmpdir(), `kea-gencustom-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: "export * from './genCustom'; export * from './genSpecs'; export * from '../../../src/core/connect/genPrices'; export * from '../../../src/core/connect/apiImport';", resolveDir: path.resolve(here, '../lib'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent' });
+  await require('esbuild').build({ stdin: { contents: "export * from './genCustom'; export * from './genPrices'; export * from './apiImport';", resolveDir: path.resolve(here, '../../../src/core/connect'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: bundle, logLevel: 'silent' });
   S = require(bundle);
   fs.rmSync(bundle, { force: true });
 });
@@ -245,7 +245,7 @@ test('template filling and paths', () => {
   assert.equal(custom.fillUrl('https://x/jobs/{{id}}?q={{p}}', { id: 'a/b', p: 'c d' }), 'https://x/jobs/a%2Fb?q=c%20d');
 });
 
-test('the window side: from curl and OpenAPI, the price maths (same as the main process), the step’s jobs and estimate', () => {
+test('the window side: from curl and OpenAPI, and the price maths (same as the main process)', () => {
   const { service, secret } = S.serviceFromCurl(`curl -X POST https://api.pixels.example/v2/generate -H "Authorization: Key abc123secretvalue" -H "Content-Type: application/json" -d '{"prompt":"a cat","width":512,"height":512,"steps":30,"image_url":"https://x/y.png"}'`);
   assert.equal(service.request.url, 'https://api.pixels.example/v2/generate');
   assert.deepEqual(JSON.parse(service.request.body), { prompt: '{{prompt}}', width: '{{width}}', height: '{{height}}', steps: 30, image_url: '{{image_url}}' });
@@ -260,17 +260,6 @@ test('the window side: from curl and OpenAPI, the price maths (same as the main 
   assert.deepEqual(o.auth, { type: 'header', header: 'X-Api-Key' });
   // The price: the same answer on both sides, for every unit.
   for (const unit of ['request', 'image', 'second', 'minute', '1k-chars']) for (const p of [{ seconds: 7 }, { text: 'x'.repeat(2500) }, {}]) assert.equal(S.priceCustom({ price: { amount: 0.3, unit } }, p), custom.priceOf({ price: { amount: 0.3, unit } }, p), `${unit} ${JSON.stringify(p)}`);
-  // The step's jobs carry the service and its price; the estimate uses them.
-  S.setCustomServices([svc({ name: 'Mine', price: { amount: 0.05, unit: 'image' } })]);
-  const jobs = S.planJobs('image', { provider: 'custom', service: 'Mine', prompt: 'a lamp', aspect: '1:1', split: 'one' });
-  assert.equal(jobs[0].params.service, 'Mine');
-  assert.equal(jobs[0].params.unitPrice, 0.05);
-  assert.equal(S.priceJob('image', 'custom', jobs[0].params).dollars, 0.05);
-  const est = S.estimateStep('gen-image', { provider: 'custom', service: 'Mine', prompt: 'a lamp', split: 'one' });
-  assert.equal(est.dollars, 0.05);
-  assert.match(est.text, /on Mine, about \$0\.05/);
-  assert.equal(S.connectionOf({ provider: 'custom', service: 'Mine' }), 'Svc key');
-  assert.match(S.estimateStep('gen-image', { provider: 'custom', service: 'Nobody', prompt: 'x', split: 'one' }).text, /no price yet/);
   assert.ok(S.SERVICE_PRESETS.every((p) => S.serviceProblems({ ...p.make(), name: p.make().name || 'x', connection: 'k', request: { ...p.make().request, url: p.make().request.url || 'https://a.example/x' }, price: { ...p.make().price, amount: p.make().price.amount ?? 0.04 } }).length === 0), 'every starting point is valid once named and priced');
 });
 

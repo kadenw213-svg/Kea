@@ -3,8 +3,6 @@ module.exports = ({ ipcRenderer, webUtils, webFrame }) => ({
   platform: process.platform,
   setZoom: (f) => webFrame.setZoomFactor(f),
   setTitleOverlay: (color, symbolColor) => ipcRenderer.send('app:set-title-overlay', color, symbolColor),
-  // A pipeline's teleprompter is open (true) or closed (false): the camera is allowed only in between.
-  teleprompterCamera: (on) => ipcRenderer.invoke('media:camera', !!on),
   getPendingOpen: () => ipcRenderer.invoke('app:get-pending-open'),
   getPathForFile: (file) => {
     try {

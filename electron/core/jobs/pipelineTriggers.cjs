@@ -1,12 +1,9 @@
 // Pipelines, triggers on this PC (Kea 0.133): the trigger service in the main process. It knows every pipeline whose
 // triggers are switched on ("Active" in the pipeline's toolbar, like n8n), watches for their events, and starts runs.
 //
-// Where runs happen: in the page (renderer), with phase 1's runner (packs/pipelines/lib/runner.ts), because runs need
-// Kea's editors and the AI, which live there. The page opens the pipeline in a background tab (the way an AI step opens
-// files: the screen stays as it was) and runs the saved file there. When Kea's window is closed and Kea sits in the
-// notification area, this service opens the window hidden, runs there, and closes it again once nothing is running
-// or waiting for the person. A hidden headless runner was not used: it would be a second copy of every editor and of
-// the AI side panel, and a checkpoint needs the person's own window anyway.
+// Where runs happen: in the main process, as background jobs (core/jobs/jobs.cjs). The Pipelines pack hands this
+// service its runner (setRunner): a fired event is given to it, and it answers when the run has ended. Nothing needs
+// Kea's window: a run goes on while the window is closed and Kea sits in the notification area.
 //
 // What it keeps (userData/pipeline-triggers.json): the active pipelines (by file), each trigger's state (next run, last
 // fired, last error, the Form cursor, the folder snapshot, dedupe keys), the start times of the last hour's runs
@@ -99,40 +96,18 @@ function changed() {
   }, 150);
 }
 
-// ---------- Reading a pipeline: its published version (the .keaversions sidecar), else the saved file ----------
-const versionsFile = (p) => String(p).replace(/\.keaflow$/i, '') + '.keaversions';
-/**
- * The published version's flow, or null when the pipeline was never published (or the sidecar can't be read, or comes
- * from a newer Kea): then the saved file runs, as runs do (triggerApi.ts publishedFlow). Audit M1: the triggers came
- * from the draft the editor autosaves while runs used the published version.
- */
-function publishedFlowOf(p) {
-  try {
-    const raw = JSON.parse(fs.readFileSync(versionsFile(p), 'utf8').replace(/^\uFEFF/, ''));
-    const f = raw?.published?.flow;
-    const v = f?.v ?? f?.version ?? 0;
-    if (f && typeof f === 'object' && Array.isArray(f.nodes) && !(typeof v === 'number' && v > 1)) return f;
-  } catch {}
-  return null;
-}
-/** When the pipeline or its versions last changed on disk (either one changing means its triggers are read again). */
-function stampOf(p) {
-  const a = fs.statSync(p).mtimeMs;
-  let b = 0;
-  try {
-    b = fs.statSync(versionsFile(p)).mtimeMs;
-  } catch {}
-  return `${a}|${b}`;
-}
-/** The trigger nodes of a pipeline that run by themselves (published version first): [{ node, type, title, config }], or throws. */
+// ---------- Reading a pipeline: the description in its folder (packs/pipelines/main/folder.cjs writes it) ----------
+/** A pipeline's name from where it is: its folder's (a description is always "pipeline.keapipe"). */
+const nameOf = (p) => (/^pipeline\.keapipe$/i.test(path.basename(String(p))) ? path.basename(path.dirname(String(p))) : path.basename(String(p)).replace(/\.[a-z]+$/i, ''));
+/** When the description last changed on disk (its triggers are read again then). */
+const stampOf = (p) => `${fs.statSync(p).mtimeMs}|0`;
+/** The triggers of a pipeline that run by themselves: [{ node, type, title, config }] (`node` is the trigger's id), or throws. */
 function readTriggers(p) {
   const raw = JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, ''));
-  const pub = publishedFlowOf(p);
-  const nodes = Array.isArray((pub || raw)?.nodes) ? (pub || raw).nodes : [];
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.triggers)) throw new Error('this isn’t a pipeline’s description');
   return {
-    published: !!pub,
-    name: String(raw?.name || path.basename(p).replace(/\.keaflow$/i, '')),
-    triggers: nodes.filter((n) => n && AUTO.has(n.type)).map((n) => ({ node: String(n.id), type: n.type, title: String(n.title || TYPE_WORDS[n.type]), config: placed(n.type, n.config && typeof n.config === 'object' ? n.config : {}) }))
+    name: String(raw.name || nameOf(p)),
+    triggers: raw.triggers.filter((n) => n && AUTO.has(n.type) && n.id).map((n) => ({ node: String(n.id), type: n.type, title: String(n.title || TYPE_WORDS[n.type]), config: placed(n.type, n.config && typeof n.config === 'object' ? n.config : {}) }))
   };
 }
 /** A folder named by place (Kea cloud, a shared work folder: core/tools/builtin/biz.cjs) as this PC's path. */
@@ -228,9 +203,9 @@ function setActive(p, on) {
     changed();
     return status(p);
   }
-  if (!fs.existsSync(p)) throw new Error('Save the pipeline first, then turn it on.');
+  if (!fs.existsSync(p)) throw new Error('Kea can’t find that pipeline.');
   const r = readTriggers(p);
-  if (!r.triggers.length) throw new Error(r.published ? 'The published version of this pipeline has no trigger that runs by itself. Publish the pipeline after adding one (Schedule, File in folder, Google Form, Google Sheet, New email, School or Calendar).' : 'This pipeline has no trigger that runs by itself. Add one (Schedule, File in folder, Google Form, Google Sheet, New email, School or Calendar) as its first step.');
+  if (!r.triggers.length) throw new Error('This pipeline has nothing that starts it by itself. Ask Kea to add one in its chat (a schedule, a watched folder, a Google Form or Sheet, new email, School, the calendar, a link or a form).');
   for (const t of r.triggers) {
     const why = setupProblem(t);
     if (why) throw new Error(why);
@@ -259,7 +234,7 @@ function forget(p) {
   return true;
 }
 /**
- * A pipeline file moved or was renamed (My pipelines, pipelines/library.cjs, Kea 0.143): its triggers, their state and
+ * A pipeline file moved or was renamed (its folder, or a folder above it: core/vault/pipelineFolders.cjs): its triggers, their state and
  * its run cap follow it, so a pipeline that was on stays on.
  */
 function moved(from, to) {
@@ -284,7 +259,7 @@ function moved(from, to) {
     delete d.rate[a];
   }
   if (!any) return false;
-  addLog({ path: path.resolve(to), name: d.pipelines[b]?.name || path.basename(to).replace(/\.keaflow$/i, ''), what: 'on', text: `Moved to ${path.dirname(to)}; its triggers moved with it.` });
+  addLog({ path: path.resolve(to), name: d.pipelines[b]?.name || nameOf(to), what: 'on', text: `Moved to ${path.dirname(to)}; its triggers moved with it.` });
   reconcileWatchers();
   save(true);
   changed();
@@ -334,7 +309,7 @@ function noteOf(t, s) {
   if (t.type === 'keaform') return 'Takes answers on its form page, even while this PC is off';
   if (t.type === 'org-event') return 'Waits for the organization event; the organization’s runner PC runs it';
   if (t.type === 'work-trigger') return `Checks ${s.title || 'your organization'} every ${Math.max(2, Math.min(120, Number(c.interval) || 5))} min`;
-  if (t.type === 'pipeline-failed') return c.watch === 'one' && c.pipeline ? `Runs when ${path.basename(String(c.pipeline)).replace(/\.keaflow$/i, '')} fails` : 'Runs when another pipeline fails';
+  if (t.type === 'pipeline-failed') return c.watch === 'one' && c.pipeline ? `Runs when ${nameOf(c.pipeline)} fails` : 'Runs when another pipeline fails';
   return '';
 }
 /** Every pipeline Kea knows, for Settings → Pipelines. */
@@ -348,9 +323,27 @@ function list() {
 }
 
 // ---------- Firing ----------
-let queue = []; // events waiting for the page: { id, path, node, type, items, at }
+let queue = []; // events waiting for the runner: { id, path, node, type, items, at }
 const inflight = new Map(); // id → { path, node, at }
-let runnerWc = null;
+// What runs a pipeline (the Pipelines pack sets it): { run(ev) → a promise of { status: done | failed | stopped,
+// error?, files? } when the run has ended; resumed(id) → the same promise for an event whose run was going when Kea
+// closed and carries on now, or null; stop(id) }. With none set, fired events wait.
+let runner = null;
+let restored = false;
+function setRunner(r) {
+  runner = r && typeof r.run === 'function' ? r : null;
+  if (!runner) return;
+  // (Events that fired before a restart and never finished: audit 2026-12-09 R1/R2.)
+  if (!restored) {
+    restored = true;
+    try {
+      restorePending();
+    } catch (e) {
+      deps.log('pipeline triggers: restoring what had fired', e);
+    }
+  }
+  pump();
+}
 /**
  * Start a run for a trigger. `key` keeps an event from running twice (a re-poll, a restart, two looks at a folder).
  * The cap: at most `pipelines.maxPerHour` (60) runs an hour per pipeline; past that the pipeline turns itself off.
@@ -402,15 +395,15 @@ function fireEx(pk, t, items, { key = '', keys = [], note = '', remote = null } 
   return { id: ev.id };
 }
 /**
- * A run sent from another of the person's PCs ("Run on: Desktop", Kea 0.189; pipelineRemote.cjs takes it from the Kea
- * account server). It runs the pipeline as it was sent, whether or not the pipeline is on here, the same way the Run
+ * A run sent from another of the person's PCs ("Run on: Desktop"; pipelineRemote.cjs takes it from the Kea account
+ * server and puts the pipeline's folder here first). It runs whether or not the pipeline is on here, the way the Run
  * button does. Not kept on disk: if Kea closes mid-run, the server fails it after 5 minutes and the person is told
  * (a run that may have spent money is never started again by itself).
  */
-function fireJob({ job, path: p, flow, from = '', name = '' }) {
-  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p, node: '', type: 'remote', items: [], at: new Date().toISOString(), job, flow, from };
+function fireJob({ job, path: p, from = '', name = '', approved = '' }) {
+  const ev = { id: crypto.randomBytes(8).toString('hex'), path: p, node: '', type: 'remote', items: [], at: new Date().toISOString(), job, from, approved };
   queue.push(ev);
-  addLog({ path: p, name: name || path.basename(p, '.keaflow'), node: '', type: 'remote', what: 'fired', text: `Started from ${from || 'another PC'}.` });
+  addLog({ path: p, name: name || nameOf(p), node: '', type: 'remote', what: 'fired', text: `Started from ${from || 'another PC'}.` });
   pump();
   return { id: ev.id };
 }
@@ -425,8 +418,11 @@ function stopJob(job) {
     return true;
   }
   const id = [...inflight].find(([, x]) => x.job === job)?.[0];
-  const wc = runnerWc && !runnerWc.isDestroyed() ? runnerWc : null;
-  if (id && wc) wc.send('pipelines:stop', id);
+  if (id && runner?.stop) {
+    try {
+      runner.stop(id);
+    } catch {}
+  }
   return !!id;
 }
 /** Keep a fired event on disk until its run ends (its items whole, unless they're very big). */
@@ -474,6 +470,13 @@ function restorePending() {
       addLog({ path: p.path, name: p.name, node: ev.node, type: ev.type, what: 'fired', text: 'Started after Kea restarted (it fired while Kea was closing, before its run began).' });
       continue;
     }
+    // (Its run's jobs carry on after a restart: the run is followed again, and nothing is said to have been lost.)
+    const going = runner?.resumed ? runner.resumed(ev.id) : null;
+    if (going && t) {
+      left.push(ev);
+      follow(ev, going);
+      continue;
+    }
     const s = stateOf(pk, ev.node);
     s.lastError = `Kea closed while a run was going (it started ${new Date(ev.taken).toLocaleString()}). It wasn’t started again by itself, so nothing is sent or saved twice. Open the pipeline’s run history to see how far it got, and run it again if it needs to finish.`;
     s.lastErrorAt = new Date().toISOString();
@@ -483,39 +486,33 @@ function restorePending() {
   d.pending = left;
   save(true);
 }
-/** Hand waiting events to the page (opening Kea's window hidden when it's closed). */
-let waking = 0;
-function pump() {
-  if (!queue.length || paused) return;
-  const wc = runnerWc && !runnerWc.isDestroyed() ? runnerWc : null;
-  if (!wc) {
-    runnerWc = null;
-    const w = deps.getWindow();
-    if ((!w || w.isDestroyed()) && Date.now() - waking > 30_000) {
-      waking = Date.now();
-      deps.log('pipeline triggers: opening Kea hidden for a run');
-      deps.wakeWindow();
-    }
-    return;
-  }
-  for (const ev of queue) if (!ev.sent) (ev.sent = true), wc.send('pipelines:fire', withoutRemote(ev));
+/** A taken event's run is going: when it ends, its trigger's state, the log and whoever waits are told. */
+function follow(ev, ending) {
+  inflight.set(ev.id, { path: ev.path, pk: keyOf(ev.path), node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null, inputs: ev.inputs || [], ...(ev.job ? { job: ev.job } : {}) });
+  Promise.resolve(ending).then(
+    (r) => finishRun(ev.id, r && typeof r === 'object' ? r : { status: 'done' }),
+    (e) => finishRun(ev.id, { status: 'failed', error: String(e?.message || e) })
+  );
 }
-const withoutRemote = ({ remote, inputs, job, ...ev }) => ev;
+/** Hand waiting events to the runner. */
+function pump() {
+  if (!queue.length || paused || !runner) return;
+  for (const ev of queue.splice(0)) {
+    pendingTaken(ev.id);
+    let ending;
+    try {
+      ending = runner.run(withoutRemote(ev));
+    } catch (e) {
+      ending = Promise.reject(e);
+    }
+    follow(ev, ending);
+  }
+}
+const withoutRemote = ({ remote, inputs, ...ev }) => ev;
 /** Whether a key has been seen for a trigger (a remote event already run here). */
 const seenKey = (pk, node, key) => (stateOf(pk, node).keys || []).includes(key);
 /** Whether this service still knows a remote event (waiting, or its run in flight): pipelineRemote.cjs keeps its lease only then. */
 const knowsRemote = (id) => queue.some((e) => (e.remote || []).includes(id)) || [...inflight.values()].some((x) => (x.remote || []).includes(id));
-let releaseTimer = null;
-function maybeRelease() {
-  clearTimeout(releaseTimer);
-  if (queue.length || inflight.size || needing.size) return;
-  releaseTimer = setTimeout(() => {
-    if (!queue.length && !inflight.size && !needing.size) deps.releaseWindow();
-  }, 60_000);
-  releaseTimer.unref?.();
-}
-const needing = new Set();
-
 // ---------- The checks (every 20 seconds, on start, and when the PC wakes) ----------
 let ticking = false;
 const busy = new Set();
@@ -1056,44 +1053,11 @@ function register(d = {}) {
   handleApp(ipcMain, 'pipelines:triggers:sample', (_e, p, node) => stateOf(keyOf(str(p)), str(node)).lastItems || null);
   handleApp(ipcMain, 'pipelines:triggers:pickGoogle', wrap((_e, kind) => pickGoogle(kind === 'sheet' ? 'sheet' : 'form')));
   handleApp(ipcMain, 'pipelines:triggers:mailAccess', wrap((_e, modify) => mailAccess(!!modify)));
-  // The page that runs pipelines says it's ready: it gets every event waiting.
-  handleApp(ipcMain, 'pipelines:triggers:hello', (e) => {
-    // The page says hello when it loads: runs it had in flight before (it reloaded or crashed) will never finish.
-    // (Audit L1: they stayed "in flight" for good, kept the hidden window open and the server's lease alive.)
-    abandonAll('Kea’s window reloaded or closed before the run finished.');
-    runnerWc = e.sender;
-    watchRunner(e.sender);
-    for (const ev of queue) ev.sent = false;
-    setTimeout(pump, 50);
-    return true;
-  });
-  handleApp(ipcMain, 'pipelines:triggers:took', (_e, id) => {
-    const ev = queue.find((x) => x.id === id);
-    if (!ev) return false;
-    queue = queue.filter((x) => x.id !== id);
-    inflight.set(id, { path: ev.path, pk: keyOf(ev.path), node: ev.node, type: ev.type, at: Date.now(), remote: ev.remote || null, inputs: ev.inputs || [], ...(ev.job ? { job: ev.job } : {}) });
-    pendingTaken(id);
-    return true;
-  });
-  handleApp(ipcMain, 'pipelines:triggers:needs', (_e, id, message, name) => {
-    const r = inflight.get(str(id));
-    needing.add(str(id));
-    const w = deps.getWindow();
-    if (!w || w.isDestroyed() || !w.isVisible() || !w.isFocused()) notify(`${str(name) || 'A pipeline'} needs you`, str(message) || 'A checkpoint is waiting for you.', r?.path || '');
-    return true;
-  });
-  handleApp(ipcMain, 'pipelines:triggers:notify', (_e, a) => {
-    const w = deps.getWindow();
-    if (!w || w.isDestroyed() || !w.isVisible() || !w.isFocused()) notify(str(a?.title).slice(0, 120) || 'Kea', str(a?.body), str(a?.path));
-    return true;
-  });
-  handleApp(ipcMain, 'pipelines:triggers:finished', (_e, id, r = {}) => finishRun(str(id), r));
+  // (A failed run that no trigger started, reported by whoever ran it: the "When another pipeline fails" triggers.)
   handleApp(ipcMain, 'pipelines:triggers:failed', (_e, info = {}) => pipelineFailed(info && typeof info === 'object' ? info : {}));
   // Start: re-read every active pipeline and catch up on what was missed.
   load();
   for (const [pk] of Object.entries(load().pipelines)) refresh(pk);
-  // (Events that fired before a restart and never finished: audit 2026-12-09 R1/R2.)
-  restorePending();
   reconcileWatchers();
   const timer = setInterval(() => tick().catch((e) => deps.log('pipeline triggers: tick', e)), TICK_MS);
   timer.unref?.();
@@ -1109,14 +1073,12 @@ function finishRun(id, r = {}) {
   {
     const x = inflight.get(id);
     inflight.delete(id);
-    needing.delete(id);
     pendingDone(id);
     // (A run sent from another PC: no trigger state here; pipelineRemote.cjs tells the Kea account server how it ended.)
     if (x?.job) {
       const files = Array.isArray(r.files) ? r.files.map(String).slice(0, 50) : [];
-      addLog({ path: x.path, name: path.basename(x.path, '.keaflow'), node: '', type: 'remote', what: r.status === 'done' ? 'done' : 'failed', text: r.status === 'done' ? 'The run finished.' : `The run ${r.status === 'stopped' ? 'was stopped' : 'failed'}${r.error ? `: ${str(r.error).slice(0, 300)}` : '.'}` });
+      addLog({ path: x.path, name: nameOf(x.path), node: '', type: 'remote', what: r.status === 'done' ? 'done' : 'failed', text: r.status === 'done' ? 'The run finished.' : `The run ${r.status === 'stopped' ? 'was stopped' : 'failed'}${r.error ? `: ${str(r.error).slice(0, 300)}` : '.'}` });
       for (const f of finishedListeners) try { f({ job: x.job, status: r.status, error: r.error ? str(r.error).slice(0, 300) : '', files }); } catch {}
-      maybeRelease();
       return true;
     }
     if (x) {
@@ -1147,7 +1109,6 @@ function finishRun(id, r = {}) {
       addLog({ path: x.path, name: p?.name, node: x.node, type: x.type, what: ok ? 'done' : 'failed', text: ok ? 'The run finished.' : s.lastError });
       if (x.remote) for (const f of finishedListeners) try { f({ remote: x.remote, status: r.status, error: r.error ? str(r.error).slice(0, 300) : '', name: p?.name || '' }); } catch {}
     }
-    maybeRelease();
     return true;
   }
 }
@@ -1169,26 +1130,17 @@ function pipelineFailed(info) {
   }
   return started;
 }
-/** Give up every run in flight (the page that runs them reloaded, crashed or closed). */
-function abandonAll(why) {
-  for (const id of [...inflight.keys()]) finishRun(id, { status: 'failed', error: why });
-}
-// Runs left in flight too long are given up: 12 hours running, 7 days waiting for the person at a checkpoint.
-const MAX_RUN_MS = 12 * 3600_000;
-const MAX_NEEDS_MS = 7 * 24 * 3600_000;
+// Runs left in flight too long are given up: a day and a half (a job paused at a limit carries on by itself; one
+// that waits longer than that for the person is stopped by them).
+const MAX_RUN_MS = 36 * 3600_000;
 function abandonOld(now = Date.now()) {
-  for (const [id, x] of [...inflight]) if (now - x.at > (needing.has(id) ? MAX_NEEDS_MS : MAX_RUN_MS)) finishRun(id, { status: 'failed', error: needing.has(id) ? 'It waited a week for you at a checkpoint, so Kea stopped waiting.' : 'It didn’t finish within 12 hours, so Kea stopped waiting for it.' });
-}
-const watched = new WeakSet();
-function watchRunner(wc) {
-  if (!wc || watched.has(wc) || typeof wc.on !== 'function') return;
-  watched.add(wc);
-  const gone = () => {
-    if (runnerWc === wc) runnerWc = null;
-    abandonAll('Kea’s window stopped (it crashed or closed) before the run finished.');
-  };
-  wc.on('render-process-gone', gone);
-  wc.on('destroyed', gone);
+  for (const [id, x] of [...inflight])
+    if (now - x.at > MAX_RUN_MS) {
+      try {
+        runner?.stop?.(id);
+      } catch {}
+      finishRun(id, { status: 'failed', error: 'It didn’t finish within a day and a half, so Kea stopped waiting for it.' });
+    }
 }
 
 /** Stop watching (tests, quitting). */
@@ -1203,4 +1155,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, setWorkEvents, setPaused, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear()) } };
+module.exports = { register, setRunner, setWorkEvents, setPaused, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear(), (runner = null), (restored = false)) } };

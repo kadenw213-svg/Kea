@@ -19,7 +19,6 @@ import { fileTools } from './fileTools';
 import { noteTool } from './activity';
 import { allowSite } from './aiGate';
 import { problemReportTools } from './problemReports';
-import { businessTools } from './projectLive';
 
 /**
  * Text other people wrote (a web page, class material, a shared file, a lookup's answer), marked as material: the
@@ -113,8 +112,7 @@ function sharedTools(hooks: AiHooks, tabId: string | undefined, o: ToolsFor): As
     ...(tabId ? family(browserTools(tabId), { tags: ['browser', 'web', 'website'], effect: 'write-external' }) : []),
     ...(tabId ? family(projectTools(tabId), { tags: ['project', 'files', 'folder'], effect: 'read' }) : []),
     ...family(problemReportTools(tabId), { tags: ['report'] }),
-    ...(tabId ? family(fileTools(tabId), { tags: ['files', 'create', 'open'] }) : []),
-    ...(person ? family(businessTools(), { tags: ['project', 'pipelines', 'business'] }) : [])
+    ...(tabId ? family(fileTools(tabId), { tags: ['files', 'create', 'open'] }) : [])
   ];
 }
 

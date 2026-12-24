@@ -675,6 +675,37 @@
 .ob-when {
   margin-left: auto;
 }
+.ob-move {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ob-move input {
+  font: inherit;
+  font-size: 13px;
+  padding: 2px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+.ob-auto {
+  margin-left: auto;
+}
+.ob-setup p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.ob-phone-new {
+  display: block;
+  margin-top: 4px;
+}
+.ob-day {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
 .ob-text {
   display: block;
   width: 100%;

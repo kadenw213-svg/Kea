@@ -11,7 +11,8 @@
 const path = require('path');
 
 const norm = (p) => (p ? path.resolve(String(p)).toLowerCase() : '');
-const baseName = (p) => path.basename(String(p || '')).replace(/\.keaflow$/i, '').toLowerCase();
+/** A pipeline's name from its place: its folder's name (given the folder, or the pipeline.keapipe in it). */
+const baseName = (p) => path.basename(String(p || '').replace(/[\\/]pipeline\.keapipe$/i, '')).toLowerCase();
 
 /**
  * Should a "pipeline-failed" trigger in the pipeline at `own` fire for this failure? `info`: { path, name, trigger,

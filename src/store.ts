@@ -78,8 +78,6 @@ export interface AiHooks {
    * pipeline builder's planning rules (Kea 0.167).
    */
   guide?: string;
-  /** A memory this editor keeps from the answers: a <tag> block the answer ends with is taken out and given to `take`. */
-  memoryTail?: { tag: string; take(body: string): Promise<void> };
   /** Kea 0.167.1: an editor's own memory (a pipeline's), given once per conversation and again only after it changes. */
   memory?(): string;
   /** The usage label for this chat on KeaC (track-every-ai-tool: "pipeline:builder-chat"), and its conversation id stem. */
@@ -106,11 +104,6 @@ export interface AiHooks {
   /** Called when the person sends Claude a request (remember where they are: Claude's "here") and when it's done. */
   beginRun?(): void;
   endRun?(): void;
-  /**
-   * After Claude's turn: what's still wrong with what it made, as a message for one more turn (the pipeline editor's
-   * validate → repair loop, Kea 0.146), or null. `attempt` counts from 1; the assistant asks at most twice.
-   */
-  afterTurn?(attempt: number): Promise<string | null>;
   insertLabel?: string;
   /** What the editor looks like right now, for Claude to see (an image, a slide, a video frame). */
   getImage?(): Promise<{ dataUrl: string; width: number; height: number; note?: string } | null>;
@@ -179,7 +172,6 @@ export function proxyAi(ref: { current: AiHooks }): AiHooks {
     ...(c.beginStep ? { beginStep: () => ref.current.beginStep?.() } : {}),
     ...(c.beginRun ? { beginRun: () => ref.current.beginRun?.() } : {}),
     ...(c.endRun ? { endRun: () => ref.current.endRun?.() } : {}),
-    ...(c.afterTurn ? { afterTurn: (n: number) => ref.current.afterTurn?.(n) ?? Promise.resolve(null) } : {}),
     // (Kea 0.133: an editor's own context line and its lean tool set, e.g. a pipeline's, reach the AI too.)
     ...(c.context ? { context: () => ref.current.context?.() ?? '' } : {}),
     ...(c.lean ? { lean: true } : {}),
@@ -191,7 +183,6 @@ export function proxyAi(ref: { current: AiHooks }): AiHooks {
           }
         }
       : {}),
-    ...(c.memoryTail ? { memoryTail: { tag: c.memoryTail.tag, take: (body: string) => ref.current.memoryTail?.take(body) ?? Promise.resolve() } } : {}),
     ...(c.feature ? { get feature() { return ref.current.feature; } } : {}),
     ...(c.conv ? { conv: () => ref.current.conv?.() ?? '' } : {}),
     ...(c.memory ? { memory: () => ref.current.memory?.() ?? '' } : {})

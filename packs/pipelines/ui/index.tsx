@@ -1,42 +1,34 @@
-// The Pipelines pack's window entry (docs/contracts/stage4.md, section 4): the Pipelines screen, the pipeline editor
-// for .keaflow files, its Settings page, and the runs that triggers start on this PC. (The Pipelines tab on a
-// workspace's bar is the core's: it shows while this pack's `studio` screen is here.)
+// The Pipelines pack's window entry (docs/contracts/stage12.md): the Pipelines screen (the dashboard), a pipeline's
+// map (the editor for pipeline.keapipe, and for an older .keaflow file, which it converts), the approve card in the
+// chat, and its Settings page. (The Pipelines tab on a workspace's bar is the core's: it shows while this pack's
+// `studio` screen is here.) Runs happen in main; nothing here starts or runs one by itself.
 import { lazy } from 'react';
 import { definePack, live } from '../../../src/core/packs/api/pack';
 import { pipelines as settingsSection } from './settings';
-import './studio.css';
+import { pipes } from './api';
 
-const StudioScreen = lazy(() => import('./studio/StudioScreen').then((m) => ({ default: m.StudioScreen })));
-const FlowEditor = lazy(() => import('./flow/FlowEditor'));
+const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })));
+const PipelineMap = lazy(() => import('./PipelineMap'));
 
 export default definePack({
   id: 'pipelines',
-  screens: { studio: StudioScreen },
-  editors: { flow: FlowEditor },
+  screens: { studio: Dashboard },
+  editors: { flow: PipelineMap },
   // (The workspace bar is always above the Pipelines screen.)
   framed: live(() => true, () => () => {}),
-  // (Under the Pipelines screen, what is typed opens a new pipeline with its chat.)
-  asks: { studio: { placeholder: 'Describe what to automate, for example “each Monday, find 5 video ideas and save them in a document”', send: (text) => void import('./studio/StudioScreen').then((m) => m.describePipeline(text)) } },
+  // (Under the Pipelines screen, what is typed starts an ordinary chat: the AI designs the pipeline with the person there.)
+  asks: { studio: { placeholder: 'Describe what to automate, for example “each Monday, find 5 video ideas and save them in a document”' } },
   settings: [{ ...settingsSection, after: 'code' }],
-  // Settings → Pipelines, under its settings: saved runs, blocks, models on this PC and runner PCs.
   parts: {
+    // Settings → Pipelines, under its settings: the PCs that run pipelines, the trigger log, models on this PC.
     'settings.pipelines': lazy(() => import('./settings/PipelinesPanel').then((m) => ({ default: m.PipelinesPanel }))),
-    // In a chat: a run the AI proposed, started only by the person's click.
-    'chat.start': lazy(() => import('./StartCard').then((m) => ({ default: m.StartCard }))),
-    // Under the chat home's heading: what the "Show on Home" steps last sent.
-    'chat.empty': lazy(() => import('./HomeResults').then((m) => ({ default: m.HomeResults })))
+    // In a chat: the pipeline the AI saved, approved only by the person's click.
+    'chat.start': lazy(() => import('./ApproveCard').then((m) => ({ default: m.ApproveCard })))
   },
   start() {
-    // Pipelines whose triggers fire on this PC run here (lib/dispatch.ts).
-    let stop: (() => void) | void;
-    let ended = false;
-    import('../lib/dispatch').then((m) => {
-      stop = m.startTriggerDispatch();
-      if (ended) stop?.();
+    // A pipeline the AI saved gets its approve card in the chat it was designed in.
+    return pipes.on((ev) => {
+      if (ev.type === 'saved' && ev.chat) void import('./ApproveCard').then((m) => m.showApproveCard(ev.chat, ev.row));
     });
-    return () => {
-      ended = true;
-      stop?.();
-    };
   }
 });

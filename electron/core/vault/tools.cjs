@@ -158,7 +158,7 @@ function records(api) {
           try {
             isDir = require('fs').statSync(full).isDirectory();
           } catch {}
-          kind = kind || (isDir ? 'folder' : /\.keaflow$/i.test(full) ? 'pipeline' : 'file');
+          kind = kind || (/[\\/]pipeline\.keapipe$/i.test(full) || (isDir && require('./pipelineFolders.cjs').isPipeline(full)) ? 'pipeline' : isDir ? 'folder' : 'file');
           ref = { path: full };
         } else if (input.url) {
           kind = 'url';

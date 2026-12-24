@@ -2,14 +2,17 @@
 // job with a question, and the outbox: everything Kea won't send without a yes. Each outbox item says who it goes to
 // and shows the words (which can be changed while it waits), with Approve and Reject as real buttons: the main process
 // takes a yes only from a real click on this window (or the trusted phone), never from the AI or a script.
-// One that failed says why, with Retry. Nothing is drawn when nothing waits.
+// One that failed says why, with Retry. A queued post's time is a button that moves it, and a day with several posts
+// waiting has one "Approve all" for that day (both were the post queue's own screen until the rebuild's Stage 12).
+// Nothing is drawn when nothing waits.
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import { toast } from '../../store';
+import { ask, toast } from '../../store';
 import { jobs, type Job } from '../../lib/api/jobs';
 import { outbox, type OutboxItem } from '../../lib/api/brain';
 import { timeAgo } from '../../lib/util';
 import { showJob } from '../chat/jobLines';
+import { act as tell, OutboxSetup, platformName } from './OutboxSetup';
 import './shell.css';
 
 const said = (e: any) => toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
@@ -52,13 +55,31 @@ export function useNeeds(): { waiting: Job[]; items: OutboxItem[]; count: number
   return { waiting, items, count: waiting.length + items.filter((i) => i.status === 'waiting' || i.status === 'failed').length, read: () => setTick((n) => n + 1) };
 }
 
+/** A post's day as the post queue names it (the PC's own date), and a time for a datetime-local box. */
+const dayOf = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const localInput = (iso: string) => `${dayOf(iso)}T${String(new Date(iso).getHours()).padStart(2, '0')}:${String(new Date(iso).getMinutes()).padStart(2, '0')}`;
+const isPost = (it: OutboxItem) => it.id.startsWith('social:') && !!it.when;
 const whenOf = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function Item({ it, onChange }: { it: OutboxItem; onChange: () => void }) {
   const [text, setText] = useState(it.text);
   const [busy, setBusy] = useState(false);
+  // (A queued post: the time it goes out, while the person is moving it.)
+  const [at, setAt] = useState<string | null>(null);
   useEffect(() => setText(it.text), [it.text]);
   const waits = it.status === 'waiting';
+  const movable = isPost(it) && (waits || it.status === 'approved' || it.status === 'failed') && !!window.api.social?.reschedule;
+  const move = () => {
+    const iso = at && !Number.isNaN(Date.parse(at)) ? new Date(at).toISOString() : '';
+    setAt(null);
+    if (iso && iso !== it.when) void act(async () => {
+      const r = await window.api.social!.reschedule(it.folder || '', it.id.slice(7), iso);
+      if (!r.ok) throw new Error(r.error);
+    });
+  };
   const keep = async () => {
     if (!waits || !it.canEdit || text.trim() === it.text.trim() || !text.trim()) return;
     await outbox.edit(it, text.trim());
@@ -75,13 +96,42 @@ function Item({ it, onChange }: { it: OutboxItem; onChange: () => void }) {
   };
   // (The words as changed go out: they are kept first, then the yes is for those words.)
   const decide = (decision: 'approve' | 'reject') => act(async () => (decision === 'approve' && (await keep()), outbox.decide(it, { decision })));
+  /**
+   * Posting without asking (Kea 0.167): the person lets one pipeline post to one platform and account by itself, up
+   * to a number a day. Asked here, with a real click (the main process checks it), never by a pipeline or the AI.
+   */
+  const allowAuto = async () => {
+    const name = platformName(it.platform || '');
+    const pick = await ask(`Let “${it.pipeline}” post to ${name} without asking?`, `Its ${name} posts will be approved as they arrive and posted at their time, without waiting for you. You can stop this any time under the outbox. How many a day at most?`, [
+      { id: 'no', label: 'Cancel', primary: true },
+      { id: '3', label: '3 a day' },
+      { id: '10', label: '10 a day' },
+      { id: '30', label: '30 a day' }
+    ]);
+    if (!pick || pick === 'no') return;
+    await tell(window.api.social!.allowAuto!(it.folder || '', it.id.slice(7), Number(pick)), `“${it.pipeline}” now posts to ${name} without asking, up to ${pick} a day. Posts already waiting still need your Approve.`);
+    onChange();
+  };
   const by = it.playbookTitle ? `By the playbook “${it.playbookTitle}”` : it.why || '';
   return (
     <div className={`ob ${it.status}`} data-testid="outbox-item" data-status={it.status}>
       <div className="ob-head">
         <span className="ob-title">{it.title}</span>
         {it.to && <span className="ob-to">to {it.to}</span>}
-        <span className="ob-when">{it.when ? `goes out ${whenOf(it.when)}` : timeAgo(it.createdAt)}</span>
+        {at !== null ? (
+          <span className="ob-when ob-move">
+            <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} aria-label="Goes out at" autoFocus />
+            <button className="btn sm" onClick={move} data-testid="outbox-move">
+              Move
+            </button>
+          </span>
+        ) : movable ? (
+          <button className="link-btn ob-when" title="Move it to another time" onClick={() => setAt(localInput(it.when!))} data-testid="outbox-when">
+            goes out {whenOf(it.when!)}
+          </button>
+        ) : (
+          <span className="ob-when">{it.when ? `goes out ${whenOf(it.when)}` : timeAgo(it.createdAt)}</span>
+        )}
       </div>
       {waits && it.canEdit ? (
         <textarea className="ob-text" value={text} rows={Math.min(8, Math.max(2, text.split('\n').length))} onChange={(e) => setText(e.target.value)} onBlur={() => void keep().then(onChange).catch(said)} aria-label="The words that go out" data-testid="outbox-text" />
@@ -115,6 +165,11 @@ function Item({ it, onChange }: { it: OutboxItem; onChange: () => void }) {
         {it.status === 'sending' && <span className="ob-by">Going out…</span>}
         {it.status === 'approved' && <span className="ob-by">Approved</span>}
         {by && it.status !== 'failed' && <span className="ob-by">{by}</span>}
+        {waits && it.pipeline && window.api.social?.allowAuto && (
+          <button className="link-btn ob-by ob-auto" onClick={() => void allowAuto()} data-testid="outbox-allow-auto">
+            Let it post without asking…
+          </button>
+        )}
       </div>
     </div>
   );
@@ -124,7 +179,25 @@ function Item({ it, onChange }: { it: OutboxItem; onChange: () => void }) {
 export function NeedsYou({ needs }: { needs?: ReturnType<typeof useNeeds> }) {
   const own = useNeeds();
   const { waiting, items, read } = needs || own;
-  if (!waiting.length && !items.length) return null;
+  if (!waiting.length && !items.length) return <OutboxSetup />;
+  // Queued posts waiting, by the day they go out: a day with several gets one yes for all of them.
+  const days = new Map<string, OutboxItem[]>();
+  for (const it of items) {
+    if (!isPost(it) || it.status !== 'waiting') continue;
+    const d = Date.parse(it.when!) <= Date.now() ? dayOf(new Date().toISOString()) : dayOf(it.when!);
+    days.set(d, [...(days.get(d) || []), it]);
+  }
+  const approveDay = async (day: string, list: OutboxItem[]) => {
+    try {
+      for (const folder of [...new Set(list.map((i) => i.folder || ''))]) {
+        const r = await window.api.social!.approveDay(folder, day);
+        if (!r.ok) throw new Error(r.error);
+      }
+    } catch (e) {
+      said(e);
+    }
+    read();
+  };
   return (
     <>
       {waiting.length > 0 && (
@@ -143,6 +216,13 @@ export function NeedsYou({ needs }: { needs?: ReturnType<typeof useNeeds> }) {
       {items.length > 0 && (
         <section className="agenda-day" data-testid="outbox">
           <h2>Outbox</h2>
+          {[...days]
+            .filter(([, list]) => list.length > 1)
+            .map(([day, list]) => (
+              <button key={day} className="link-btn ob-day" onClick={(e) => e.nativeEvent.isTrusted && void approveDay(day, list)} data-testid="outbox-approve-day">
+                Approve all {list.length} posts for {new Date(`${day}T12:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
+              </button>
+            ))}
           <div className="agenda-rows">
             {items.map((it) => (
               <Item key={it.id} it={it} onChange={read} />
@@ -150,6 +230,7 @@ export function NeedsYou({ needs }: { needs?: ReturnType<typeof useNeeds> }) {
           </div>
         </section>
       )}
+      <OutboxSetup />
     </>
   );
 }

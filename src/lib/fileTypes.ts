@@ -13,8 +13,9 @@ const EXT_KIND: Record<string, EditorKind> = {
   // Video projects, and video and audio files (each opens as a new project with the file on its timeline).
   keavideo: 'video', mp4: 'video', m4v: 'video', mov: 'video', webm: 'video', mkv: 'video',
   mp3: 'video', wav: 'video', m4a: 'video', aac: 'video', ogg: 'video', oga: 'video', opus: 'video', flac: 'video',
-  // Pipelines (Kea 0.131): steps chained on a canvas (packs/pipelines/ui/flow).
-  keaflow: 'flow',
+  // Pipelines: a pipeline's description in its folder (pipeline.keapipe, packs/pipelines/ui/PipelineMap.tsx). An
+  // older pipeline file (.keaflow) opens there too, and is converted.
+  keapipe: 'flow', keaflow: 'flow',
   zip: 'unsupported', exe: 'unsupported', dll: 'unsupported'
 };
 
@@ -59,7 +60,7 @@ export const OPEN_FILTERS = [
   { name: 'Spreadsheets', extensions: ['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv'] },
   { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'psd', 'avif'] },
   { name: 'Video and audio', extensions: ['keavideo', 'mp4', 'm4v', 'mov', 'webm', 'mkv', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac'] },
-  { name: 'Pipelines', extensions: ['keaflow'] },
+  { name: 'Pipelines', extensions: ['keapipe', 'keaflow'] },
   { name: 'All files', extensions: ['*'] }
 ];
 

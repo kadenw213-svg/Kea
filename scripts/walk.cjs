@@ -58,6 +58,11 @@ if (!fs.existsSync(electron)) {
   process.exit(1);
 }
 
+// (Pipelines are there only while the Pipelines pack is on.)
+function noFlowHere() {
+  return args.includes('--no-packs') || opt('off').split(',').some((id) => id.trim() === 'pipelines');
+}
+
 // ---------- A clean place to run ----------
 // (Only folders this script made: nothing under _work holds a link to node_modules.)
 fs.rmSync(work, { recursive: true, force: true });
@@ -84,6 +89,8 @@ const settings = {
   'packs.school.on': true,
   'modes.asked': true,
   'packs.work.on': true,
+  // (The walk's own pipelines folder: never this PC's Documents.)
+  'pipelines.folder': path.join(work, 'pipelines'),
   ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {}),
   // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
   ...(args.includes('--chat-edit') ? { 'ai.engine': 'codex' } : {}),
@@ -174,6 +181,45 @@ const file = (n, data) => {
   fs.writeFileSync(p, data);
   return p;
 };
+// Two pipelines in the pipelines folder, written as the Pipelines pack writes them: one the person approved (the
+// walk runs it once, on the stand-in for Codex: no AI), one still waiting for approval.
+const pipesDir = path.join(work, 'pipelines');
+const pipeline = (name, d, approved) => {
+  const F = require(path.join(REPO, 'packs', 'pipelines', 'main', 'folder.cjs'));
+  const p = F.write(path.join(pipesDir, name), { name, ...d });
+  if (approved) {
+    const dir = path.join(profile, 'packs', 'pipelines');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'approved.json'), JSON.stringify({ [p.id]: { hash: F.hashOf(p), at: new Date().toISOString(), name: p.name } }));
+  }
+  return p;
+};
+const walkPipeline = noFlowHere()
+  ? null
+  : pipeline(
+      'Morning pool brief',
+      {
+        about: 'Every weekday morning it reads the pool log and writes a short brief for the guards coming on shift.',
+        instructions: 'Write the morning brief for the pool: five lines, plain words, each with where it came from. Never send it anywhere.',
+        triggers: [{ type: 'schedule', title: 'Weekdays at 7', config: { every: 'week', days: 'mon-fri', at: '07:00' } }],
+        steps: [
+          { id: 'read', title: 'Read the pool log', about: 'Yesterday’s entries', engine: 'codex', instructions: 'Read yesterday’s entries in Pool log.md and list what a guard coming on shift has to know.' },
+          { id: 'weather', title: 'Check the weather', about: 'Storms close the pool', engine: 'codex', after: ['read'], instructions: 'Look up today’s forecast for the pool’s town and say whether a storm is likely during opening hours.' },
+          { id: 'brief', title: 'Write the brief', about: 'Five lines in a note', engine: 'codex', after: ['read', 'weather'], instructions: 'Write the five lines from the steps before into Brief.md in this folder, one line each.' }
+        ]
+      },
+      true
+    );
+if (walkPipeline)
+  pipeline('Weekly video ideas', {
+    about: 'Each Monday it finds five video ideas from what did well last week and saves them in a document.',
+    instructions: 'Find five video ideas for the pool’s channel from last week’s best posts. Each idea: a title, the hook and why it should work.',
+    triggers: [{ type: 'schedule', title: 'Mondays at 9', config: { every: 'week', days: 'mon', at: '09:00' } }],
+    steps: [
+      { id: 'find', title: 'Find what did well', about: 'Last week’s posts', engine: 'gemini-cli', instructions: 'Read last week’s post stats in the project’s notes and list the three posts that did best, with their numbers.' },
+      { id: 'ideas', title: 'Write five ideas', about: 'In a document', engine: 'claude-code', instructions: 'Write five video ideas from those posts into Video ideas.md in this folder: a title, the hook and why it should work.' }
+    ]
+  });
 const files = [
   { as: 'doc', kind: 'doc', sidebar: true, path: file('Walk essay.md', '# Cool water, hot cities\n\nPools keep a city **livable** in July. This file is the harness walk’s document.\n\n## Why it matters\n\n- Shade and water lower heat illness.\n- Lessons prevent drowning.\n\n1. Open early.\n2. Staff every chair.\n\n> A guard’s first job is to watch.\n') },
   { as: 'doc-new', kind: 'doc', name: 'Untitled document' },
@@ -184,13 +230,11 @@ const files = [
   { as: 'code', kind: 'code', path: file('Walk schedule.ts', "// The harness walk's code file.\nexport interface Shift {\n  name: string;\n  hours: number;\n}\n\nexport const total = (shifts: Shift[]) => shifts.reduce((n, s) => n + s.hours, 0);\n") },
   { as: 'photo', kind: 'image', path: file('Walk lake.png', png(640, 400)), settle: 3000 },
   { as: 'video-new', kind: 'video', name: 'Untitled video.keavideo', settle: 3500 },
-  { as: 'pipeline-new', kind: 'flow', name: 'Untitled pipeline.keaflow', settle: 3000 }
+  ...(walkPipeline ? [{ as: 'pipeline', kind: 'flow', path: walkPipeline.file, settle: 3000 }] : [])
 ];
 
 // ---------- The page script, with its list ----------
-// (A pipeline file opens only while the Pipelines pack is on.)
-const noFlow = args.includes('--no-packs') || opt('off').split(',').some((id) => id.trim() === 'pipelines');
-const cfg = { postFolder: path.join(work, 'files'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files: files.filter((f) => !(noFlow && f.kind === 'flow')), schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
+const cfg = { postFolder: path.join(work, 'files'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
 const evalFile = path.join(work, 'eval.js');
 fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 

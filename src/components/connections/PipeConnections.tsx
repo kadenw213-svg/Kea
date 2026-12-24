@@ -8,7 +8,7 @@ import { toast } from '../../store';
 import { credentials, must, type Credential } from '../../core/connect/credentials';
 import { useSettings } from '../../core/settings';
 import { OAuthForm } from '../settings/OAuthForm';
-import '../../../packs/pipelines/ui/flow/triggers.css';
+import '../settings/triggers.css';
 
 const KIND_WORDS: Record<Credential['kind'], string> = { bearer: 'API key or token (Bearer)', key: 'Key (Authorization: Key …, fal.ai and Higgsfield)', header: 'Key in a header of its own', basic: 'User name and password', query: 'Key in the address', address: 'Secret web address (Slack, Discord, Teams, Zapier, Make)', oauth: 'Sign in with a service' };
 export function PipeConnections() {

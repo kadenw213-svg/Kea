@@ -347,7 +347,7 @@ function newSheetRows(values, state = null, { header = true, start = 'now' } = {
 }
 
 // ---------- Folders ----------
-const TEMP_NAME = /^(~\$|\.~lock|~|\.)|~$|\.(tmp|temp|crdownload|part|partial|download|opdownload|swp|swx|lck|lock|kearuns|keaflow|keaversions|!ut|dwl|dwl2)$/i;
+const TEMP_NAME = /^(~\$|\.~lock|~|\.)|~$|\.(tmp|temp|crdownload|part|partial|download|opdownload|swp|swx|lck|lock|kearuns|keaflow|keapipe|keaversions|!ut|dwl|dwl2)$/i;
 const JUNK = new Set(['desktop.ini', 'thumbs.db', '.ds_store']);
 /** A file that's still being written or is a program's own scratch file (never fires a trigger). */
 const isTempName = (name) => TEMP_NAME.test(String(name)) || JUNK.has(String(name).toLowerCase());

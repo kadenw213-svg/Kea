@@ -16,8 +16,8 @@ import { silently } from './save';
 import { allowOpen } from './aiGate';
 import { patchChat } from '../core/chat/store';
 
-type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code' | 'flow';
-const KIND_NAME: Record<Made, string> = { doc: 'document', sheet: 'spreadsheet', slides: 'presentation', video: 'video project', code: 'text or code file', flow: 'pipeline' };
+type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code';
+const KIND_NAME: Record<Made, string> = { doc: 'document', sheet: 'spreadsheet', slides: 'presentation', video: 'video project', code: 'text or code file' };
 const PLACES = new Set(['chat', 'files', 'calendar', 'alerts', 'notes', 'about-me', 'scholar', 'work', 'studio']);
 
 // The file each Claude page last made or opened: when Claude finishes, the chat hands off to it (ClaudePage.tsx).
@@ -42,7 +42,7 @@ export const MODULES: { id: string; name: string; what: string }[] = [
     what: 'A full timeline editor. Import clips (index_media transcribes speech with word timings, finds silences and scene cuts), cut and trim, rough_cut (one step: takes out long pauses and filler words like "um" from raw talking footage), social_cut (one step: "make it a TikTok": rough cut, 9:16 following the face, captions in a style, punch-ins on emphasis, music ducked under speech and a hook title you write), edit_plan for a whole edit at once (B-roll, titles, captions, music, sound effects, transitions, J/L cuts), cut_to_script, captions (karaoke style), reframe to 9:16, speed ramps, punch-ins, LUTs, loudness, ducking music under speech, noise reduction, and export. Cut on pauses between words, never through one.'
   },
   { id: 'code', name: 'Code and text', what: 'Plain text, Markdown, code, JSON, CSV as text.' },
-  { id: 'flow', name: 'Pipelines', what: 'Chain steps into a pipeline that runs on its own: inputs, AI steps, editor actions, checkpoints where the person acts, and saving. Make one with create_file kind "flow", then build it with its tools (find_tools with its file id: list_node_types, add_node, connect, run_pipeline).' }
+  { id: 'flow', name: 'Pipelines', what: 'Work Kea does by itself, on a schedule or trigger or when asked. A pipeline is a folder of instructions run as background jobs; it is designed with the person in the chat and saved with pipeline_save (find_tools "pipeline"), not made as a file.' }
 ];
 
 // Pipelines (Kea 0.131): a pipeline's AI step runs in a hidden chat with no tab; its new files go into the pipeline's
@@ -119,11 +119,11 @@ export function fileTools(chatId: string): AssistantTool[] {
     },
     {
       name: 'create_file',
-      description: 'Make a new file in Kea: a document, spreadsheet, presentation, video project, text file or pipeline. It is made quietly in the background (no tab appears); set show: true only when the person asked to see or open it. Returns its file id for find_tools and use_tool. Save it into the context folder with save_file: once saved it is closed when your answer is done, and the person finds it in Recent and in the folder.',
+      description: 'Make a new file in Kea: a document, spreadsheet, presentation, video project or text file. It is made quietly in the background (no tab appears); set show: true only when the person asked to see or open it. Returns its file id for find_tools and use_tool. Save it into the context folder with save_file: once saved it is closed when your answer is done, and the person finds it in Recent and in the folder.',
       input_schema: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['doc', 'sheet', 'slides', 'video', 'code', 'flow'] },
+          kind: { type: 'string', enum: ['doc', 'sheet', 'slides', 'video', 'code'] },
           name: { type: 'string', description: 'The file name without extension, e.g. "Missing availability"' },
           show: { type: 'boolean', description: 'Only when the person asked to see or open it: show it beside the chat.' }
         },
@@ -134,7 +134,7 @@ export function fileTools(chatId: string): AssistantTool[] {
         const was = useTabs.getState().activeId;
         const folder = folderOf() || (await defaultFolder());
         const title = safeFileName(String(name || '')) || `New ${KIND_NAME[k]}`;
-        const id = useTabs.getState().addTab({ kind: k, name: k === 'code' && !/\.\w+$/.test(title) ? `${title}.txt` : k === 'flow' ? `${title}.keaflow` : title, path: null, data: null, ...(folder ? { folder } : {}), ...(show === true ? {} : { background: true }) });
+        const id = useTabs.getState().addTab({ kind: k, name: k === 'code' && !/\.\w+$/.test(title) ? `${title}.txt` : title, path: null, data: null, ...(folder ? { folder } : {}), ...(show === true ? {} : { background: true }) });
         // (Saved under the name the AI gave it, not the document's first line.)
         if (safeFileName(String(name || ''))) markNamed(id);
         if (show === true) showBeside(chatId, id, was);

@@ -1,5 +1,5 @@
-// Pipelines from anywhere (electron/core/account/pipelineRemote.cjs, packs/pipelines/lib/remoteSpecs.ts): the Webhook and Kea form
-// steps, keeping the Kea account server's triggers in step with the pipelines that are on, the runner handing claimed
+// Pipelines from anywhere (electron/core/account/pipelineRemote.cjs): the Webhook and Kea form
+// triggers, keeping the Kea account server's triggers in step with the pipelines that are on, the runner handing claimed
 // events to the trigger service with the missed-run policy and acknowledging them when the run ends, the "needs a newer
 // Kea account server" words for a server without `pipelineQueue`, and the secrets kept only sealed on this PC.
 // The server is a stand-in here (KeaC's own tests cover its side: test/pipelines.test.mjs there).
@@ -12,42 +12,12 @@ import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+import { standInRunner, described } from './standInRunner.mjs';
+
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------- The step types (pure) ----------
-let S;
-before(async () => {
-  const out = path.join(os.tmpdir(), `kea-remote-specs-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: "export * from './core'; export * from './remoteSpecs'; export { AUTO_TRIGGERS } from './triggerSpecs';", resolveDir: path.resolve(here, '../lib'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
-  S = require(out);
-  fs.rmSync(out, { force: true });
-});
-
-test('Webhook and Kea form are trigger steps that run by themselves, with defaults, Advanced options and plain words', () => {
-  for (const type of ['webhook', 'keaform']) {
-    const s = S.specOf(type);
-    assert.ok(s, type);
-    assert.equal(s.category, 'trigger');
-    assert.equal(s.inputs.length, 0);
-    assert.ok(S.AUTO_TRIGGERS.has(type), `${type} turns on with the Active switch`);
-    assert.ok(S.REMOTE_TRIGGERS.has(type));
-    const f = S.fieldsOf(s);
-    for (const x of f) assert.ok('default' in x && x.label, `${type}.${x.key}`);
-    assert.ok(f.some((x) => x.key === 'missed' && x.advanced), 'missed-run policy under Advanced');
-    assert.ok(f.some((x) => x.key === 'keepDays' && x.advanced), 'how long calls wait, under Advanced');
-    const words = JSON.stringify([s.title, s.what, f.map((x) => [x.label, x.help])]);
-    assert.ok(!/KeaC|Claude/.test(words), `${type} never names the server or the AI vendor`);
-  }
-  assert.ok(S.fieldsOf(S.specOf('webhook')).some((x) => x.key === 'signed' && x.advanced), 'signed mode is under Advanced');
-  assert.equal(S.specOf('webhook').summary({}), 'No link yet');
-  assert.equal(S.specOf('webhook').summary({ hookId: 'x', signed: true }), 'Runs on each call to its link (signed)');
-  assert.equal(S.specOf('keaform').summary({ hookId: 'x', formTitle: 'Volunteers' }), 'Answers to Volunteers');
-  const script = S.googleFormScript('https://example.test/h/abc/secret');
-  assert.match(script, /const KEA_URL = 'https:\/\/example\.test\/h\/abc\/secret';/);
-  assert.match(script, /'Idempotency-Key': r\.getId\(\)/, 'an answer sent twice runs once');
-  assert.match(script, /onFormSubmit\(\)\.create\(\)/);
-});
 
 // ---------- The runner, with the trigger service and a stand-in server ----------
 const HOOK = 'abcdefghijklmnopqrstuvwxyz'.slice(0, 26);
@@ -101,6 +71,7 @@ before(() => {
   R._test.setServer(fakeServer());
   svc._test.reset();
   svc.register({ getWindow: () => null, wakeWindow: () => {} });
+  standInRunner(svc, handlers, sent);
   R.register({});
 });
 after(() => {
@@ -111,7 +82,7 @@ after(() => {
 });
 const flowFile = () => path.join(dir, 'Orders.keaflow');
 const writeFlow = (config = {}) =>
-  fs.writeFileSync(flowFile(), JSON.stringify({ v: 1, name: 'Orders', nodes: [{ id: 'w1', type: 'webhook', title: 'Order came in', x: 0, y: 0, config: { hookId: HOOK, ...config } }, { id: 'f1', type: 'keaform', title: 'Sign-up', x: 0, y: 100, config: { hookId: FORM, formTitle: 'Volunteers', fields: 'Name*\nEmail*: email\nPhoto: file\nShift: choice Morning / Evening', thanks: 'Thanks!' } }], edges: [] }));
+  fs.writeFileSync(flowFile(), described({ name: 'Orders', nodes: [{ id: 'w1', type: 'webhook', title: 'Order came in', x: 0, y: 0, config: { hookId: HOOK, ...config } }, { id: 'f1', type: 'keaform', title: 'Sign-up', x: 0, y: 100, config: { hookId: FORM, formTitle: 'Volunteers', fields: 'Name*\nEmail*: email\nPhoto: file\nShift: choice Morning / Evening', thanks: 'Thanks!' } }] }));
 const until = async (f, ms = 4000) => {
   for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 50))) if (f()) return true;
   return false;

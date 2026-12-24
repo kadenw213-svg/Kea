@@ -91,7 +91,7 @@ const KEYS = { elevenlabs: 'el-test-key', openai: 'sk-test-openai', stability: '
 // and pictures of the shape asked for, both coloured from the prompt (fakeMedia.cjs), and the finishing steps
 // (upscale, smoother motion, lip-sync, video edit) give back the clip they were sent. `maxShort`: the clips' short side
 // is at most this many pixels (smaller is quicker to make). Off: the small placeholder files the older tests expect.)
-const FM = require('./fakeMedia.cjs');
+const FM = require('../../../test/video/fakeMedia.cjs');
 /** The parts of a multipart body: name → { buf, filename, type }. */
 function partsOf(body, contentType) {
   const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType || '');

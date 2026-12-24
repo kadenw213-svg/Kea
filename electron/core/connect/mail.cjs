@@ -52,7 +52,13 @@ function save(s) {
   fs.writeFileSync(tokenFile(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(json) : Buffer.from(json));
 }
 
-/** A fresh Gmail access token (for pipelines' Send email step: core/connect/outbound.cjs). Throws NO_ACCOUNT without Gmail. */
+/** Whether Gmail's send access is connected on this PC (a development copy with KEA_FAKE_GMAIL counts: outbound.cjs writes files then). */
+function canSend() {
+  if (!require('electron').app.isPackaged && process.env.KEA_FAKE_GMAIL) return true;
+  return !!load()?.refresh_token;
+}
+
+/** A fresh Gmail access token (for sending: core/connect/outbound.cjs). Throws NO_ACCOUNT without Gmail. */
 async function accessToken() {
   let s = load();
   if (!s?.refresh_token) throw Object.assign(new Error('Connect Gmail first (Settings → Google account).'), { code: 'NO_ACCOUNT' });
@@ -169,4 +175,4 @@ function adopt(s) {
   save(s);
 }
 
-module.exports = { register, adopt, accessToken, hasScope, grant, gmailJson, _test: { address, personal, rawMessage } };
+module.exports = { register, adopt, accessToken, canSend, hasScope, grant, gmailJson, _test: { address, personal, rawMessage } };

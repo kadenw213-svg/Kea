@@ -12,7 +12,7 @@
 // character performance. A price that changes on a known date (Gemini voice doubles 2027-01-01, Mirelo rises
 // 2026-12-14) is picked by the date the job is priced.
 
-import { customJobPrice } from '../../../packs/pipelines/lib/genCustom';
+import { customJobPrice } from './genCustom';
 
 export const PRICES_CHECKED = '2026-12-09';
 

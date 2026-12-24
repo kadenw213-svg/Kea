@@ -101,23 +101,6 @@ test('pasted keys are recognized by their shape; ambiguous ones list the candida
   assert.deepEqual(ks.recognize(`zz${'k'.repeat(30)}`), { kind: 'key', candidates: [] });
 });
 
-test('the Generate providers’ default connection names and hosts match the quick-add table', async () => {
-  const S = await import('esbuild').then((esb) =>
-    esb.build({ stdin: { contents: "export { PROVIDERS, connectionOf } from './genSpecs';", resolveDir: path.resolve(here, '../lib'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', write: false, logLevel: 'silent' })
-  );
-  const mod = { exports: {} };
-  new Function('module', 'exports', 'require', S.outputFiles[0].text)(mod, mod.exports, require);
-  const { PROVIDERS, connectionOf } = mod.exports;
-  for (const p of PROVIDERS) {
-    // (Your own service, Kea 0.152: its site and key are the person's own, not in the table.)
-    if (p.id === 'local' || p.id === 'custom') continue;
-    const s = ks.byId(p.id);
-    assert.ok(s, `${p.id} is in the quick-add table`);
-    assert.equal(s.connName, connectionOf({ provider: p.id }), `${p.id}: the name the step looks for`);
-    for (const h of p.host.split(/,\s*/)) assert.ok(s.hosts.includes(h), `${p.id}: ${h} is allowed`);
-  }
-});
-
 test('quick add: checks the key with the service’s free call, saves it under the step’s name, never stores a refused key', async () => {
   const seen = [];
   const fake = await serve(async (req, res) => {

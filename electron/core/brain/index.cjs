@@ -113,7 +113,7 @@ function outboxList(q = {}, box = S.outbox()) {
     for (const folder of social.folders()) {
       for (const it of social.queue.list(folder)) {
         if (q.status ? it.status !== 'waiting' : !['waiting', 'approved', 'failed'].includes(it.status)) continue;
-        out.push({ id: `social:${it.id}`, from: 'social', folder, kind: it.kind === 'reply' ? 'reply' : 'post', title: it.title || `${it.platform} ${it.format || 'post'}`, to: [it.platform, it.account].filter(Boolean).join(' · '), text: it.caption || '', media: it.media || [], when: it.scheduledAt || '', status: it.status, createdAt: Date.parse(it.createdAt) || 0, canEdit: it.status === 'waiting', ...(it.problem ? { problem: it.problem } : {}), ...(it.madeBy?.name ? { why: `Made by ${it.madeBy.name}.` } : {}) });
+        out.push({ id: `social:${it.id}`, from: 'social', folder, kind: it.kind === 'reply' ? 'reply' : 'post', title: it.title || `${it.platform} ${it.format || 'post'}`, to: [it.platform, it.account].filter(Boolean).join(' · '), text: it.caption || '', media: it.media || [], when: it.scheduledAt || '', status: it.status, createdAt: Date.parse(it.createdAt) || 0, canEdit: it.status === 'waiting', ...(it.problem ? { problem: it.problem } : {}), ...(it.madeBy?.name ? { why: `Made by ${it.madeBy.name}.` } : {}), ...(it.madeBy?.kind === 'pipeline' && it.madeBy.name ? { pipeline: it.madeBy.name, platform: it.platform } : {}) });
       }
     }
   } catch {}

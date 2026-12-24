@@ -5,8 +5,8 @@
 import { useEffect, useState } from 'react';
 import { Building2, Check, Monitor } from 'lucide-react';
 import { toast } from '../../../src/core/packs/api/store';
-import { orgPipelines, type OrgPipelinesInfo } from '../../pipelines/lib/orgApi';
-import { must } from '../../pipelines/lib/triggerApi';
+import { orgPipelines, type OrgPipelinesInfo } from './orgApi';
+import { must } from '../../../src/core/packs/api/credentials';
 
 const seen = (ms: number | null) => {
   if (!ms) return 'never';

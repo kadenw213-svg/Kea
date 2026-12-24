@@ -15,11 +15,13 @@ import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 
+import { standInRunner, described } from './standInRunner.mjs';
+
 const require = createRequire(import.meta.url);
 let dir, svc, handlers, sent, load, store;
 const APP = () => ({ senderFrame: { url: 'app://kea/index.html', parent: null }, sender: { isDestroyed: () => false, send: (ch, ev) => sent.push([ch, ev]), on() {} } });
 const fires = (f) => sent.filter(([ch, e]) => ch === 'pipelines:fire' && e.path.toLowerCase() === path.resolve(f).toLowerCase()).map(([, e]) => e);
-const write = (file, flow) => fs.writeFileSync(file, JSON.stringify({ v: 1, edges: [], ...flow }));
+const write = (file, flow) => fs.writeFileSync(file, described(flow));
 const node = (id, type, config) => ({ id, type, title: id, x: 0, y: 0, config });
 
 before(() => {
@@ -49,6 +51,7 @@ before(() => {
   svc = require('../../../electron/core/jobs/pipelineTriggers.cjs');
   svc._test.reset();
   svc.register({ getWindow: () => null, wakeWindow: () => {} });
+  standInRunner(svc, handlers, sent);
 });
 after(() => {
   svc.shutdown();
@@ -69,7 +72,7 @@ async function restart() {
 const announcement = (id) => ({ kind: 'announcement', course: 'BIO 101', title: `Lab moved ${id}`, id, from: 'Kristin Rowan', body: 'The lab is moved to Thursday.' });
 
 test('R1: a trigger event that hadn’t started its run when Kea closed runs after the restart (it isn’t lost)', async () => {
-  const f = path.join(dir, 'Announcements.keaflow');
+  const f = path.join(dir, 'Announcements.keapipe');
   write(f, { name: 'Announcements', nodes: [node('t1', 'school', { event: 'announcement' }), node('n1', 'notify', { message: 'x' })], edges: [{ from: 't1', to: 'n1' }] });
   assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
   // Kea's window isn't ready (it's starting, or closed in the notification area): the event waits.
@@ -93,7 +96,7 @@ test('R1: a trigger event that hadn’t started its run when Kea closed runs aft
 });
 
 test('R2: an event whose run was going when Kea closed isn’t run twice; the trigger says what happened', async () => {
-  const f = path.join(dir, 'Mid.keaflow');
+  const f = path.join(dir, 'Mid.keapipe');
   write(f, { name: 'Mid', nodes: [node('t1', 'school', { event: 'announcement' }), node('n1', 'notify', { message: 'x' })], edges: [{ from: 't1', to: 'n1' }] });
   assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
   await handlers['pipelines:triggers:hello'](APP());
@@ -115,7 +118,7 @@ test('R2: an event whose run was going when Kea closed isn’t run twice; the tr
 });
 
 test('R1: an event for a pipeline turned off meanwhile isn’t started after the restart', async () => {
-  const f = path.join(dir, 'Off.keaflow');
+  const f = path.join(dir, 'Off.keapipe');
   write(f, { name: 'Off', nodes: [node('t1', 'school', { event: 'announcement' })] });
   assert.equal((await handlers['pipelines:triggers:setActive'](APP(), f, true)).ok, true);
   svc.shutdown();

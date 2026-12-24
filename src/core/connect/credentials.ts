@@ -1,5 +1,5 @@
 // Connections (Kea 0.133): the page's side of the saved keys, sign-ins, MCP servers and saved APIs
-// (electron/core/connect/credentials.cjs and electron/pipelines/{connStore,keyServices,oauth,doctor}.cjs), typed.
+// (electron/core/connect/{credentials,connStore,keyServices,oauth,doctor}.cjs), typed.
 import { api } from '../../lib/api';
 
 export interface Credential {

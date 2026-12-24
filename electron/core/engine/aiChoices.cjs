@@ -4,7 +4,7 @@
 //   - each choice is kept in the PC-independent form (provider, model, and the connection's name when it has its own:
 //     aiRef.cjs), and older id choices are rewritten to it once, on the PC whose connection they name (migrate);
 //   - they travel in one small file, ".kea-which-ai.json", in the pipelines folder (Kea cloud › Pipelines by default,
-//     pipelines/library.cjs), so they go wherever the person's pipelines go: the smallest channel there is, as Kea has
+//     core/vault/pipelineFolders.cjs), so they go wherever the person's pipelines go: the smallest channel there is, as Kea has
 //     no settings sync of its own. Each choice carries when it was made; the newer one wins on every PC;
 //   - on each PC a choice resolves to a connection of the same provider (the same name and model first). When there's
 //     none, the picker says it isn't connected here, with Connect (lib/brains.ts describeBrain), and nothing runs
@@ -134,7 +134,7 @@ function migrate(s, portable) {
 let applying = false;
 let last = '';
 let timer = null;
-const dirNow = () => require('../../pipelines/library.cjs').baseRoot();
+const dirNow = () => require('../vault/pipelineFolders.cjs').baseRoot();
 const sig = (all) => JSON.stringify(Object.entries(all || {}).filter(([k]) => isSynced(k)).sort());
 function run() {
   const settings = require('../settings.cjs');

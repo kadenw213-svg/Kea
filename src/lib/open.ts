@@ -16,6 +16,8 @@ export async function openEntry(entry: FileEntry, opts: { background?: boolean }
     return;
   }
   const kind = kindFor(entry.name, entry.data);
+  // (A pipeline is its folder: the tab is named after it, not after the description file inside.)
+  if (kind === 'flow' && entry.path && /[\\/]pipeline\.keapipe$/i.test(entry.path)) entry = { ...entry, name: entry.path.split(/[\\/]/).slice(-2)[0] || entry.name };
   if (kind === 'unsupported' && opts.background) throw new Error(`.${extOf(entry.name) || 'unknown'} files can’t be opened in Kea.`);
   if (opts.background) {
     addTab({ kind: kind as EditorKind, name: entry.name, path: entry.path, data: entry.data, background: true });

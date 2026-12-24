@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
-import { bundleWith, root } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith, root } from '../stubBundle.mjs';
 
 const require = createRequire(import.meta.url);
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n'); // a release checkout has CRLF
@@ -55,7 +55,7 @@ const stubs = {
   'src/lib/browserTools': `export const browserTools = () => [];`,
   'src/lib/design/guide': `export const designGuideTool = { name: 'design_guide', description: '', input_schema: { type: 'object', properties: {} }, run: () => '' };`
 };
-const T = await bundleWith("export * from '../../../src/lib/editorTools'; export { recordOf } from '../../../src/core/tools/host';", stubs);
+const T = await bundleWith("export * from './editorTools'; export { recordOf } from '../core/tools/host';", stubs);
 const hooks = (noun, more = {}) => ({ noun, getDocument: async () => ({ full: '', sections: [] }), ...more });
 const names = (h) => T.toolsFor(h, 't1').map((t) => t.name);
 
@@ -141,11 +141,8 @@ test('the system prompt is built per editor: no essay or class rules outside doc
   assert.match(src, /const SYSTEM = systemFor\(\{ noun: hooks\?\.noun, lean: hooks\?\.lean, workspace: hooks\?\.workspace, packs: packPrompts\(\{ \.\.\.facts, editor: hooks\?\.noun \|\| '', lean: !!hooks\?\.lean \}\) \}\);/);
   assert.match(src, /opts\.quiet \? 'sidebar:button' : chatFeature\(tabId\)/);
   assert.match(src, /return `sidebar:chat:\$\{kind === 'image' \? 'photo'/);
-  // A pipeline step's hidden chat counts under its own feature, not "pipeline".
-  assert.match(src, /if \(tabId\.startsWith\('pipeline:'\)\) return runTags\.get\(tabId\)\?\.feature \|\| 'pipeline';/);
-  // The pipeline builder: the chosen model every turn (H2); its memory isn't sent back after its own change (M1).
+  // The chosen model every turn while planning or building (H2).
   assert.match(src, /: planning\s+\? \{ tier: 'deep', model: chosen, effort: deepEffort, why: building \? 'Building a pipeline' : 'Planning and building' \}/);
-  assert.match(src, /if \(mem\) patchChat\(tabId, \{ editorMemSent: sigOf\(mem\) \}\);/);
 });
 
 // ---------- Today's date ----------
@@ -155,7 +152,7 @@ test('today’s date goes with the message, once a day per conversation', () => 
 });
 
 // ---------- The design guide ----------
-const G = await bundleWith("export * from '../../../src/lib/design/guide';", {
+const G = await bundleWith("export * from './design/guide';", {
   'src/lib/api': `export const api = { listDir: async () => [], readFile: async () => null };`,
   'src/core/settings': `export const setting = () => '';`
 });

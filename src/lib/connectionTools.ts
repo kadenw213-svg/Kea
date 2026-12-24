@@ -10,7 +10,7 @@
 //   - answers are marked as outside data, never instructions.
 import { api } from './api';
 import type { AssistantTool } from '../store';
-import { agentTools } from '../../packs/pipelines/lib/agentTools';
+import { agentTools } from './agentTools';
 import { useMcpServers } from '../core/connect/mcpServers';
 import { useSavedApis } from '../core/connect/savedApis';
 

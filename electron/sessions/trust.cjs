@@ -41,7 +41,7 @@ const WEB_TOOLS = new Set(['WebSearch', 'WebFetch']);
 const PROJECT_SERVER = 'kea_project';
 
 /** Files inside the folder that are never changed without asking: setup that could widen what a session may do. */
-const GUARDED = /(^|[\\/])(\.claude|\.git|\.kea|\.vscode|\.mcp\.json|\.kea-project\.json)([\\/]|$)|\.keaflow$|\.kearuns$|\.keaversions$/i;
+const GUARDED = /(^|[\\/])(\.claude|\.git|\.kea|\.vscode|\.mcp\.json|\.kea-project\.json)([\\/]|$)|\.keaflow$|\.keapipe$|\.kearuns$|\.keaversions$/i;
 
 const norm = (p) => path.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase();
 /** Whether `p` (absolute, or relative to the folder) is the folder or inside it. */

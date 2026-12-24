@@ -1,6 +1,6 @@
-// Pipelines: the person's saved APIs (Kea 0.150, apiImport.ts), kept in the profile folder (electron/pipelines/
-// connStore.cjs). Each one's operations are tools an AI step may call and ready-made steps in the step list. Only the
-// Connection's name is here; its key is in the main process.
+// The person's saved APIs (Kea 0.150, apiImport.ts), kept in the profile folder (electron/core/connect/
+// connStore.cjs). Each one's operations are tools the AI may call. Only the Connection's name is here; its key is in
+// the main process.
 import { create } from 'zustand';
 import { credentials } from './credentials';
 import type { SavedApi } from './apiImport';

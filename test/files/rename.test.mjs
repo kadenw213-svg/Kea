@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { bundleWith, src } from '../../packs/pipelines/test/stubBundle.mjs';
+import { bundleWith, src } from '../stubBundle.mjs';
 
 const read = (p) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
 
@@ -17,7 +17,6 @@ test('the new name keeps the extension; bad names get a plain message', async ()
   assert.equal(R.newFileName('Essay.docx', 'Final essay'), 'Final essay.docx');
   assert.equal(R.newFileName('Essay.docx', 'Essay v1.2'), 'Essay v1.2.docx', 'a dot in the name is not an extension');
   assert.equal(R.newFileName('Essay.docx', 'Final.docx'), 'Final.docx');
-  assert.equal(R.newFileName('Ads.keaflow', 'TikTok ads'), 'TikTok ads.keaflow');
   assert.equal(R.newFileName('notes', 'todo'), 'todo');
   assert.equal(R.newFileName('a.md', 'trailing. '), 'trailing.md');
   assert.throws(() => R.newFileName('a.md', '  '), /Type a name/);
@@ -29,5 +28,7 @@ test('Rename is in the open file’s ⋯ menu, the editors’ File menus and eve
   const f = read('src/components/home/FilesPage.tsx');
   assert.match(f, /cloudFile\(it\) \? renameCloud\(it\) : void renamePath\(it\.path\)/);
   for (const m of ['src/editors/doc/DocEditor.tsx', 'src/editors/sheet/SheetMenus.tsx', 'src/editors/photo/menus.tsx']) assert.match(read(m), /label="Rename…" onClick=\{\(\) => void renameTab\(useTabs\.getState\(\)\.activeId\)\}/, m);
-  assert.match(read('src/lib/renameFile.ts'), /for \(const s of SIDE\) await api\.renameFile\(a \+ s, b \+ s\)/);
+  // (A pipeline is renamed as a whole, its folder, by the Pipelines pack: packs/pipelines/test/folder.test.mjs.)
+  assert.match(read('src/lib/renameFile.ts'), /if \(PIPELINE\.test\(path\)\) return renamePipeline\(path\);/);
+  assert.match(read('src/lib/renameFile.ts'), /api\.pipelinesPack\?\.op\('rename', \{ dir, name: typed\.trim\(\) \}\)/);
 });

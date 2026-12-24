@@ -74,7 +74,7 @@ electron/editors/    the editors' main side: open and save, printing, fonts, med
 electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others
                      beside their module), joined by `node scripts/preload.cjs` because a sandboxed preload can't load files.
                      Change a part, run the script, commit both (test/core/preload.test.mjs checks they match)
-packs/<id>/          a pack: a part of Kea that is on or off by one switch (School, Personal; Work and Pipelines next).
+packs/<id>/          a pack: a part of Kea that is on or off by one switch (School, Personal, Work, Pipelines).
                      pack.json says what it adds; the loader (electron/core/packs) starts and stops it while Kea runs, and
                      the window draws its places and screens from the manifest (src/core/packs). The rules and the whole
                      API: docs/contracts/stage4.md. Its data is in <profile>/packs/<id>/
@@ -138,6 +138,11 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   (draft-only at first, rate limits, a switch that stops it); what everyone can see waits in the outbox for a real
   click. A new feature that learns something writes it to the vault; one that sends for the person goes through
   the gate, never round it. The window's calls: `src/lib/api/brain.ts`.
+- **Pipelines** (`packs/pipelines/`, contract in `docs/contracts/stage12.md`): a pipeline is a folder in the project
+  (`pipeline.keapipe`, `PIPELINE.md`, `steps/<id>.md`, what the AI built). The AI designs it in a chat and saves it
+  with `pipeline_save`; the person approves it once with a real click; each step then runs as a background job on
+  the engine and model it names. There is no step engine and there are no step types: a new ability is a tool or
+  instructions, never pipeline code. The trigger service and Run on another PC are the core's.
 - **Tools the AI builds, connection limits, gap reports** (`electron/core/tools/saved/`, `connect/caps.cjs`,
   `tools/gaps.cjs`, contract in `docs/contracts/stage7.md`): with no tool for a request, the AI writes one
   (`save_tool`): a folder in the vault's `_tools` with a manifest, code and a test. Kea runs the test in a hidden

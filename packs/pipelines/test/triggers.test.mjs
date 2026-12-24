@@ -1,5 +1,5 @@
-// Pipelines, triggers on this PC (electron/core/jobs/pipelineTriggerCore.cjs, pipelineTriggers.cjs, credentials.cjs and
-// packs/pipelines/lib/triggerSpecs.ts): schedule maths (next run, missed runs, clock changes), dedupe and the hourly cap,
+// Pipelines, triggers on this PC (electron/core/jobs/pipelineTriggerCore.cjs, pipelineTriggers.cjs and credentials.cjs):
+// schedule maths (next run, missed runs, clock changes), dedupe and the hourly cap,
 // the Google Form cursor (fixtures shaped like the Forms API's), Sheet row detection, the folder filter and watcher,
 // school and calendar matching, and the credentials store (write-only, host limits). Google is mocked at the fetch
 // layer; nothing goes on the network.
@@ -12,6 +12,8 @@ import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+import { standInRunner, described } from './standInRunner.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -323,52 +325,6 @@ test('calendar: events starting within N minutes; work due soon', () => {
 });
 
 // ---------- The trigger step types (renderer side, pure) ----------
-let T;
-before(async () => {
-  const out = path.join(os.tmpdir(), `kea-trigspecs-${process.pid}.cjs`);
-  await require('esbuild').build({ stdin: { contents: "export * from './core'; export * from './triggerSpecs';", resolveDir: path.resolve(here, '../lib'), loader: 'ts' }, bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
-  T = require(out);
-  fs.rmSync(out, { force: true });
-});
-
-test('trigger steps are in the registry with defaults; a saved pipeline with them loads back the same', () => {
-  for (const t of ['form', 'schedule', 'folder', 'gform', 'gsheet', 'school', 'calendar']) {
-    const s = T.specOf(t);
-    assert.ok(s, t);
-    assert.equal(s.category, 'trigger');
-    assert.deepEqual(s.inputs, []);
-  }
-  assert.equal(T.defaultConfig('gform').interval, 2, 'Google Form: every 2 minutes by default');
-  assert.equal(T.defaultConfig('schedule').missed, 'once');
-  assert.equal(T.defaultConfig('calendar').missed, 'skip');
-  const flow = { v: 1, name: 'T', nodes: [T.makeNode({ nodes: [] }, 'schedule', { x: 0, y: 0 }), { ...T.makeNode({ nodes: [{ id: 'n1' }] }, 'save', { x: 300, y: 0 }), config: { ...T.defaultConfig('save'), folder: 'C:\\out' } }], edges: [{ from: 'n1', to: 'n2' }] };
-  assert.deepEqual(T.parseFlow(T.serializeFlow(flow)), flow);
-  assert.deepEqual(T.blocking(T.validate(flow)), []);
-  const g = { ...flow, nodes: [T.makeNode({ nodes: [] }, 'gform', { x: 0, y: 0 }), flow.nodes[1]] };
-  assert.match(T.blocking(T.validate(g))[0].text, /needs “Form”/, 'a Google Form step needs its form chosen');
-  assert.equal(T.scheduleWords({ every: 'minutes', n: 1 }), 'Every minute');
-  assert.equal(T.AUTO_TRIGGERS.has('form'), false, 'Manual start with a form runs only when Run is pressed');
-});
-
-test('the Manual start form: fields from lines, and their checks', () => {
-  const f = T.parseFormFields('Name*\nAge: number\nDue: date\nSize: choice S / M / L\nNotes: long text\nPhoto: file\nUrgent: yes/no\nName\n\n');
-  assert.deepEqual(
-    f.map((x) => [x.label, x.kind, x.required]),
-    [
-      ['Name', 'text', true],
-      ['Age', 'number', false],
-      ['Due', 'date', false],
-      ['Size', 'choice', false],
-      ['Notes', 'longtext', false],
-      ['Photo', 'file', false],
-      ['Urgent', 'yesno', false]
-    ]
-  );
-  assert.deepEqual(f[3].options, ['S', 'M', 'L']);
-  assert.deepEqual(T.formProblems(f, {}), ['Fill in “Name”.']);
-  assert.deepEqual(T.formProblems(f, { Name: 'Ana', Age: 'ten', Due: 'Friday', Size: 'XL' }), ['“Age” should be a number.', '“Due” should be a date.', '“Size” should be one of: S, M, L.']);
-  assert.deepEqual(T.formProblems(f, { Name: 'Ana', Age: '10', Due: '2026-12-05', Size: 'M' }), []);
-});
 
 // ---------- The credentials store ----------
 const fakeSafe = (on = true) => ({
@@ -494,12 +450,14 @@ test('the service: on only with a trigger set up; a new file in the folder fires
     svc._test.reset();
     svc.register({ getWindow: () => null, wakeWindow: () => {} });
     const APP = { senderFrame: { url: 'app://kea/index.html', parent: null }, sender: { isDestroyed: () => false, send: (ch, ev) => sent.push([ch, ev]) } };
-    const flowFile = path.join(dir, 'Inbox.keaflow');
-    const write = (nodes) => fs.writeFileSync(flowFile, JSON.stringify({ v: 1, name: 'Inbox', nodes, edges: [] }));
+    standInRunner(svc, handlers, sent);
+    const flowFile = path.join(dir, 'Inbox', 'pipeline.keapipe');
+    fs.mkdirSync(path.dirname(flowFile));
+    const write = (nodes) => fs.writeFileSync(flowFile, described({ name: 'Inbox', nodes }));
     write([{ id: 'n1', type: 'manual', title: 'Start', x: 0, y: 0, config: {} }]);
     let r = await handlers['pipelines:triggers:setActive'](APP, flowFile, true);
     assert.equal(r.ok, false);
-    assert.match(r.error, /no trigger that runs by itself/);
+    assert.match(r.error, /nothing that starts it by itself/);
     write([{ id: 'n1', type: 'folder', title: 'New file', x: 0, y: 0, config: { folder: '' } }]);
     r = await handlers['pipelines:triggers:setActive'](APP, flowFile, true);
     assert.match(r.error, /choose the folder/);

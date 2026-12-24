@@ -8,7 +8,6 @@
 // - "Read a web page" end to end in plain Node: a plain download (no window), the main content, "the whole page";
 // - the local network stays refused on the plain path, at the first address and after a redirect, and a refused
 //   redirect is never retried in the window;
-// - the Web agent's 8-page token test (agentSim, a scripted AI: no credits), before (whole text) and after.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -16,7 +15,6 @@ import dns from 'node:dns';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { runAgent } from './agentSim.mjs';
 
 const require = createRequire(import.meta.url);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -200,31 +198,6 @@ test('the local network stays refused on the plain path: the first address and a
     dns.promises.lookup = lookup;
     http.request = req;
   }
-});
-
-test('the Web agent’s 8-page token test: before (whole text) and after (main content), with a scripted AI', async (t) => {
-  const rows = Array.from({ length: 8 }, (_, i) => ({ code: `BP-${i + 1}-${101 + i}`, source_url: `${B}/big/${i + 1}` }));
-  const script = () => [...Array.from({ length: 8 }, (_, i) => [['web_open', { url: `${B}/big/${i + 1}` }]]), [['web_collect', { rows }]], [['web_done', { summary: 'Done.' }]]];
-  const was = await runAgent({ base: B, script: script(), config: { content: 'whole' } });
-  const now = await runAgent({ base: B, script: script() });
-  for (const r of [was, now]) {
-    assert.equal(r.result.status, 'done', r.result.error);
-    assert.ok(!(r.result.steps || []).some((s) => /Left out a row/.test(s)), 'every row checks out against the page');
-  }
-  t.diagnostic(`8 big pages: sent ${was.totals.sent} → ${now.totals.sent} tokens, billed-equivalent ${was.totals.billed} → ${now.totals.billed}, largest request ${was.totals.largest} → ${now.totals.largest}`);
-  // (These pages are almost all content and each part is cut at 40,000 characters either way, so the run costs the
-  // same, within a few tokens of Markdown marks: "# " and blank lines.)
-  assert.ok(now.totals.sent <= was.totals.sent * 1.001, `not more: ${was.totals.sent} → ${now.totals.sent}`);
-  assert.ok(now.totals.largest < 20000);
-  // The news, docs and product pages: the AI's first page read, before and after.
-  const one = async (p, content) => (await runAgent({ base: B, script: [[['web_open', { url: `${B}${p}` }]], [['web_done', { summary: 'ok' }]]], config: { content, startUrls: `${B}${p}`, collectMode: 'summary' } })).requests[1].write;
-  const out = [];
-  for (const p of ['/news', '/docs', '/products', '/article']) {
-    const [a, b] = [await one(p, 'whole'), await one(p, 'main')];
-    out.push(`${p} ${a} → ${b}`);
-    assert.ok(b < a, `${p}: ${a} → ${b}`);
-  }
-  t.diagnostic(`first page sent to the AI (tokens, page + links): ${out.join('; ')}`);
 });
 
 test('a page that starts and then stops sending fails the plain download in about 2 s, so the window gets it', async () => {

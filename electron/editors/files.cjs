@@ -17,8 +17,8 @@ const SHOWN_EXT = new Set([
   // and DNG are listed so they can be found, and opening one says how to view it.
   'avif', 'heic', 'heif', 'dng',
   'txt', 'md', 'json', 'xml', 'yaml', 'yml', 'log', 'ini', 'js', 'ts', 'tsx', 'jsx', 'py', 'css',
-  // Kea's own pipelines (Kea 0.131).
-  'keaflow',
+  // Kea's own pipelines: the description in a pipeline's folder, and the older single file.
+  'keapipe', 'keaflow',
   // Google Docs shortcuts from Google Drive for desktop (open in the browser).
   'gdoc', 'gsheet', 'gslides'
 ]);
@@ -393,12 +393,6 @@ function register({ log, getWindow }) {
     })
   );
   handleApp(ipcMain, 'fs:known-folders', () => knownFolders());
-  // A scratch folder for pipeline test runs (Kea 0.133): their files go here, never into the person's folders.
-  handleApp(ipcMain, 'fs:test-run-folder', () => {
-    const p = path.join(app.getPath('temp'), 'Kea pipeline test runs', new Date().toISOString().replace(/[:.]/g, '-'));
-    fs.mkdirSync(p, { recursive: true });
-    return p;
-  });
   handleApp(ipcMain, 'dialog:open-folder', async () => {
     const r = await dialog.showOpenDialog(getWindow(), { title: 'Choose a folder', properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0] || null;

@@ -27,7 +27,7 @@ const WORDS = {
   notInFolder: 'Save this pipeline in one of the organization’s shared folders first: a pipeline there belongs to the organization.',
   notApproved: 'Waiting for approval: this pipeline uses saved connections, and this PC’s copy isn’t the version someone who runs the organization’s pipelines approved.'
 };
-// The same rule as the server's org/pipelines.mjs (and packs/pipelines/lib/orgSpecs.ts usesConnections).
+// The same rule as the server's org/pipelines.mjs.
 const CREDENTIAL_TYPES = new Set(['email', 'gen-voice', 'gen-music', 'gen-sfx', 'gen-image', 'gen-video', 'gen-avatar', 'ideas-youtube', 'gsheet', 'gform', 'gsheet-add', 'gsheet-read', 'gsheet-update', 'chat-slack', 'chat-discord', 'chat-teams', 'hookout']);
 function usesConnections(text) {
   let f;
