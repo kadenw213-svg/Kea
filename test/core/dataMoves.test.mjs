@@ -192,6 +192,41 @@ test('move 6 (one look): light or dark is kept as picked, the older looks’ and
 });
 
 // ---------- The stored profiles from Kea 0.195 ----------
+test('a pack’s own moves: numbered within the pack, run after the core’s, recorded with the pack, and kept to the pack’s folder', () => {
+  const packs = scratch({
+    'notes/main/moves/0001-index.cjs': `module.exports = { id: 1, name: 'index', about: 'Builds the index.', touches: () => ['packs/notes/index.json'], run: (c) => (c.writeJson('packs/notes/index.json', { built: true }), { notes: 2 }) };`,
+    'notes/main/moves/0002-tidy.cjs': `module.exports = { id: 2, name: 'tidy', about: 'Tidies.', touches: () => ['packs/notes/old.json'], run: (c) => c.remove('packs/notes/old.json') };`,
+    'notes/main/moves/readme.txt': 'not a move',
+    'empty/main/pack.cjs': '',
+    'greedy/main/moves/0001-reach.cjs': `module.exports = { id: 1, name: 'reach', about: 'Reaches out.', touches: () => ['settings.json'], run: (c) => c.writeJson('settings.json', {}) };`
+  });
+  const found = M.packMoves(packs);
+  assert.deepEqual(found.map((x) => [x.pack, x.moves.map(M.tag)]), [['greedy', ['greedy-0001-reach']], ['notes', ['notes-0001-index', 'notes-0002-tidy']]]);
+  const dir = scratch({ 'notes.json': { a: 1 }, 'settings.json': { theme: 'dark' }, 'packs/notes/old.json': { x: 1 } });
+  const notes = found.filter((x) => x.pack === 'notes');
+  const r = M.run({ profile: dir, moves: [rename], packMoves: notes, app: '9.9.9', now: at('2027-01-05T10:00:00') });
+  assert.deepEqual(r, { ran: ['0001-rename-notes', 'notes-0001-index', 'notes-0002-tidy'], failed: null, newer: [] });
+  const rec = json(dir, 'migrations.json');
+  assert.deepEqual(rec.moves.map((m) => [m.id, m.pack || null, m.name, m.backup, m.result]), [
+    [1, null, 'rename-notes', 'backups/2027-01-05/0001-rename-notes', { moved: 1 }],
+    [1, 'notes', 'index', null, { notes: 2 }],
+    [2, 'notes', 'tidy', 'backups/2027-01-05/notes-0002-tidy', null]
+  ]);
+  assert.deepEqual(json(dir, 'backups/2027-01-05/notes-0002-tidy/files/packs/notes/old.json'), { x: 1 });
+  // The core's number 1 and the pack's number 1 are different moves: a second start runs neither again.
+  assert.deepEqual(M.run({ profile: dir, moves: [rename], packMoves: notes }), { ran: [], failed: null, newer: [] });
+  // With the pack taken out, the record still reads, and nothing is "from a newer Kea".
+  assert.deepEqual(M.run({ profile: dir, moves: [rename], packMoves: [] }), { ran: [], failed: null, newer: [] });
+  // A pack's move may not touch anything outside its own folder.
+  const bad = M.run({ profile: dir, moves: [rename], packMoves: found.filter((x) => x.pack === 'greedy') });
+  assert.deepEqual([bad.failed.pack, bad.failed.name], ['greedy', 'reach']);
+  assert.match(bad.failed.error, /can only touch packs\/greedy\/ in the profile/);
+  assert.deepEqual(json(dir, 'settings.json'), { theme: 'dark' });
+  // A profile a newer version of the pack already moved: that pack's moves are left alone.
+  const newer = scratch({ 'migrations.json': { version: 1, moves: [{ id: 3, pack: 'notes', name: 'later', at: '2027-01-01T00:00:00.000Z' }] } });
+  assert.deepEqual(M.run({ profile: newer, moves: [], packMoves: notes }), { ran: [], failed: null, newer: [] });
+});
+
 for (const name of Object.keys(FIXTURES)) {
   test(`the stored ${FIXTURES[name]} profile: every data move runs, only what the moves name changes, and a second run does nothing`, { skip: missing(name) }, () => {
     assert.equal(about(name).kea, '0.195.0');
@@ -201,9 +236,11 @@ for (const name of Object.keys(FIXTURES)) {
       const before = snapshot(p.dir);
       const r = M.run({ profile: p.profile, app: 'test', now: at('2027-01-05T10:00:00') });
       assert.equal(r.failed, null, r.failed?.error);
-      assert.deepEqual(r.ran, M.builtIn().map(M.tag));
+      // (The core's moves, then each pack's own.)
+      const every = [...M.builtIn(), ...M.packMoves().flatMap((x) => x.moves)];
+      assert.deepEqual(r.ran, every.map(M.tag));
       const rec = json(p.profile, 'migrations.json');
-      assert.deepEqual(rec.moves.map((m) => m.id), M.builtIn().map((m) => m.id));
+      assert.deepEqual(rec.moves.map((m) => [m.pack || '', m.id]), every.map((m) => [m.pack || '', m.id]));
 
       // Everything a move changed or removed is in that move's copy, exactly as it was.
       const after = snapshot(p.dir, (rel) => rel === 'profile/migrations.json' || rel.startsWith('profile/backups/'));
@@ -220,8 +257,9 @@ for (const name of Object.keys(FIXTURES)) {
         assert.equal(copies.get(copy), before.get(rel), `${rel}: the copy is the file as it was`);
       }
       assert.ok(diff.changed.every((rel) => rel.startsWith('profile/')) && diff.removed.every((rel) => rel.startsWith('profile/')), 'the workspaces folder is untouched');
-      // Nothing new appears but what was moved (and Kea's record and copies, left out above).
-      assert.deepEqual(diff.added.filter((rel) => !rel.startsWith('profile/packs/school/profiles/') && !rel.startsWith('profile/core/chats/')), []);
+      // Nothing new appears but what was moved and what a pack's own move wrote in its own folder (and Kea's record
+      // and copies, left out above).
+      assert.deepEqual(diff.added.filter((rel) => !rel.startsWith('profile/packs/') && !rel.startsWith('profile/core/chats/')), []);
       assert.equal(before.has('profile/profiles/profiles.json') ? after.has('profile/packs/school/profiles/profiles.json') : true, true, 'School’s class sites are in the pack’s folder');
       // The settings the removed features left are gone; the others are as they were.
       const was = JSON.parse(fs.readFileSync(path.join(p.profile, rec.moves[0].backup, 'files', 'settings.json'), 'utf8'));

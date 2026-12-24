@@ -20,6 +20,11 @@
 // any size moves at once). It needs no backup and isn't named in `touches`: nothing in it changes, and when the move
 // fails it is put back where it was. `to` must not be there yet.
 //
+// A pack's own moves: packs/<id>/main/moves/0001-….cjs, numbered 1, 2, 3… within the pack. They run after the core's,
+// in the same way, and may only touch the pack's own data folder, packs/<id>/ in the profile. They are recorded with
+// the pack's id ({ id, pack, name, … }), so the core's numbers and a pack's never meet, and Kea with no packs (or
+// with one taken out) still reads the record. The core finds them by listing the packs folder: it names no pack.
+//
 // No Electron in here: the profile folder is handed in, so tests run it on a copy of a stored profile
 // (test/profileFixture.mjs).
 'use strict';
@@ -52,7 +57,35 @@ function check(moves) {
   });
   return moves;
 }
-const tag = (m) => `${String(m.id).padStart(4, '0')}-${m.name}`;
+const tag = (m) => `${m.pack ? `${m.pack}-` : ''}${String(m.id).padStart(4, '0')}-${m.name}`;
+const keyOf = (m) => (m.pack ? `${m.pack}:${m.id}` : String(m.id));
+
+/** The packs folder: beside electron/ (in the installed app too); KEA_PACKS_DIR points tests at another. */
+const packsDir = () => process.env.KEA_PACKS_DIR || path.join(__dirname, '..', '..', 'packs');
+/** Each pack's own moves, in order: [{ pack, moves }]. A pack with none isn't listed. */
+function packMoves(dir = packsDir()) {
+  const out = [];
+  let packs = [];
+  try {
+    packs = fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && /^[a-z][a-z0-9-]*$/.test(e.name))
+      .map((e) => e.name)
+      .sort();
+  } catch {}
+  for (const pack of packs) {
+    const from = path.join(dir, pack, 'main', 'moves');
+    let files = [];
+    try {
+      files = fs.readdirSync(from).filter((f) => /^\d{4}-[a-z0-9-]+\.cjs$/.test(f)).sort();
+    } catch {}
+    if (!files.length) continue;
+    // (Checked by their own numbers, then marked as the pack's.)
+    const moves = check(files.map((f) => ({ file: f, ...require(path.join(from, f)) }))).map((m) => ({ ...m, pack }));
+    out.push({ pack, moves });
+  }
+  return out;
+}
 
 const readJsonFile = (file, fallback) => {
   try {
@@ -148,6 +181,7 @@ function context(profile, touched, log, renamed = null) {
  * Run the moves this profile hasn't had. Returns { ran: [tags], failed: null | { id, name, error }, newer: [ids] }.
  *   o.profile   the profile folder (required)
  *   o.moves     the moves (default: the ones in dataMoves/)
+ *   o.packMoves [{ pack, moves }] (default: each pack's own, from the packs folder; none when o.moves is given)
  *   o.app       this Kea's version, for the record
  *   o.now       () => Date (tests)
  *   o.log       (...parts) => void
@@ -162,14 +196,28 @@ function run(o) {
   // (A profile that isn't there yet, a first start: nothing to move, and nothing is written until something is.)
   if (!fs.existsSync(profile)) return out;
   let rec = record(profile);
-  const done = new Set(rec.moves.map((m) => m.id));
-  out.newer = [...done].filter((id) => id > moves.length).sort((a, b) => a - b);
+  const done = new Set(rec.moves.map(keyOf));
+  out.newer = rec.moves
+    .filter((m) => !m.pack && m.id > moves.length)
+    .map((m) => m.id)
+    .sort((a, b) => a - b);
   if (out.newer.length) {
     log('data moves', `this profile has moves from a newer Kea (${out.newer.join(', ')}); nothing run`);
     return out;
   }
-  for (const m of moves) {
-    if (done.has(m.id)) continue;
+  // A pack's moves come after the core's. One recorded by a newer version of the pack than this one: that pack's are
+  // left alone.
+  const mine = [];
+  for (const { pack, moves: list } of o.packMoves || (o.moves ? [] : packMoves())) {
+    const ran = rec.moves.filter((x) => x.pack === pack).map((x) => x.id);
+    if (ran.some((id) => id > list.length)) {
+      log('data moves', `this profile has ${pack} moves from a newer Kea; none of its moves run`);
+      continue;
+    }
+    mine.push(...list.map((m) => ({ ...m, pack })));
+  }
+  for (const m of [...moves, ...mine]) {
+    if (done.has(keyOf(m))) continue;
     const at = now();
     let touched = [];
     let dir = '';
@@ -179,6 +227,8 @@ function run(o) {
       // (touches() only looks: the context it gets can't write anywhere.)
       touched = [...new Set(m.touches(context(profile, [], log)).map((rel) => inside(profile, rel).rel))];
       if (touched.some((t) => covers([BACKUPS, RECORD], t) || covers([t], BACKUPS) || covers([t], RECORD))) throw new Error('A data move can’t touch migrations.json or the backups folder.');
+      // (A pack's move stays in the pack's own data folder.)
+      if (m.pack && touched.some((t) => !covers([`packs/${m.pack}`], t))) throw new Error(`A move of the ${m.pack} pack can only touch packs/${m.pack}/ in the profile.`);
       dir = backupDir(profile, at, m);
       kept = backUp(profile, dir, touched);
       // (Nothing of it was there: no empty backup folder is left behind.)
@@ -187,7 +237,7 @@ function run(o) {
       // (Kea reads its settings as it starts, before anything can be waited for: a move finishes at once.)
       if (result && typeof result.then === 'function') throw new Error('A data move must finish at once; this one returned a promise.');
       rec = record(profile);
-      rec.moves.push({ id: m.id, name: m.name, at: at.toISOString(), app: o.app || null, backup: kept.had.length ? path.relative(profile, dir).split(path.sep).join('/') : null, result: result === undefined ? null : result });
+      rec.moves.push({ id: m.id, ...(m.pack ? { pack: m.pack } : {}), name: m.name, at: at.toISOString(), app: o.app || null, backup: kept.had.length ? path.relative(profile, dir).split(path.sep).join('/') : null, result: result === undefined ? null : result });
       delete rec.failed;
       saveRecord(profile, rec);
       out.ran.push(tag(m));
@@ -208,11 +258,11 @@ function run(o) {
         log('data move', tag(m), 'could not be undone:', String(e?.message || e));
       }
       rec = record(profile);
-      rec.failed = { id: m.id, name: m.name, at: at.toISOString(), app: o.app || null, error };
+      rec.failed = { id: m.id, ...(m.pack ? { pack: m.pack } : {}), name: m.name, at: at.toISOString(), app: o.app || null, error };
       try {
         saveRecord(profile, rec);
       } catch {}
-      out.failed = { id: m.id, name: m.name, error };
+      out.failed = { id: m.id, ...(m.pack ? { pack: m.pack } : {}), name: m.name, error };
       log('data move', tag(m), 'failed:', error);
       break;
     }
@@ -242,4 +292,4 @@ function dropBackup(profile, dir) {
   }
 }
 
-module.exports = { run, record, builtIn, check, tag, RECORD, BACKUPS };
+module.exports = { run, record, builtIn, packMoves, check, tag, RECORD, BACKUPS };

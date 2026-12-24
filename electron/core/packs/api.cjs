@@ -56,6 +56,12 @@ const SERVICES = {
   windowAgent: '../logins/windowAgent.cjs',
   sitePolicy: '../logins/sitePolicy.cjs',
   pageRead: '../logins/pageRead.cjs',
+  // The access order (api, connector, page as text, vision) and the one password store.
+  ladder: '../logins/ladder.cjs',
+  loginsVault: '../logins/vault.cjs',
+  // The vault (projects, notes) and where workspaces are kept.
+  vault: '../vault/index.cjs',
+  spaces: '../vault/spaces.cjs',
   hopFetch: '../logins/hopFetch.cjs',
   adblock: '../logins/adblock.cjs',
   web: '../connect/web.cjs',
