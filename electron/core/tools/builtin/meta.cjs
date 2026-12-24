@@ -27,17 +27,21 @@ module.exports = {
     const n = new Map();
     for (const r of soFar) n.set(r.tags[0] || r.source, (n.get(r.tags[0] || r.source) || 0) + 1);
     const families = [...n].sort((a, b) => a[0].localeCompare(b[0])).map(([f, c]) => `${f} (${c})`).join(', ');
+    // (Stage 7: a chat that may write tools is told so where it looks for them.)
+    const canBuild = soFar.some((r) => r.id === 'save_tool');
     return [
       {
         id: 'find_tools',
         title: 'Find tools',
         pinned: true,
         effect: 'read',
-        description: `Search Kea’s tools by what you want to do (“format cells”, “open a website”, “class assignment”). Returns the best matches with their input, ready for use_tool (or to call directly when the tool is already loaded). ${families ? `Kinds of tool available now: ${families}.` : ''} With \`file\` (a file id or the name of an open file) it searches that file’s own editor tools instead, to work in a file other than this chat’s; with \`project\` (a project folder), that project’s tools.`,
+        description: `Search Kea’s tools by what you want to do (“format cells”, “open a website”, “class assignment”). Returns the best matches with their input, ready for use_tool (or to call directly when the tool is already loaded). ${families ? `Kinds of tool available now: ${families}.` : ''}${canBuild ? ' When none of them can do what was asked, don’t answer that it can’t be done: write the missing tool with save_tool (kept for every later chat), and only if that can’t work say what is missing with report_gap.' : ''} With \`file\` (a file id or the name of an open file) it searches that file’s own editor tools instead, to work in a file other than this chat’s; with \`project\` (a project folder), that project’s tools.`,
         input_schema: { type: 'object', properties: { query: { type: 'string', description: 'What you want to do, in a few words; or a kind of tool from the list' }, ...ELSEWHERE }, required: ['query'] },
         async run({ query, file, project }, ctx) {
           const found = await ctx.find(String(query || ''), scopeFor(ctx.scope, { file, project }));
-          if (!found.length) return `No tool matches “${short(String(query || ''), 80)}”. Try other words${families ? `, or one of: ${families}` : ''}.`;
+          // (Nothing does it: the chat can write the tool itself and keep it, saved/tools.cjs.)
+          const build = !file && !project && canBuild ? ' If Kea has no tool for it, write one with save_tool: it is kept for every later chat.' : '';
+          if (!found.length) return `No tool matches “${short(String(query || ''), 80)}”. Try other words${families ? `, or one of: ${families}` : ''}.${build}`;
           return found.map((r) => `${r.id}: ${short(r.description.replace(/\s+/g, ' '), 400)}\n  input: ${JSON.stringify(r.input_schema)}`).join('\n');
         }
       },

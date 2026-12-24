@@ -488,6 +488,22 @@ const FLOWS = {
       check(fs.existsSync(down) && fs.readFileSync(down, 'utf8') === 'from another device', `get: the other device's file didn't come down (${JSON.stringify(pc.hub.syncState())})`);
       return { listed: paths.length, counts: pc.hub.syncState().counts };
     });
+    // Gap reports (Kea's Stage 7, KeaC 0.42 `gapReports`): a Kea that has them sends one only to a KeaC that lists
+    // the feature; to an older KeaC nothing is sent (it would answer 400 to the category), and the gap stays on the PC.
+    const gapsFile = path.join(world.spec.client.dir, 'electron', 'core', 'tools', 'gaps.cjs');
+    if (fs.existsSync(gapsFile)) {
+      await r.step('gap report', async () => {
+        const gaps = pc.req('./core/tools/gaps.cjs');
+        const takes = ok(await call(K.base, 'GET', '/v1/health')).features?.includes('gapReports') === true;
+        const kept = gaps.createGaps({ file: path.join(pc.userData, 'core', 'gaps.json'), mode: () => 'optin', send: gaps._test.send });
+        const g = kept.note({ chat: 'tab-1', wanted: 'Order the groceries from my usual shop, ask jo@shop.example', missing: 'No tool reaches the shop.', need: 'tool', model: 'claude-opus-5-5' });
+        await kept.settled();
+        check(g.sent === takes, `sent ${g.sent} to a KeaC that ${takes ? 'takes' : 'doesn’t take'} gap reports (${g.why || ''})`);
+        check(kept.list().length === 1, 'the gap is kept on this PC either way');
+        if (!takes) check(/doesn’t take these yet/.test(g.why || ''), `why not sent: ${g.why}`);
+        return { takes, sent: g.sent };
+      });
+    }
   },
 
   /** Kea phone -> KeaC: sign-in, status, profile get and patch, Kea cloud files list and put. */

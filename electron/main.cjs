@@ -154,6 +154,11 @@ app.whenReady().then(() => {
   require('./core/governor/index.cjs').register(ipcMain, { getWindow, log });
   require('./core/runlog/index.cjs').register(ipcMain, { getWindow, log });
   require('./core/jobs/index.cjs').register(ipcMain, { getWindow, log });
+  // Stage 7 (docs/contracts/stage7.md): what each connection may do and spend, the tools the AI builds and saves
+  // (tested and run in a sandbox), and the list of what Kea couldn't do.
+  require('./core/connect/caps.cjs').register({ getWindow });
+  require('./core/tools/saved/index.cjs').register(ipcMain, { getWindow, log });
+  require('./core/tools/gaps.cjs').register(ipcMain, { getWindow, log });
   // "Which AI does what" follows the person to their other PCs, in the pipelines folder (Kea 0.155: aiChoices.cjs).
   // (Not in a hidden worker copy of Kea.)
   if (!process.env.KEA_WORKER_JOB) {

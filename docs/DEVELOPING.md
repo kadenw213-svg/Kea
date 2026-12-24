@@ -125,6 +125,15 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   budgets, priority); the run log records every run's steps and file changes and undoes a run or a step. All three
   join the engines through `adapter.hook`, so a new engine needs nothing for them. The window's calls:
   `src/lib/api/jobs.ts`.
+- **Tools the AI builds, connection limits, gap reports** (`electron/core/tools/saved/`, `connect/caps.cjs`,
+  `tools/gaps.cjs`, contract in `docs/contracts/stage7.md`): with no tool for a request, the AI writes one
+  (`save_tool`): a folder in the vault's `_tools` with a manifest, code and a test. Kea runs the test in a hidden
+  sandboxed page (`saved/sandbox.cjs`) whose only way out is the bridge in the main process (`saved/bridge.cjs`:
+  declared hosts only, the tool's own folder only, connections signed in main so the code never sees a secret);
+  once it passes, every chat on every engine has the tool through the registry. Each connection has what it may do
+  (read, change, public) and a spending cap the person sets once; the gate refuses a call past either. A request
+  that ends in "couldn't" is kept as a gap, and shared with Kea's developer for the owner's account or when the
+  person switched that on. The window's calls: `src/lib/api/savedTools.ts`.
 - **The vault** (`electron/core/vault/`, contract in `docs/contracts/stage6.md`): one memory as plain markdown. A
   workspace is a project; its `.kea-vault\` holds a brief that is always loaded, notes with sources and links, a
   generated index and the attached list (`vault.cjs`, `attached.cjs`). Above the projects: `_me\about-me.md`, and a

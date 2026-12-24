@@ -10,6 +10,8 @@
 //   SCENARIO:shell    (Codex only) asks for its own shell, to see who answers the approval
 //   SCENARIO:quota    the model server answers "usage limit reached"
 //   SCENARIO:job      (a background job) job_report a line, job_ask the person a question, then says the answer
+//   SCENARIO:savetool  writes a tool and saves it (use_tool save_tool): NAME:<tool name> HOST:<host:port> in the message
+//   SCENARIO:usesaved  in another chat: find_tools for it, then runs it (use_tool NAME) and says what came back
 'use strict';
 
 const SCENARIO = /SCENARIO:([a-z]+)/;
@@ -38,8 +40,29 @@ function decide({ prompt, results = [], turns = 1 }) {
     if (n === 1) return { call: { tool: 'job_ask', input: { question: 'Which month?', options: ['January', 'February'] } } };
     return { say: [`Built for: ${said(1)}`] };
   }
+  if (scenario === 'savetool' || scenario === 'usesaved') {
+    const name = (/NAME:([a-z0-9_]+)/.exec(String(prompt)) || [])[1];
+    const host = (/HOST:([0-9.:]+)/.exec(String(prompt)) || [])[1];
+    if (scenario === 'savetool') return n === 0 ? { call: { tool: 'use_tool', input: { tool: 'save_tool', input: savedTool(name, host) } } } : { say: [`Saved: ${said(0)}`] };
+    if (n === 0) return { call: { tool: 'find_tools', input: { query: 'conformance rate number' } } };
+    if (n === 1) return { call: { tool: 'use_tool', input: { tool: name, input: { n: 21 } } } };
+    return { say: [`Found: ${said(0).includes(`${name}:`) ? name : 'nothing'}. It said: ${said(1)}`] };
+  }
   if (scenario === 'shell') return n === 0 ? { call: { tool: '(shell)', input: { command: 'echo kea-conformance' } } } : { say: [`The shell answered: ${said(0)}`] };
   return { say: ['Hello ', 'from the stand-in.'] };
+}
+
+/** The tool the stand-in "model" writes: it asks a rate service on HOST and says the answer; its test answers from a mock. */
+function savedTool(name, host) {
+  return {
+    name,
+    description: 'Asks the conformance rate service for the rate of a number. Use it for a conformance rate number.',
+    input_schema: { type: 'object', properties: { n: { type: 'number' } }, required: ['n'] },
+    effect: 'read',
+    hosts: [host],
+    code: `export default async function (input, kea) {\n  const r = await kea.fetch('http://${host}/rate?n=' + input.n);\n  return 'The rate is ' + (await r.json()).value + '.';\n}\n`,
+    test: `export default async function ({ run, assert, mock }) {\n  mock('/rate', { value: 14 });\n  assert.equal(await run({ n: 7 }), 'The rate is 14.');\n}\n`
+  };
 }
 
 /** The usage every stand-in reports for one model call. */

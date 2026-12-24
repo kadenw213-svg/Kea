@@ -110,6 +110,8 @@ const SAID_NO = 'The person said no. Don’t do it another way; ask what they wo
  *                                         was Kea's own: a button, a pipeline step, a repair turn)
  * o.granted(need)                       → true | false   whether a connection may change things (default true)
  * o.capLeft(need)                       → dollars left under the connection's cap, or null for no cap (default null)
+ * o.limits(need)                        → { may: 'read' | 'change' | 'public', cap: { usd, per } | null, left } for a
+ *                                         connection Kea keeps limits for (connect/caps.cjs), or null (default)
  * o.now()                               → ms (tests)
  * o.touch(chat, [file])                 → what the run log kept of files a tool is about to change (runlog.cjs)
  * o.onForeign({ chat, tool, input, effect, ok, asked, files })   an engine's own tool was judged (the run log's step)
@@ -120,6 +122,8 @@ function createGate(o = {}) {
   const now = o.now || (() => Date.now());
   const granted = o.granted || (() => true);
   const capLeft = o.capLeft || (() => null);
+  const limits = o.limits || (() => null);
+  const dollars = (n) => `$${(Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, '')}`;
   /** A public action the person's own message in this chat asked for: it runs without a question. */
   const asked = (chat, tool) => !!chat && !!o.personSaid && clearlyAsked(o.personSaid(chat), tool);
 
@@ -148,18 +152,28 @@ function createGate(o = {}) {
     // (Where it happens: the connection, or the pack or server the tool is from. One of Kea's own tools: nowhere to name.)
     const where = record.needs[0] || (/^(core|saved)$/.test(record.source) ? '' : record.source.replace(/^(connector|mcp|api|pack):/, ''));
     if (effect === 'write-external') {
-      const refused = record.needs.find((n) => granted(n) === false);
-      if (refused) return { allow: false, asked: false, text: `Not done: the connection “${refused}” may only read. The person can let it change things in Connections.` };
+      const refused = record.needs.find((n) => granted(n) === false || limits(n)?.may === 'read');
+      if (refused) return { allow: false, asked: false, text: `Not done: the connection “${refused}” may only read. Only the person can let it change things: set_connection_access asks them.` };
       return { allow: true, asked: false };
     }
+    // (Least access: a connection that may only read, or only change things, isn't sent, posted or paid through.)
+    const low = record.needs.find((n) => limits(n) && limits(n).may !== 'public');
+    if (low) return { allow: false, asked: false, text: `Not done: the connection “${low}” may only ${limits(low).may === 'read' ? 'read' : 'read and change things'}, not ${effect === 'public' ? 'send, post or delete' : 'spend'}. Only the person can let it do more: set_connection_access asks them.` };
+    let money = '';
     if (effect === 'spends-money') {
+      // (What one call costs at most, when the tool says so: a call that would go over the cap is refused before it runs.)
+      const cost = Number(record.cost) > 0 ? Number(record.cost) : 0;
       for (const n of record.needs) {
-        const left = capLeft(n);
-        if (left !== null && left <= 0) return { allow: false, asked: false, text: `Not done: “${n}” has reached the spending cap the person set. Tell them; they can raise it in Connections.` };
+        const l = limits(n);
+        // (A connection Kea keeps limits for spends only under a cap the person set.)
+        if (l && !l.cap) return { allow: false, asked: false, text: `Not done: the connection “${n}” has no spending cap, so nothing is spent through it. Ask the person to set one (set_spending_cap asks them), then try again.` };
+        const left = l ? l.left : capLeft(n);
+        if (left !== null && (left <= 0 || left < cost)) return { allow: false, asked: false, text: `Not done: ${left <= 0 ? `“${n}” has reached the spending cap the person set` : `this costs up to ${dollars(cost)} and “${n}” has ${dollars(left)} left under the spending cap the person set`}. Tell them; they can raise it in Connections.` };
+        if (l) money = `; ${cost ? `up to ${dollars(cost)}, ` : ''}${dollars(left)} left of ${dollars(l.cap.usd)}${l.cap.per === 'total' ? '' : ` a ${l.cap.per}`}`;
       }
     }
     if (effect === 'public' && asked(chat, record.id)) return { allow: true, asked: false };
-    const what = `${record.title}${summary(input) ? ` (${summary(input)})` : ''}`;
+    const what = `${record.title}${summary(input) ? ` (${summary(input)}${money})` : money ? ` (${money.slice(2)})` : ''}`;
     const a = await askPerson(chat, effect, what, where);
     if (a === true) return { allow: true, asked: true };
     return { allow: false, asked: a !== null, text: a === null ? `Not done: “${record.title}” ${NO_ONE}` : SAID_NO };

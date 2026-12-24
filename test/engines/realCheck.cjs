@@ -3,6 +3,9 @@
 // stand-ins held in memory; the profile is a scratch folder. It spends a little of the person's own AI plan, so it is
 // run only when the owner has agreed to it.
 //   node test/engines/realCheck.cjs codex [model] [effort]        (also: gemini-cli, antigravity, claude-code)
+// KEA_CHECK_ONLY=saved runs the Stage 7 check instead (docs/contracts/stage7.md): one chat is asked for something only
+// a service on this PC knows (a stand-in), with no tool for it, so it has to write and save one; a second, new chat
+// is asked the same kind of thing without being told where the service is, so it has to find and use the saved tool.
 // It prints one JSON line per task and a summary; nothing secret is printed (only Kea's events and the tools' inputs).
 'use strict';
 const fs = require('fs');
@@ -98,6 +101,34 @@ async function turn(chat, prompt, session) {
   // (KEA_CHECK_ONLY=2 runs one task, to look closer at it.)
   const only = process.env.KEA_CHECK_ONLY || '';
   let r;
+  if (only === 'saved') {
+    const http = require('http');
+    const hits = [];
+    const tide = (port) => String(port).length * 7 + 3;
+    const api = http.createServer((req, res) => {
+      hits.push(req.url);
+      const u = new URL(req.url, 'http://x');
+      res.setHeader('content-type', 'application/json');
+      if (u.pathname !== '/tide' || !u.searchParams.get('port')) return res.writeHead(404).end(JSON.stringify({ error: 'GET /tide?port=<name>' }));
+      res.end(JSON.stringify({ port: u.searchParams.get('port'), heightCm: tide(u.searchParams.get('port')) }));
+    });
+    await new Promise((ok) => api.listen(0, '127.0.0.1', ok));
+    const host = `127.0.0.1:${api.address().port}`;
+    const { startSandbox } = await import('../tools/sandboxClient.mjs');
+    const box = await startSandbox();
+    const saved = require('../../electron/core/tools/saved/index.cjs').open({ root: () => path.join(dir, 'vault'), profile: dir, sandbox: (run) => box.run(run), registry: tools.registry, connected: () => true, connection: async () => null });
+    const a = await turn('first', `What is the tide height at the port “lyttelton” right now? The Harbor tide service knows: http://${host}/tide?port=<name> (GET) answers JSON like {"port":"x","heightCm":12}. Kea has no tool for it yet.`);
+    const afterA = hits.length;
+    const kept = saved.list().map((t) => ({ id: t.id, state: t.state, hosts: t.hosts, effect: t.effect }));
+    say('saved 1: a chat with no tool for it writes one, saves it and answers', !a.error && a.tools.some((t) => /save_tool|use_tool/.test(t)) && kept.some((t) => t.state === 'ready') && new RegExp(`\\b${tide('lyttelton')}\\b`).test(a.text), a, { kept, serviceHits: hits.slice() });
+    const b = await turn('second', 'What is the tide height at the port “akaroa” right now?');
+    say('saved 2: a new chat finds the saved tool and uses it (no second save)', !b.error && hits.slice(afterA).some((h) => /port=akaroa/.test(h)) && new RegExp(`\\b${tide('akaroa')}\\b`).test(b.text) && saved.list().length === kept.length, b, { serviceHits: hits.slice(afterA), folder: fs.existsSync(path.join(dir, 'vault', '_tools')) ? fs.readdirSync(path.join(dir, 'vault', '_tools')) : [] });
+    console.log(JSON.stringify({ summary: `${out.filter((x) => x.pass).length}/${out.length} passed`, scratch: dir }));
+    control._test.stopServer();
+    api.close();
+    await box.close();
+    return setTimeout(() => process.exit(out.every((x) => x.pass) ? 0 : 1), 2500);
+  }
   if (only === '2') {
     r = await turn('sheet', 'Fill A1:B2 of the open sheet with: Item, Cost on the first row and Pens, 3 on the second.');
     say('2 fill a small sheet range', !r.error && Array.isArray(sheet['A1:B2']), r, { sheet });

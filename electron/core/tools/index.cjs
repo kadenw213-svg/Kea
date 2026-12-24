@@ -55,12 +55,17 @@ let watcher = {};
 const watch = (w) => (watcher = w || {});
 
 let askFn = ask;
+// The connections' limits (connect/caps.cjs main(), set in register(); tests hand one in with _test.setCaps).
+let caps = null;
+const limitsOf = (need) => (caps ? caps.get(need) : null);
 const gate = createGate({
   ask: (q) => {
     const parent = jobChats.parentOf(q.chat);
     return askFn(parent ? { ...q, chat: parent, what: `${q.what} (the background job “${jobChats.titleOf(q.chat)}”)` } : q);
   },
   personSaid: (chat) => said.get(chat) || jobChats.saidFor(chat) || '',
+  // (What each connection may do and may spend: connect/caps.cjs.)
+  limits: (need) => limitsOf(need),
   touch: (chat, files) => watcher.touch?.(chat, files),
   onForeign: (e) => watcher.foreign?.(e)
 });
@@ -122,8 +127,15 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
       asked = true;
       return gate.approve({ chat, effect: a?.effect === 'spends-money' ? 'spends-money' : 'public', what: a?.what, where: a?.where });
     };
-    if (record.host === 'main') {
+    if (record.host === 'main' || record.host === 'sandbox') {
       const out = await record.run(args, { scope, chat, approve, call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s) => find(s || scope, q), list: (s, o) => list(s || scope, o) });
+      // (What a call that spends money cost: what the tool said it spent, else the most it says a call costs. Counted
+      // against its connection's cap also when the call failed after spending.)
+      if (record.effect === 'spends-money' && caps) {
+        const said = out && typeof out === 'object' && out.spent != null && Number.isFinite(Number(out.spent)) ? Number(out.spent) : null;
+        const usd = said !== null ? said : out && typeof out === 'object' && out.ok === false ? 0 : Number(record.cost) || 0;
+        if (usd > 0) for (const n of record.needs) caps.spend(n, usd, record.id);
+      }
       return done(out && typeof out === 'object' ? { ok: out.ok !== false, text: out.text, image: out.image, undo: out.undo } : { ok: true, text: String(out ?? 'Done.') });
     }
     if (record.host === 'window') {
@@ -180,6 +192,7 @@ function register(ipcMain, o) {
   const { handleApp } = require('../ipc/ipcGuard.cjs');
   windowHost.register(ipcMain, { getWindow: deps.getWindow, wakeWindow: deps.wakeWindow });
   addBuiltins();
+  caps = require('../connect/caps.cjs').main();
   require('../engine/adapter.cjs').hook({ after: (_id, spec) => release(String((spec && spec.chat) || '')) });
 
   handleApp(ipcMain, 'tools:list', async (_e, scope, opts) => (await list(scope || {}, opts || {})).map(plain));
@@ -209,4 +222,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
