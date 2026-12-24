@@ -79,7 +79,7 @@ export function parseMemory(md: string): Memory {
 }
 
 export function writeMemory(name: string, mem: Memory): string {
-  const out = [`# What Kea remembers about the pipeline “${name}”`, '', 'Kept by the sidebar as you plan the pipeline. Ask it to show or change anything here.', ''];
+  const out = [`# What Kea remembers about the pipeline “${name}”`, '', 'Kept by the chat as you plan the pipeline. Ask it to show or change anything here.', ''];
   for (const s of SECTIONS) {
     const list = mem.entries.filter((e) => e.section === s);
     if (!list.length) continue;

@@ -232,10 +232,11 @@ function Header({ tab, folded }: { tab: Tab | undefined; folded: boolean }) {
   void chatProject;
   return (
     <header className={`head ${isMac() ? 'mac' : ''}`} data-testid="header">
-      {folded && tab && (
+      {/* (A place and a pack's screen have their own title on the page: naming them here would say it twice.) */}
+      {folded && tab && (isChat || isFile) && (
         <div className="head-crumb">
-          {(isChat || isFile) && <span>{projectName(projectOf(tab.id))}</span>}
-          {(isChat || isFile) && <span className="head-sep">/</span>}
+          <span>{projectName(projectOf(tab.id))}</span>
+          <span className="head-sep">/</span>
           <b>{tab.name}</b>
         </div>
       )}
@@ -255,6 +256,9 @@ function Header({ tab, folded }: { tab: Tab | undefined; folded: boolean }) {
     </header>
   );
 }
+
+/** Below this width a file, its chat and the Context panel don't fit side by side: Context shows in the chat's place. */
+const ROOM_FOR_THREE = 1560;
 
 export function Shell() {
   const tabs = useTabs((s) => s.tabs);
@@ -276,7 +280,7 @@ export function Shell() {
   const contextFor = active && (active.kind === 'chat' || !NOT_A_FILE.has(active.kind)) ? (pair ? pairChat : active.id) : '';
   const showContext = beside === 'context' && !!contextFor;
   return (
-    <div className={`shell ${folded ? 'side-folded' : ''} ${narrow ? 'narrow' : ''} ${tiny ? 'tiny' : ''}`}>
+    <div className={`shell ${folded ? 'side-folded' : ''} ${narrow ? 'narrow' : ''} ${tiny ? 'tiny' : ''} ${showContext && width < ROOM_FOR_THREE ? 'crowded' : ''}`}>
       <LeftSide folded={folded} />
       <div className="main">
         <Header tab={active} folded={folded} />

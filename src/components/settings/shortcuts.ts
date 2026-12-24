@@ -13,7 +13,7 @@ export const SHORTCUTS: { group: string; items: [string, string][] }[] = [
       ['Ctrl+,', 'Settings (in a document it is Subscript)'],
       ['Ctrl+Shift+P / Alt+/', 'Command palette: run anything, find files, search inside files'],
       ['Ctrl+Shift+H', 'Version history'],
-      ['Ctrl+Shift+J', 'Show or hide the AI sidebar'],
+      ['Ctrl+Shift+J', 'Show or hide the chat beside a file'],
       ['Ctrl+Shift+A', 'Ask the AI about what you’ve highlighted'],
       ['Ctrl+Alt+V', 'Voice typing: talk and Kea types (Esc stops)'],
       ['Ctrl+\\', 'Split view: two tabs side by side (again to close)']

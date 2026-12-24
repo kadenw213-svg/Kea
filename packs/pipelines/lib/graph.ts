@@ -126,7 +126,7 @@ export function linkProblem(flow: Pick<Flow, 'nodes' | 'edges'>, e: FlowEdge): s
 /** What's wrong with a pipeline before it runs, in plain words. Errors stop a run; warnings don't. */
 export function validate(flow: Flow): Problem[] {
   const out: Problem[] = [];
-  if (!flow.nodes.length) return [{ level: 'error', text: 'The pipeline has no steps yet. Add a step, or describe what you want in the sidebar.' }];
+  if (!flow.nodes.length) return [{ level: 'error', text: 'The pipeline has no steps yet. Add a step, or describe what you want in the chat.' }];
   // (Paid steps and no daily spending limit typed in yet: the runner won't start it; planGate.ts.)
   if (paidSteps(flow).length && (flow.settings?.dailySpend === undefined || flow.settings?.dailySpend === null)) out.push({ level: 'warning', text: 'Set a daily spending limit before it runs: it uses paid services (Pipeline settings). 0 means no limit.' });
   const cycle = findCycle(flow);

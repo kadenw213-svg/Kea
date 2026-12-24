@@ -85,8 +85,13 @@ packs/school/ui/     School's screens (ScholarScreen and its parts); index.tsx i
 packs/school/resources/scholar/   real files on disk: engine/ (the academic_sync engine, Python: class database,
                      calendar extraction, textbooks), skills/ (the Claude Code skills Scholar runs), kea/
 packs/personal/      the person's own events on the calendar
-src/App.tsx          tabs, split view, global shortcuts, drag & drop
-src/components/      Home, settings, command palette, voice typing
+src/App.tsx          starts the window: the shell, the dialogs, global shortcuts, drag & drop
+src/core/shell/      the window (docs/contracts/stage5.md): the left side, the header, the stage; Files, Calendar and
+                     Alerts as core places; going places (nav.ts)
+src/core/chat/       the one chat: the conversation's store, keeping it (core/chats), the chat page and the chat beside
+                     a file, the AI chip, background jobs' lines
+src/core/vault/      the vault's screens: the bar (Ctrl+K), the Context panel, notes, about me, the "Saved to" line
+src/components/      settings, connections, the Files browser, voice typing
 src/core/account/    the Kea account in the window: sign-in, the profile, Kea Plus, Kea cloud's state
 src/core/connect/    connections: saved keys and sign-ins, MCP servers, saved APIs, services and their prices
 src/core/settings/   settings: the registry, the values, the look, and one schema file per section (sections/, listed

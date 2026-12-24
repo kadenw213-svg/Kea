@@ -18,7 +18,8 @@ export function AlertsPlace() {
   const soon = (useDates(today, 1) || []).filter((d) => !d.done && d.kind !== 'class');
   const [waiting, setWaiting] = useState<Job[]>([]);
   useEffect(() => {
-    void refreshNotifications();
+    // (The Kea account's news is kept by School's part of the main process: with School off there is none to ask for.)
+    void Promise.resolve(refreshNotifications()).catch(() => {});
     if (!window.api.jobs) return;
     const read = () =>
       jobs

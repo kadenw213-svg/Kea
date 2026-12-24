@@ -68,6 +68,33 @@
   let n = 1;
   const num = () => String(n++).padStart(2, '0');
 
+  if (cfg.realClaude) {
+    // One small real check (scripts/walk.cjs --real-claude): a document, its chat, one message, the changed document.
+    const f = cfg.files.find((x) => x.sidebar);
+    const entry = await window.api.readFile(f.path);
+    const id = tabs().addTab({ kind: f.kind, name: entry.name, path: entry.path, data: entry.data });
+    await step('real-01-document', async () => {
+      need(await waitFor(() => window.__kea.editorRegistry.get(id), 30000), 'the editor');
+      if (!q('.file-chat')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'J', ctrlKey: true, shiftKey: true, bubbles: true }));
+      need(await waitFor(() => q('.file-chat'), 5000), 'the chat beside the file');
+    }, 2000);
+    await step('real-02-changed', async () => {
+      const read = async () => (await window.__kea.editorRegistry.get(id).ai.getDocument()).full;
+      const before = await read();
+      void window.__keaAssistant.ask(id, 'In this document, change the word “livable” to “cooler”. Change nothing else.');
+      await sleep(3000);
+      need(await waitFor(() => !window.__keaAssistant.chatOf(id).busy, 240000), 'the answer');
+      const after = await read();
+      const items = window.__keaAssistant.chatOf(id).items;
+      console.debug(`[walk] real-claude: document ${before === after ? 'UNCHANGED' : /cooler/.test(after) && !/livable/.test(after) ? 'changed as asked' : 'changed'}; items: ${JSON.stringify(items.map((i) => [i.kind, String(i.text || i.label || '').slice(0, 160)]))}`);
+      if (!/cooler/.test(after)) throw new Error('the document did not change');
+    }, 1500);
+    const out = { shots: done.length, failed };
+    console.debug(`[walk:done] ${JSON.stringify(out)}`);
+    await sleep(300);
+    return out;
+  }
+
   // ---------- The chat home, and the bar in both of its uses ----------
   const hn = num();
   await step(`${hn}-home`, async () => need(tid('new-chat'), 'New chat').click(), 1500);
@@ -159,7 +186,7 @@
           const id = opened[opened.length - 1];
           const read = async () => (await window.__kea.editorRegistry.get(id).ai.getDocument()).full;
           const before = await read();
-          void window.__keaAssistant.ask(id, 'SCENARIO:find Change the first a to b.');
+          void window.__keaAssistant.ask(id, 'SCENARIO:edit Say “worth living in” where it says livable.');
           await sleep(1500);
           need(await waitFor(() => !window.__keaAssistant.chatOf(id).busy, 90000), 'the answer');
           const after = await read();
@@ -178,6 +205,11 @@
   await esc();
 
   // ---------- Settings: the first page, then every page of every category ----------
+  // (A made-up key with a cap, so Settings → Connections shows what a connection may do and spend. It goes nowhere.)
+  try {
+    await window.api.credentials.set({ name: 'Walk demo', kind: 'bearer', secret: 'walk-demo-not-a-real-key-0000', allowedHosts: ['example.invalid'] });
+    await window.api.connectionLimits?.set('Walk demo', { may: 'change', cap: { usd: 5, per: 'month' } });
+  } catch {}
   const tn = num();
   await step(`${tn}-settings-start`, async () => {
     need(tid('account-menu'), 'the account menu').click();

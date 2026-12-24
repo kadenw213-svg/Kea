@@ -138,6 +138,6 @@ test('a Kea cloud sync that changed no workspace re-renders nothing (stutter rep
 
 test('the header never repeats a name the left side already shows (owner 2026-12-23)', () => {
   // (A name is in the header only while the left side is folded: docs/contracts/stage5.md.)
-  assert.match(read('src/core/shell/Shell.tsx'), /folded && /);
+  assert.match(read('src/core/shell/Shell.tsx'), /\{folded && tab && \(isChat \|\| isFile\) && \(/);
   assert.doesNotMatch(read('src/styles/redesign.css'), /\.ws-name\b/);
 });

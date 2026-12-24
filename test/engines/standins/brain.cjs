@@ -4,6 +4,8 @@
 //   SCENARIO:plain    two pieces of text
 //   SCENARIO:tool     calls read_document, then says what came back
 //   SCENARIO:find     find_tools "replace text", then use_tool replace_text, then says what came back
+//   SCENARIO:edit     find_tools "replace text", then replace_text with what the real tool takes (the harness walk's
+//                     --chat-edit: the file's chat changes the document beside it)
 //   SCENARIO:public   use_tool post_publicly (a public action), then says what came back
 //   SCENARIO:slow     calls slow_read (which never answers in time: the run is stopped)
 //   SCENARIO:resume   says how many messages of the person's this conversation has had
@@ -31,6 +33,11 @@ function decide({ prompt, results = [], turns = 1 }) {
     if (n === 0) return { call: { tool: 'find_tools', input: { query: 'replace text' } } };
     if (n === 1) return { call: { tool: 'use_tool', input: { tool: 'replace_text', input: { find: 'a', replace: 'b' } } } };
     return { say: [`Found: ${/replace_text/.test(said(0)) ? 'replace_text' : 'nothing'}. Done: ${said(1)}`] };
+  }
+  if (scenario === 'edit') {
+    if (n === 0) return { call: { tool: 'find_tools', input: { query: 'replace text' } } };
+    if (n === 1) return { call: { tool: 'use_tool', input: { tool: 'replace_text', input: { quote: 'livable', replacement: 'worth living in' } } } };
+    return { say: [`Changed “livable” to “worth living in”. ${said(1)}`] };
   }
   if (scenario === 'public') return n === 0 ? { call: { tool: 'use_tool', input: { tool: 'post_publicly', input: { text: 'hello world' } } } } : { say: [`Refused: ${said(0)}`] };
   if (scenario === 'slow') return n === 0 ? { call: { tool: 'slow_read', input: {} } } : { say: ['It answered after all.'] };

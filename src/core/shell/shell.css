@@ -381,6 +381,15 @@
   left: 0;
 }
 
+/* No room for a file, its chat and Context side by side: the chat steps aside while Context is open. */
+.shell.crowded:not(.narrow) .file-pane.with-chat .file-chat,
+.shell.crowded:not(.narrow) .stage-main.is-pair .pane.pair-chat {
+  display: none;
+}
+.shell.crowded:not(.narrow) .stage-main.is-pair .pane.pair-file {
+  left: 0;
+}
+
 /* A file: its chat on the left, its editor filling the rest. */
 .file-pane {
   flex: 1;

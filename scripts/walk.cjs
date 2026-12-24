@@ -15,6 +15,8 @@
 //   --spaces <folder>  start from a copy of this workspaces folder (a stored fixture's spaces/) and not from an empty one
 //   --off <ids>       packs to turn off for the walk, by id with commas (work,pipelines)
 //   --no-packs         a copy of Kea with no packs at all (an empty packs folder)
+//   --real-claude      by hand only, when the owner agreed (it spends a little of this PC's Claude plan): just one
+//                      message in a document's chat on the real Claude Code, which changes a word; two screenshots
 //   --chat-edit        the file's chat changes the document on a stand-in engine (no AI): one more screenshot
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
 //
@@ -82,6 +84,7 @@ const settings = {
   ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {}),
   // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
   ...(args.includes('--chat-edit') ? { 'ai.engine': 'codex' } : {}),
+  ...(args.includes('--real-claude') ? { 'ai.engine': 'claude-code', 'ai.effort': 'low' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
 };
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings, null, 2));
@@ -162,7 +165,9 @@ const files = [
 ];
 
 // ---------- The page script, with its list ----------
-const cfg = { chatEdit: args.includes('--chat-edit'), files, schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
+// (A pipeline file opens only while the Pipelines pack is on.)
+const noFlow = args.includes('--no-packs') || opt('off').split(',').some((id) => id.trim() === 'pipelines');
+const cfg = { chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files: files.filter((f) => !(noFlow && f.kind === 'flow')), schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
 const evalFile = path.join(work, 'eval.js');
 fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -191,6 +196,12 @@ Object.assign(env, {
   USERPROFILE: home,
   HOME: home
 });
+// (--real-claude: the real Claude Code, signed in as this PC's person; everything else stays the scratch profile.)
+if (args.includes('--real-claude')) {
+  for (const k of ['KEA_SESSIONS_CLAUDE', 'KEA_SESSIONS_CODEX', 'FAKE_SIGNED_OUT']) delete env[k];
+  env.USERPROFILE = process.env.USERPROFILE;
+  env.HOME = process.env.HOME || process.env.USERPROFILE;
+}
 const log = fs.createWriteStream(path.join(out, 'electron.log'));
 console.log(`Walking ${dist}\n  screenshots: ${out}\n  profile:     ${profile}`);
 const started = Date.now();

@@ -280,7 +280,6 @@ export function ScholarScreen() {
     <div className={`scholar ${study ? 'studying' : ''}`}>
       {schoolPlace && (
       <nav className="sch-nav">
-        <div className="sch-nav-title">School</div>
         <div className="sch-head" title="From your school’s class site, or made by you">
           Your classes
         </div>

@@ -33,6 +33,7 @@ import { ApiPanel } from './ApiPanel';
 import { GenServicePanel } from './GenServicePanel';
 import { useGenServices } from '../../core/connect/genServices';
 import { Doctor } from './Doctor';
+import { ConnectionExtras } from './Limits';
 import { goPlace, goPlaceOn } from '../../core/shell/nav';
 import { toast } from '../../store';
 import './connections.css';
@@ -550,6 +551,9 @@ export function ConnectionsPanel({ autoFocus = false }: { autoFocus?: boolean })
           <p className="conn-empty">{searching ? 'Nothing connected matches that.' : 'Nothing yet. Pick one below to start.'}</p>
         )}
       </section>
+
+      {/* (What each connection may do and spend, the tools Kea built, what it couldn't do: docs/contracts/stage7.md.) */}
+      {!searching && <ConnectionExtras />}
 
       <section className="conn-sec">
         <h3 className="conn-h">Add a connection</h3>

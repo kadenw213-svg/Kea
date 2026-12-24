@@ -101,6 +101,15 @@ what is running, with Stop; the AI chip shows a mark only when the budget is at 
 (`governor.usage`); the Context panel lists what the chat did, with Undo for a run and for each step that can be
 undone.
 
+From Stage 7 (`docs/contracts/stage7.md`, section 6), in Settings → Connections
+(`src/components/connections/Limits.tsx`), each part only when it has something: what each connection may do and its
+spending cap with what is spent and left; the tools Kea built (state, what they use; Test again, Open folder, Remove);
+what Kea couldn’t do, with whether it is shared.
+
+A workspace's facts stay in that workspace: a chat started in a workspace (from its home, or the message box under
+School's or Work's screen) is in that workspace's project, what the AI saves goes to that project's vault
+(`guidelines/vault.md`), and a pack's home cards show in Home and in that pack's own workspace only.
+
 ## 5. The look
 
 Two themes, `paper` and `night`, in `electron/themes.json`; `appearance.theme` is `auto` (follow Windows), `paper` or

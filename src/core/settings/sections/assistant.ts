@@ -183,7 +183,7 @@ export const assistant: Section = {
       when: (v) => v['assistant.assignmentBar'] !== false && v['assistant.gradeEstimate'] !== false,
       options: [
         { value: 'claude-opus-5-5', label: 'Claude Opus 5.5 (recommended)' },
-        { value: '', label: 'The same as the sidebar’s model' },
+        { value: '', label: 'The same as the chat’s model' },
         { value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
         { value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (quickest)' },
         { value: 'claude-fable-5-2', label: 'Claude Fable 5.2' }

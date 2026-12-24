@@ -515,3 +515,70 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* What each connection may do and spend, saved tools, what Kea couldn't do (Limits.tsx). */
+.lim-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.lim-row + .lim-row {
+  border-top: 1px solid var(--border);
+}
+.lim-row.gap {
+  padding-right: 40px;
+}
+.lim-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lim-state {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.lim-state.failed,
+.lim-state.broken {
+  color: var(--bad, var(--danger));
+}
+.lim-about,
+.lim-spent {
+  font-size: 13px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.lim-cap,
+.lim-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+.lim-row select.input {
+  max-width: 100%;
+  width: fit-content;
+}
+.lim-cap .input.lim-amount {
+  width: 72px;
+  flex: none;
+}
+.lim-cap select.input,
+.lim-row > select.input {
+  width: auto;
+  flex: none;
+}
+.lim-x {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
