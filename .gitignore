@@ -20,3 +20,7 @@ electron/vendor/
 
 # The built-in sign-in clients, written at build time by scripts/oauth-clients.cjs (never committed)
 electron/buildConfig.json
+
+# The payroll window's built page (packs/work/main/engine/web/src, built by scripts/work-payroll-web.cjs): committed,
+# so no build of Kea needs a second bundler run
+!packs/work/main/engine/web/dist/
