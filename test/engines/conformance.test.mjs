@@ -48,6 +48,7 @@ const claudeCode = require('../../electron/core/engine/claudeCode.cjs');
 const cli = require('../../electron/core/engine/cli.cjs');
 const codexEngine = require('../../electron/core/engine/codexEngine.cjs');
 const usageTally = require('../../electron/core/governor/usageTally.cjs');
+const engineChat = require('../../electron/core/engine/engineChat.cjs');
 
 // ---------- Kea's tools for the suite: a document open in the window, and two tools in the main process ----------
 const windowCalls = [];
@@ -531,6 +532,27 @@ for (const v of variants) {
       }
       const rows = usageTally.rows();
       assert.ok(rows.some((r) => (v.row ? r.model === v.row : engine === 'claude-code' ? /claude/.test(r.model) : r.model.startsWith(`own:${engine}:`)) && r.feature === 'assistant'), `a row for ${engine}: ${JSON.stringify(rows.map((r) => r.model))}`);
+    });
+
+    // (Stage 9: a pack's own single calls, a lesson or a set of questions, on an engine that is a program.)
+    if (engineChat.ENGINES[engine]) test('one plain call for a pack (engineChat.cjs): answered as a connection would, with none of Kea’s tools', async () => {
+      const pieces = [];
+      const r = await engineChat.chat(
+        { model: engineChat.brainFor(engine, ''), system: 'You teach one concept.', messages: [{ role: 'user', content: 'What is osmosis?' }, { role: 'assistant', content: 'Water moving across a membrane.' }, { role: 'user', content: 'SCENARIO:plain Say it again.' }], tools: [{ name: 'give_result' }], tags: { feature: 'study.teach' } },
+        { emit: (e) => pieces.push(e) }
+      );
+      assert.equal(r.error, undefined, r.error);
+      assert.equal(r.content.length, 1);
+      assert.equal(r.content[0].text.trim(), 'Hello from the stand-in.');
+      assert.equal(r.stop_reason, 'end_turn');
+      assert.ok(r.usage.input_tokens + r.usage.cache_read_input_tokens > 0, 'what it used comes back');
+      if (caps.streamsText) assert.ok(pieces.filter((p) => p.type === 'text').length >= 2, 'the words as they come');
+      if (v.fake) {
+        const listed = started().filter((s) => s.engine === v.fake).at(-1).listed || [];
+        for (const t of ['read_document', 'use_tool', 'find_tools']) assert.ok(!listed.includes(t), `${t} is not offered to a plain call`);
+      }
+      // The day's record has it under the caller's feature.
+      assert.ok(JSON.stringify(usageTally.summary(1)).includes('study.teach'), 'counted under study.teach');
     });
 
     test('capabilities: every one is said, and they match what the engine did', () => {

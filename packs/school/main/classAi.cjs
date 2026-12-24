@@ -50,6 +50,9 @@ const systemText = (system) => (Array.isArray(system) ? system.map((b) => (typeo
 
 /** The provider's name for an own brain ("OpenAI", "Google Gemini"). */
 function providerName(brain) {
+  // (A program on this PC, Codex or Gemini CLI: its own name.)
+  const engine = deps.connFor(brain);
+  if (engine?.viaEngine) return engine.label;
   const { parseOwn, splitRef } = require('../../../electron/core/packs/api.cjs').aiRef;
   const p = parseOwn(brain);
   const pr = deps.P().PROVIDERS[splitRef(p?.ref).provider];
@@ -58,6 +61,8 @@ function providerName(brain) {
 
 /** Why an own brain can't run on this PC now (plain words), or ''. */
 function problem(brain) {
+  // (A program on this PC, Codex or Gemini CLI: nothing to connect and no Kea Plus; it says itself when it isn't signed in.)
+  if (deps.connFor(brain)?.viaEngine) return '';
   const g = deps.gate();
   if (g) return g;
   if (deps.connFor(brain)) return '';
@@ -77,6 +82,7 @@ function client(brain) {
   const why = problem(brain);
   if (why) return { error: why, code: deps.gate() ? 'plus' : 'gone' };
   const conn = deps.connFor(brain);
+  // (deps.chat: ownAi.cjs chatTurn, which sends a program's model through the adapter.)
   const own = { brain, provider: conn.provider, label: providerName(brain) };
   return {
     kea: false,

@@ -386,10 +386,12 @@ async function ready() {
   const c = await workspace.check();
   // (Kea 0.186, another AI of the person's own: scans run on it through Kea's own agent loop, ownAgent.cjs, so
   // Claude Code is neither needed nor looked at.)
-  if (ownAi().active()) return !!(c.uv && c.engineReady && browser.schoolInfo().home && !ownAi().problem());
+  if (ownScans()) return !!(c.uv && c.engineReady && browser.schoolInfo().home && !ownAi().problem());
   return !!(c.claude && c.uv && c.account.loggedIn && c.engineReady && browser.schoolInfo().home);
 }
 const ownAi = () => require('../../../electron/core/packs/api.cjs').ownRoute;
+/** Whether class scans run on another AI of the person's own (a program run one call at a time writes lessons, not scans). */
+const ownScans = () => ownAi().active() && !ownAi().viaEngine();
 /** Whether an AI that can write study material is here: Claude Code signed in, or another AI of the person's own. */
 const writerReady = () => (ownAi().active() ? Promise.resolve(!ownAi().problem()) : workspace.check().then((c) => !!c.account?.loggedIn).catch(() => false));
 
@@ -794,7 +796,7 @@ function register() {
   const lines = (e) => (line) => e.sender.send('scholar:setupLine', line);
   // (`ai`, Kea 0.186: with another AI of the person's own chosen, { own: true, name, ready, why }: scans need no
   // Claude Code then, only Kea's study tools and that AI.)
-  handleApp(ipcMain, 'scholar:check', (_e, site) => at(site, async () => ({ ...(await workspace.check()), ai: ownAi().active() ? { own: true, name: ownAi().label(), ready: !ownAi().problem(), why: ownAi().problem() || null } : { own: false } })));
+  handleApp(ipcMain, 'scholar:check', (_e, site) => at(site, async () => ({ ...(await workspace.check()), ai: ownScans() ? { own: true, name: ownAi().label(), ready: !ownAi().problem(), why: ownAi().problem() || null } : { own: false } })));
   handleApp(ipcMain, 'scholar:installUv', (e) => workspace.installUv(lines(e)));
   handleApp(ipcMain, 'scholar:installClaude', (e) => claudeCode.installClaude(lines(e)));
   handleApp(ipcMain, 'scholar:signInClaude', () => claudeCode.signInClaude());

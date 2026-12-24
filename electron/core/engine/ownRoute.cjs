@@ -34,6 +34,14 @@ function active() {
     return false;
   }
 }
+/** Whether the chosen AI is a program on this PC run one call at a time (Codex, Gemini CLI, Antigravity CLI): no agent runs on it. */
+function viaEngine() {
+  try {
+    return !!deps.choice().viaEngine();
+  } catch {
+    return false;
+  }
+}
 /** The chosen model, "own:<connection>:<model>", or ''. */
 function brain() {
   try {
@@ -58,6 +66,7 @@ function label() {
     if (!b) return 'your AI';
     // (The model and the connection's own name, as Settings shows it: "gpt-5 · OpenAI".)
     const c = ai().connFor?.(b);
+    if (c?.viaEngine) return c.name;
     const model = b.slice(b.indexOf(':', 4) + 1);
     if (c?.name && model) return `${model} · ${c.name}`;
     return deps.classAi().providerName(b).replace(/^Your own AI$/, 'your AI');
@@ -214,10 +223,11 @@ function tally(day, feature, usage, { kind = 'study', conv = null, ms = null, st
   try {
     const T = deps.tally();
     const by = usage?.byModel || (usage ? { [usageName()]: usage } : null);
-    if (by && Object.keys(by).length) T.record(day || feature, by, tools, calls);
+    // (A program's run is already in the day's total: the adapter counted it as it ended. Its per-call row is below.)
+    if (by && Object.keys(by).length && !viaEngine()) T.record(day || feature, by, tools, calls);
     const sum = Object.values(by || {}).reduce((a, u) => ({ input: a.input + (u.input || 0), output: a.output + (u.output || 0), cacheRead: a.cacheRead + (u.cacheRead || 0), cacheWrite: a.cacheWrite + (u.cacheWrite || 0) }), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
     if (feature) T.addCall({ route: 'api', kind, feature, conv: conv || undefined, model: callModel(), ...sum, ms, toolCalls: toolCalls || tools.length, stop: stop || null, effort: effort || undefined });
   } catch {}
 }
 
-module.exports = { active, brain, problem, label, local, usageName, callModel, client, ask, tally, readJson, NO_MODEL, _test: { deps, jsonNote, plainMessages, withNote } };
+module.exports = { active, viaEngine, brain, problem, label, local, usageName, callModel, client, ask, tally, readJson, NO_MODEL, _test: { deps, jsonNote, plainMessages, withNote } };

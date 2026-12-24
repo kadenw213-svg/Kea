@@ -61,7 +61,9 @@ const DENY = [
 const inWorker = () => !!process.env.KEA_WORKER_JOB;
 // Another AI of the person's own for everything (ownRoute.cjs). Never in a worker copy: that is the Kea owner's Claude.
 const ownAi = () => require('../../../electron/core/packs/api.cjs').ownRoute;
-const onOwnAi = () => !inWorker() && ownAi().active();
+// (A program run one call at a time, Codex, Gemini CLI or Antigravity CLI, writes lessons and questions but runs no
+// scan: a scan goes the way it did before those could be chosen.)
+const onOwnAi = () => !inWorker() && ownAi().active() && !ownAi().viaEngine();
 // A worker job's Claude usage, added up over all its runs (core/governor/usage.cjs): sent with the job's finish (worker.cjs), in all
 // and per backend (the owner's API credits or plan: backend.cjs).
 const workerTally = require('../../../electron/core/packs/api.cjs').usage.tally(require('../../../electron/core/packs/api.cjs').usage.OPUS);
@@ -856,7 +858,7 @@ async function curriculumCheck(why = 'schedule') {
   const deep = [];
   // (Not started by Kea any more: the owner's learning redesign, 2026-12-13, retires depth reviews. DEPTH_SCHEDULED is
   // off, so `deep` stays empty; the review itself, its data and "CODE depth" by hand are untouched for now.)
-  for (const c of !DEPTH_SCHEDULED || settings().get('scholar.depthReviews', true) === false ? [] : list) {
+  for (const c of !DEPTH_SCHEDULED ? [] : list) {
     if (!(await depthRows(c.code)).some((r) => r.due)) continue;
     const t = told[c.code] || {};
     if (Date.now() - new Date(t.depthAt || 0).getTime() > 864e5 && !queuedOrRunning('curriculum', (a) => a === `${c.code} depth`)) deep.push(c.code);

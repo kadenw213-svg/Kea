@@ -392,6 +392,9 @@ async function op(name, args, deps) {
  * answer in the same shape ({ content, stop_reason, usage, model }) or { error, code } in plain words (never the key).
  */
 async function chatTurn(req, { store, fetch: f = globalThis.fetch, emit, signal, sleep } = {}) {
+  // (An engine that is a program on this PC, "own:@codex:…": one run through the adapter, engineChat.cjs. It is the
+  // person's own program and sign-in, offered to everyone like the engine itself: no Kea Plus check.)
+  if (require('./engineChat.cjs').parse(req?.model)) return require('./engineChat.cjs').chat(req, { emit, signal });
   const g = gateFor('own');
   if (g) return { error: g, code: 'plus' };
   const ref = parseModelId(req?.model);
@@ -502,6 +505,8 @@ const forgetCredential = (name) => {
 const call = (name, args) => op(String(name || ''), args, { store: main(), fetch: globalThis.fetch, record: (c) => require('../governor/usageTally.cjs').addCall(c) });
 /** The connection an own brain ("own:<ref>:<model>") names on this PC, key included (this process only), or null. */
 const connFor = (brain) => {
+  const engine = require('./engineChat.cjs').connection(brain);
+  if (engine) return engine;
   const r = parseModelId(brain);
   try {
     return r ? main().resolve(r.conn, r.model) : null;

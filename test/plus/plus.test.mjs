@@ -372,10 +372,11 @@ test('Scholar and the sidebar in main: your own plan or key runs with or without
     await plus.refresh();
     assert.equal(plus.plusOn(), false);
     assert.equal(route.provider(), 'plan', 'the person’s own Claude plan needs no Kea Plus');
-    // The other programs have no School path yet: School's own calls run on Kea's AI with them.
+    // The other programs (Stage 9): School's own calls are runs of that program, as another AI of the person's own,
+    // with no Kea Plus asked for.
     for (const engine of ['codex', 'gemini-cli', 'antigravity']) {
       settings.set({ 'ai.engine': engine });
-      assert.equal(route.provider(), 'kea', engine);
+      assert.equal(route.provider(), 'own', engine);
     }
     // An API key or a model on this PC: School runs on it ("own"); nothing chosen yet is Kea's AI.
     settings.set({ 'ai.engine': 'api', 'ai.model': '' });
