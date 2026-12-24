@@ -16,7 +16,7 @@ import { isMac } from '../../lib/util';
 import { activeSpaceName } from '../../lib/spaces';
 import { ask } from '../../lib/assistant';
 import { openSettings } from '../settings';
-import { PackScreen } from '../packs/PackSlot';
+import { PackScreen, PackSlot } from '../packs/PackSlot';
 import { isPackScreen, usePackAsk, usePackEditor, usePacks } from '../packs/registry';
 import { Chat } from '../chat/Chat';
 import { ChatPage } from '../chat/ChatPage';
@@ -302,6 +302,8 @@ export function Shell() {
           {showContext && <ContextPanel chat={contextFor} onClose={toggleContext} back={tiny} />}
         </div>
       </div>
+      {/* (Dialogs a pack opens from anywhere: Personal's event form.) */}
+      <PackSlot name="app.dialogs" />
     </div>
   );
 }

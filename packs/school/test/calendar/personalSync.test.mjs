@@ -24,6 +24,7 @@ function pc(name) {
   const dir = path.join(base, name);
   P._test.deps.studyDir = () => path.join(dir, 'study');
   P._test.deps.localDir = () => path.join(dir, 'local');
+  P._test.deps.ownDir = () => path.join(dir, 'own');
   return dir;
 }
 const store = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'study', 'personal-events.json'), 'utf8'));

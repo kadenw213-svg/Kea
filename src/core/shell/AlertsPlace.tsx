@@ -1,10 +1,12 @@
 // Alerts (docs/contracts/stage5.md): a core place, there with every pack off. What needs you first (a background job
 // waiting for an answer, and the outbox: NeedsYou.tsx), then what's due today and tomorrow (from the dated items the
-// packs provide), then the news from your Kea account. A pack with a fuller inbox of its own (School's) takes the
-// place over while it is on, and shows the same "needs you" part at its top.
-import { useEffect } from 'react';
+// packs provide), then the news from your Kea account. It is always the core's place, a tab of its own. A pack with
+// a fuller inbox (School's: class news, grades, messages) draws it here through the slot "alerts.view", with the
+// same "needs you" part at its top, and adds its unread count to the place's (PackDef.badges).
+import { Suspense, useEffect } from 'react';
 import { timeAgo } from '../../lib/util';
 import { refreshNotifications, useHubNotifications } from '../account/hubStore';
+import { usePackParts } from '../packs/registry';
 import { useDates } from './CalendarPlace';
 import { goPlaceOn } from './nav';
 import { NeedsYou, useNeeds } from './NeedsYou';
@@ -13,6 +15,18 @@ import './shell.css';
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function AlertsPlace() {
+  const View = usePackParts('alerts.view')[0]?.Part;
+  if (!View) return <Alerts />;
+  return (
+    <div className="place-fill" data-testid="alerts-place">
+      <Suspense fallback={null}>
+        <View />
+      </Suspense>
+    </div>
+  );
+}
+
+function Alerts() {
   const news = useHubNotifications();
   const today = iso(new Date());
   const soon = (useDates(today, 1) || []).filter((d) => !d.done && d.kind !== 'class');

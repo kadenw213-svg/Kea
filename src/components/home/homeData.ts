@@ -5,6 +5,7 @@ import { openScholar, useScholar } from '../../../packs/school/ui/scholarStore';
 import { isDone, isMissing } from '../../../packs/school/ui/kinds';
 import { openStudyForItem } from '../../../packs/school/ui/openStudyFor';
 import { isoDay, missingSince } from './upNextRules';
+import { goPlace } from '../../core/shell/nav';
 
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
@@ -42,7 +43,7 @@ export function useSchoolHome(on: boolean, days: number) {
  * (wired in ScholarScreen.tsx); until then it opens on the calendar's current week, where the item is.
  */
 export function openItem(it: ScholarItem) {
-  openScholar({ name: 'calendar' });
+  goPlace('calendar');
   useScholar.setState({ focusItem: it });
 }
 

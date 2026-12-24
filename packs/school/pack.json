@@ -16,11 +16,7 @@
     "plain": true
   },
   "screens": [{ "id": "scholar" }],
-  "places": [
-    { "id": "school", "label": "Classes", "in": "workspace", "key": "3" },
-    { "id": "calendar", "label": "Calendar", "icon": "CalendarDays", "in": "rail", "key": "2", "title": "Calendar: classes, shifts and your own events" },
-    { "id": "notifications", "label": "Alerts", "icon": "Bell", "in": "rail-end", "title": "Alerts: news from your classes, Kea and your account" }
-  ],
+  "places": [{ "id": "school", "label": "Classes", "in": "workspace", "key": "3" }],
   "homeCards": [{ "id": "continue-study", "slot": "study" }],
   "tools": ["scholar"],
   "prompts": [

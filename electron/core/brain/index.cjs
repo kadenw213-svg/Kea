@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { createResearch, records: researchTools, rules: researchRules } = require('./research.cjs');
 const { createBrain } = require('./brain.cjs');
 const { createHeard } = require('./heard.cjs');
-const { createBriefing } = require('./briefing.cjs');
+const { createBriefing, withPrefs } = require('./briefing.cjs');
 const { createPlaybooks, records: playbookTools, RULES: REPLY_RULES } = require('../playbooks/playbooks.cjs');
 const { createOutbox } = require('../tools/outbox/outbox.cjs');
 const { jobOfChat } = require('../jobs/jobs.cjs');
@@ -253,7 +253,17 @@ function register(ipcMain, o = {}) {
   handleApp(ipcMain, 'research:start', (_e, input, chat) => answer(() => S.research.start(obj(input), { chat: str(chat) })));
   handleApp(ipcMain, 'brain:status', (_e, a) => answer(() => (a === undefined || a === null ? S.brain.status() : S.brain.status(pidOf(a)))));
   handleApp(ipcMain, 'brain:tidy', (_e, a) => answer(() => S.brain.tidy(pidOf(a), { force: true })));
-  handleApp(ipcMain, 'briefing:get', (_e, q) => answer(() => S.briefing.briefing(obj(q))));
+  // (Home's briefing, as the person wants it: a pack that is on may say how, asked by name. The AI's own
+  // briefing_today is always the whole of it.)
+  handleApp(ipcMain, 'briefing:get', (_e, q) =>
+    answer(async () => {
+      let prefs = null;
+      try {
+        prefs = require('../packs/loader.cjs').ask('briefing.prefs');
+      } catch {}
+      return withPrefs(await S.briefing.briefing({ ...(prefs && Number(prefs.days) > 0 ? { days: Number(prefs.days) } : {}), ...obj(q) }), prefs);
+    })
+  );
   handleApp(ipcMain, 'briefing:seen', () => answer(() => S.briefing.seen()));
   handleApp(ipcMain, 'playbooks:list', (_e, a) => answer(() => S.playbooks.list(a === undefined || a === null ? undefined : pidOf(a))));
   handleApp(ipcMain, 'playbooks:get', (_e, a) => answer(() => S.playbooks.get(pidOf(a), str(obj(a).name))));

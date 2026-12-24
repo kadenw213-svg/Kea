@@ -1,13 +1,14 @@
-// "Add to Kea calendar": the student's own events beside classes and work: birthdays, appointments, personal deadlines,
-// bills, recertifications. They can last several days, repeat (every day, chosen weekdays, monthly, yearly, or on dates
-// picked on a little month) and remind ahead of time (packs/personal/main/personalEvents.cjs). Clicking one on the
-// calendar opens it here to change or delete.
+// The event form: the person's own events on Kea's calendar, beside classes and work: birthdays, appointments,
+// personal deadlines, bills, recertifications. They can last several days, repeat (every day, chosen weekdays,
+// monthly, yearly, or on dates picked on a little month) and remind ahead of time (main/personalEvents.cjs).
+// "Add event" is on the Calendar (the slot "calendar.add"); clicking one of them anywhere opens it here to change
+// or delete (the pack's `opens.event`). The dialog itself is drawn once for the whole window (slot "app.dialogs").
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { CalendarPlus, ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
 import { api, type PersonalEvent } from '../../../src/core/packs/api/app';
 import { toast } from '../../../src/core/packs/api/store';
-import { reloadScholar } from './scholarStore';
+import './personal.css';
 
 const usePersonal = create<{ open: boolean; event: Partial<PersonalEvent> | null }>(() => ({ open: false, event: null }));
 
@@ -22,7 +23,7 @@ export async function openPersonalEvent(opts: { id?: string; date?: string } = {
 
 export function AddEventButton({ date }: { date?: string }) {
   return (
-    <button className="btn sm" title="Add a birthday, appointment, deadline or reminder to your Kea calendar" onClick={() => openPersonalEvent({ date })}>
+    <button className="btn sm" title="Add a birthday, appointment, deadline or reminder to your Kea calendar" onClick={() => openPersonalEvent({ date })} data-testid="calendar-add">
       <CalendarPlus size={14} /> Add event
     </button>
   );
@@ -135,7 +136,6 @@ export function PersonalEventDialog() {
     setBusy(true);
     try {
       await api.personal.save(f);
-      reloadScholar();
       toast(editing ? 'Event saved' : 'Added to your Kea calendar', 'success');
       close();
     } catch (err: any) {
@@ -147,12 +147,11 @@ export function PersonalEventDialog() {
   const remove = async () => {
     if (!event?.id) return;
     await api.personal.remove(event.id).catch(() => {});
-    reloadScholar();
     close();
   };
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="dialog pe-dialog" role="dialog" aria-label={editing ? 'Event' : 'Add to Kea calendar'} onKeyDown={(e) => e.key === 'Escape' && close()}>
+      <div className="dialog pe-dialog" data-testid="event-form" role="dialog" aria-label={editing ? 'Event' : 'Add to Kea calendar'} onKeyDown={(e) => e.key === 'Escape' && close()}>
         <h2>{editing ? 'Event' : 'Add to Kea calendar'}</h2>
         <label className="field-label" htmlFor="pe-title">
           What

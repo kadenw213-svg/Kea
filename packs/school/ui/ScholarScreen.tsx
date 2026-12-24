@@ -46,12 +46,11 @@ import {
 import { MakeClass, MakeClassNeeds } from './MakeClass';
 import { MadeMap } from './MadeClass';
 import { inboxParts, kindOf } from './inboxFormat';
-import { AddEventButton, PersonalEventDialog, openPersonalEvent } from './PersonalEvent';
 import { api, WithdrawnState, ScholarSite, ScholarCourse, ScholarCourseDetail, ScholarGrades, ScholarInboxItem, ScholarItem, ScholarReading } from '../../../src/core/packs/api/app';
 import { useSetting, useSettings, useThemeDark } from '../../../src/core/packs/api/settings';
 import { gradeColor } from '../../../src/lib/themes';
 import { toast, prompt, ask } from '../../../src/core/packs/api/store';
-import { useScholar, reloadScholar, bumpInbox, ScholarView } from './scholarStore';
+import { useScholar, reloadScholar, bumpInbox, settleSchool, ScholarView } from './scholarStore';
 import { missingSince as sharedMissingSince } from '../../../src/components/home/upNextRules';
 import { Picker as HandInPicker } from './HandIn';
 import { MenuButton } from '../../../src/components/Popover';
@@ -77,7 +76,8 @@ import { Avatar, VerifiedBadge, useAccount } from '../../../src/core/account/Acc
 import { openAccount, signInWithGoogle, useHubStatus } from '../../../src/core/account/hubStore';
 import { SharedClaude } from '../../../src/core/account/HubAccount';
 import { HubNav, HubView, HubPractice, useHubClassList } from './HubClasses';
-import { usePackOn } from '../../../src/core/packs/api/pack';
+import { usePackOn, PackSlot, usePackSlotFilled } from '../../../src/core/packs/api/pack';
+import { goPlace, usePlaceAsk } from '../../../src/core/packs/api/nav';
 import { splitPast, isPastClass } from './pastClasses';
 import { bookChapter, comingUp, dueBadge, foldList } from './classPageRules';
 import '../../../src/styles/scholar.css';
@@ -133,10 +133,22 @@ const shortRoom = (loc: string) => (loc === 'Online' ? 'Online' : loc.split(',')
 // ---------- The screen ----------
 // (School's last view, so School in the navigation rail opens where you were.)
 let lastSchoolView: ScholarView | null = null;
-export function ScholarScreen() {
-  const { view, version, inboxTick, set, study } = useScholar();
+/** School's calendar, drawn in the core's Calendar place (the pack's part "calendar.view"). */
+export const SchoolCalendar = () => <ScholarScreen place="calendar" />;
+/** School's inbox, drawn in the core's Alerts place (the pack's part "alerts.view"). */
+export const SchoolAlerts = () => <ScholarScreen place="inbox" />;
+
+/**
+ * School's screen. `place`: this one is School's piece of a core place (the Calendar, Alerts) and shows only that,
+ * with its own open item; anything it leads to in School (a class, a message, studying) opens School's own tab.
+ * Without it, this is School's tab: the classes, and the test or lesson being taken.
+ */
+export function ScholarScreen({ place }: { place?: 'calendar' | 'inbox' } = {}) {
+  const { view: schoolView, version, inboxTick, set, study: studying } = useScholar();
+  const view: ScholarView | { name: 'calendar' } | { name: 'inbox' } = place ? { name: place } : schoolView;
+  // (A test or lesson is School's: it shows in School's tab only.)
+  const study = place ? null : studying;
   const [hasData, setHasData] = useState<boolean | null>(null);
-  const [hasOwn, setHasOwn] = useState(false);
   const [courses, setCourses] = useState<ScholarCourse[]>([]);
   // (Classes that have ended leave the list: pastClasses.ts. They open from "Past classes" at its bottom.)
   const hidePast = useSetting<boolean>('scholar.hidePastClasses') !== false;
@@ -153,18 +165,36 @@ export function ScholarScreen() {
   // Home's Up next opens one item (home/homeData.ts openItem): its own panel, on the calendar.
   const focusItem = useScholar((s) => s.focusItem);
   useEffect(() => {
-    if (!focusItem) return;
+    if (!focusItem || place !== 'calendar') return;
     setItem(focusItem);
     useScholar.setState({ focusItem: null });
-  }, [focusItem]);
+  }, [focusItem, place]);
+  // The Calendar asked to show one dated item (the briefing's "Due today", an alert's row): its panel, here.
+  const asked = usePlaceAsk((s) => s.calendar);
+  useEffect(() => {
+    const want = place === 'calendar' ? asked?.args : null;
+    if (!want?.item) return;
+    let live = true;
+    const at = /^\d{4}-\d{2}-\d{2}$/.test(want.day || '') ? parse(want.day) : new Date();
+    api.scholar
+      .items({ from: iso(addDays(at, want.day ? -2 : -120)), to: iso(addDays(at, want.day ? 2 : 240)) })
+      .then((list) => {
+        const it = list.find((x) => String(x.id) === String(want.item));
+        if (live && it) setItem(it);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [asked?.n, place]);
   const [scanning, setScanning] = useState(false);
   const [unread, setUnread] = useState(0);
   const [missing, setMissing] = useState(0);
   const [grades, setGrades] = useState<Record<string, number | null>>({});
 
-  useEffect(() => api.scholar.onChanged(() => reloadScholar()), []);
+  useEffect(() => (place ? undefined : api.scholar.onChanged(() => reloadScholar())), [place]);
   // A new-message notification clicked: its message, open in Messages.
-  useEffect(() => api.scholar.onOpenMail((id, reply) => useScholar.getState().set({ view: { name: 'messages', id, reply } })), []);
+  useEffect(() => (place ? undefined : api.scholar.onOpenMail((id, reply) => useScholar.getState().set({ view: { name: 'messages', id, reply } }))), [place]);
   useEffect(() => {
     const inbox = () =>
       api.scholar
@@ -206,8 +236,6 @@ export function ScholarScreen() {
       const [st, cs] = await Promise.all([api.scholar.status(), api.scholar.courses()]);
       if (!live) return;
       setHasData(st.hasData);
-      // (Personal events alone are enough for the calendar to show.)
-      api.personal.list().then((own) => live && setHasOwn(own.length > 0), () => {});
       setCourses(cs);
       const g0 = useSettings.getState().values;
       const now = splitPast(cs, today(), g0['scholar.hidePastClasses'] === false ? null : Number(g0['scholar.pastClassDays']) || 0).current;
@@ -228,16 +256,18 @@ export function ScholarScreen() {
   const severalSites = new Set(courses.map((c) => c.site || '')).size > 1;
   const hubClasses = showHub ? hubList : [];
   const colors = useColors([...courses.map((c) => c.id), ...hubClasses.map((c) => `hub:${c.id}`)]);
+  // (From the Calendar or Alerts, a School view opens School's tab: scholarStore.ts follows the view.)
   const go = (v: ScholarView) => (set({ view: v }), setItem(null));
-  // Calendar and Notifications are places of their own (the navigation rail): no School list beside them.
-  const schoolPlace = view.name !== 'calendar' && view.name !== 'inbox';
+  // The Calendar and Alerts are the core's places: no School list beside School's piece of them.
+  const schoolPlace = !place;
   // School's start: the class (or Kea class) looked at last, else the first one, else Add a class.
   useEffect(() => {
-    if (schoolPlace && view.name !== 'school' && view.name !== 'add') lastSchoolView = view;
+    if (place) return;
+    if (schoolView.name !== 'school' && schoolView.name !== 'add') lastSchoolView = schoolView;
     if (view.name !== 'school' || hasData === null) return;
     const last = lastSchoolView;
     const stillThere = last && (last.name !== 'class' || courses.some((c) => c.id === last.courseId));
-    set({ view: stillThere ? last! : current[0] ? { name: 'class', courseId: current[0].id } : hubClasses[0] ? { name: 'hub', classId: hubClasses[0].id } : { name: 'add' } });
+    settleSchool(stillThere ? last! : current[0] ? { name: 'class', courseId: current[0].id } : hubClasses[0] ? { name: 'hub', classId: hubClasses[0].id } : { name: 'add' });
   }, [view, hasData, courses.length, hubClasses.length]);
   const toggleDone = async (it: ScholarItem) => {
     await api.scholar.setDone(it.id, !it.done);
@@ -246,7 +276,7 @@ export function ScholarScreen() {
   };
   // (A Kea Hub class session opens its class's page, with the meeting link.)
   // (A personal event opens its own form, to change or delete it.)
-  const ctx: Ctx = { colors, open: (it) => (it.hub ? go({ name: 'hub', classId: it.hub.classId }) : it.type === 'personal' ? void openPersonalEvent({ id: (it as any).personalId }) : setItem(it)), toggleDone, courses, current, go };
+  const ctx: Ctx = { colors, open: (it) => (it.hub ? go({ name: 'hub', classId: it.hub.classId }) : it.type === 'personal' ? void goPlace('event', { id: (it as any).personalId }) : setItem(it)), toggleDone, courses, current, go };
 
   const [account] = useAccount();
   const main =
@@ -258,7 +288,9 @@ export function ScholarScreen() {
       <div className="center-fill">
         <div className="spinner" />
       </div>
-    ) : (!hasData && !hubClasses.length && !['calendar', 'scans', 'library', 'inbox', 'resources', 'hub'].includes(view.name)) || view.name === 'add' ? (
+    ) : view.name === 'calendar' ? (
+      <CalendarView ctx={ctx} />
+    ) : (!hasData && !hubClasses.length && !['scans', 'inbox', 'resources', 'hub'].includes(view.name)) || view.name === 'add' ? (
       <AddClass first={!hasData} />
     ) : view.name === 'hub' && showHub ? (
       <HubView classId={view.classId} />
@@ -268,12 +300,10 @@ export function ScholarScreen() {
       <InboxView ctx={ctx} />
     ) : view.name === 'class' ? (
       <ClassView ctx={ctx} courseId={view.courseId} startTab={view.tab} />
-    ) : view.name === 'resources' ? (
-      <ResourcesView courses={courses} />
     ) : view.name === 'scans' ? (
       <ScansView />
     ) : (
-      <CalendarView ctx={ctx} />
+      <ResourcesView courses={courses} />
     );
 
   return (
@@ -324,7 +354,6 @@ export function ScholarScreen() {
         {main}
       </main>
       {item && <ItemPanel ctx={ctx} item={item} onClose={() => setItem(null)} />}
-      <PersonalEventDialog />
       {study &&
         (() => {
           // (Routed by studyIds.ts, the one place the prefixes are defined.)
@@ -991,7 +1020,7 @@ function CalendarView({ ctx, courseId }: { ctx: Ctx; courseId?: string }) {
           </button>
         </div>
         <div className="cal-tools">
-          {!courseId && <AddEventButton />}
+          {!courseId && <PackSlot name="calendar.add" />}
           {!courseId && <ShareCalendar />}
           <ColorsMenu ctx={ctx} />
           <div className="seg-mini">
@@ -1502,7 +1531,7 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
         <div className="sch-empty">
           <AlertTriangle size={26} />
           <div>{loadError ? `Kea couldn’t open this class: ${loadError}` : 'Class not found. It may have been removed.'}</div>
-          <button className="btn sm" onClick={() => ctx.go({ name: 'calendar' })}>
+          <button className="btn sm" onClick={() => goPlace('calendar')}>
             Back to the calendar
           </button>
         </div>
@@ -2234,6 +2263,8 @@ function AddClass({ first }: { first: boolean }) {
   }, []);
   // (On their own Claude plan, the Claude Code setup leads; otherwise the Kea account's scans do.)
   const ownPlan = useSetting<string>('ai.engine') === 'claude-code';
+  // (The person's own events are another pack's: offered only while something adds them to the Calendar.)
+  const ownEvents = usePackSlotFilled('calendar.add');
   // Signed out, one clear first step (2026-12-13 review: all four doors were locked with no word why).
   const hub = useHubStatus();
   const signedOut = !!hub && !hub.signedIn;
@@ -2243,7 +2274,7 @@ function AddClass({ first }: { first: boolean }) {
     try {
       await api.scholar.importExisting(folder, target);
       toast('Classes brought in.', 'success');
-      useScholar.getState().set({ view: { name: 'calendar' } });
+      goPlace('calendar');
       reloadScholar();
     } catch (err: any) {
       toast(err.message, 'error');
@@ -2254,10 +2285,10 @@ function AddClass({ first }: { first: boolean }) {
       <h1 className="sch-title">{first ? 'Add your first class' : 'Add a class'}</h1>
       <p className="sch-sub">
         Each class gets its own calendar, chapters and practice questions.
-        {first && (
+        {first && ownEvents && (
           <>
             {' '}No classes? You can still keep birthdays, appointments and reminders on your Kea calendar:{' '}
-            <button className="link-btn" onClick={() => openPersonalEvent()}>
+            <button className="link-btn" onClick={() => goPlace('event')}>
               Add an event
             </button>
           </>
@@ -2316,7 +2347,7 @@ function AddClass({ first }: { first: boolean }) {
         <div className="gate">
           <h2>Bring in classes from another device</h2>
           <p>Kea looks in Kea cloud and the drives on this computer for the classes your other device shares. Use the same Kea account (or drive account) on both, with Kea open on the other one.</p>
-          <FromAnotherDevice onDone={() => useScholar.getState().set({ view: { name: 'calendar' } })} />
+          <FromAnotherDevice onDone={() => goPlace('calendar')} />
         </div>
       )}
       {gate && (

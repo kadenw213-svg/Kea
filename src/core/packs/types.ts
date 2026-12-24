@@ -1,5 +1,5 @@
 // What a pack is to the window (docs/contracts/stage4.md, sections 2 and 4).
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { Section } from '../settings/types';
 
 /** pack.json, as the main process's loader made it whole (electron/core/packs/manifest.cjs). */
@@ -63,6 +63,21 @@ export interface PackDef {
   editors?: Record<string, ComponentType<any>>;
   /** Its places in the navigation: what opening one does, and a count to show on it. */
   places?: Record<string, { open: (args?: any) => void; badge?: Live<number> }>;
+  /**
+   * What it adds to the count on one of the core's own places, by that place's id ('alerts': School's unread news).
+   * A pack adds to a core place (its count, a piece in one of its slots); it never stands in for it.
+   */
+  badges?: Record<string, Live<number>>;
+  /**
+   * Things it opens by name that are not places in the navigation ('event': one of the person's own events, in its
+   * form). A dated item's `open.place` may name one; so may another pack, through the core's goPlace.
+   */
+  opens?: Record<string, (args?: any) => void>;
+  /**
+   * Rows it adds to the bar (Ctrl+K, while finding) for what is typed: `run` does one, after the bar has closed.
+   * Answered at once, from what the pack already holds.
+   */
+  finds?: (q: string) => { id: string; group: string; label: string; hint?: string; icon: ReactNode; run(): void | Promise<void> }[];
   /** Which of its places its screen is showing now (null: none of them). */
   place?: Live<string | null>;
   /** Whether the workspace bar shows above its screen now. */

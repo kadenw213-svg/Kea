@@ -1,10 +1,14 @@
 // The Calendar (docs/contracts/stage5.md): a core place over the dated items every pack that is on provides
-// (window.api.dates: what's due, classes, exams, shifts, your own events). It is there with every pack off. A pack
-// with a fuller calendar of its own (School's month and week views) takes the place over while it is on
-// (core/shell/nav.ts); this is the agenda everyone has: day by day, from today.
-import { useEffect, useMemo, useState } from 'react';
+// (window.api.dates: what's due, classes, exams, shifts, your own events). It is there with every pack off, and it is
+// always the core's place: a tab of its own, with its own state, whatever is open in a pack's screen. Packs add to
+// it through two slots: "calendar.view", a fuller calendar drawn in the agenda's place (School's week and month
+// views), and "calendar.add", a way to add to it (Personal's Add event). Without the first, this is the agenda
+// everyone has: day by day, from today.
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import type { DatedItem } from '../../lib/api/dates';
+import { PackSlot } from '../packs/PackSlot';
+import { usePackParts } from '../packs/registry';
 import { goPlaceOn } from './nav';
 import './shell.css';
 
@@ -34,6 +38,18 @@ export function useDates(from: string, days: number): DatedItem[] | null {
 }
 
 export function CalendarPlace() {
+  const View = usePackParts('calendar.view')[0]?.Part;
+  if (!View) return <Agenda />;
+  return (
+    <div className="place-fill" data-testid="calendar-place">
+      <Suspense fallback={null}>
+        <View />
+      </Suspense>
+    </div>
+  );
+}
+
+function Agenda() {
   const today = iso(new Date());
   const [weeks, setWeeks] = useState(4);
   const items = useDates(today, weeks * 7);
@@ -53,7 +69,10 @@ export function CalendarPlace() {
   return (
     <div className="agenda" data-testid="calendar-place">
       <div className="agenda-in">
-        <h1>Calendar</h1>
+        <div className="agenda-head">
+          <h1>Calendar</h1>
+          <PackSlot name="calendar.add" />
+        </div>
         {items && !days.length && <p className="muted">Nothing dated in the next {weeks} weeks. What’s due in your classes, your shifts and your own events show here.</p>}
         {days.map(([day, list]) => (
           <section key={day} className="agenda-day">

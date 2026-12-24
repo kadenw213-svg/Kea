@@ -51,16 +51,19 @@ export default definePack({
   id: 'school',
   screens: { scholar: lazy(() => import('./ScholarScreen').then((m) => ({ default: m.ScholarScreen }))) },
   places: {
-    school: { open: () => openScholar({ name: 'school' }) },
-    calendar: { open: () => openScholar({ name: 'calendar' }) },
-    notifications: { open: () => openScholar({ name: 'inbox' }), badge: fromStore(useUnread, (s) => s.n) }
+    school: { open: () => openScholar({ name: 'school' }) }
   },
-  // (Studying is School, whichever view it was opened from.)
-  place: fromStore(useScholar, (s) => (s.study ? 'school' : s.view.name === 'calendar' ? 'calendar' : s.view.name === 'inbox' ? 'notifications' : 'school')),
-  // (The workspace bar shows over School's own pages: not the Calendar or Alerts, not while studying.)
-  framed: fromStore(useScholar, (s) => !s.study && !['calendar', 'inbox'].includes(s.view.name)),
+  // (Unread class news counts on the core's Alerts.)
+  badges: { alerts: fromStore(useUnread, (s) => s.n) },
+  place: fromStore(useScholar, () => 'school'),
+  // (The workspace bar shows over School's own pages, not while studying.)
+  framed: fromStore(useScholar, (s) => !s.study),
   homeCards: { 'continue-study': lazy(() => import('./home/ContinueStudy').then((m) => ({ default: m.ContinueStudy }))) },
   parts: {
+    // The core's Calendar and Alerts: School's week and month views, and its inbox, drawn in those places. They are
+    // the core's tabs, so a test open in School stays in School.
+    'calendar.view': lazy(() => import('./ScholarScreen').then((m) => ({ default: m.SchoolCalendar }))),
+    'alerts.view': lazy(() => import('./ScholarScreen').then((m) => ({ default: m.SchoolAlerts }))),
     // Hand in, beside a document's or a PDF's toolbar.
     'editor.handIn': lazy(() => import('./HandIn').then((m) => ({ default: m.HandInButton }))),
     // Connections → Google Calendar: the calendar's copy there.

@@ -21,7 +21,7 @@ import { signOutAsked } from '../account/HubAccount';
 import { SIGN_IN_WAITS, signInWaits, signInWithGoogle, useHubNotifications, useHubStatus } from '../account/hubStore';
 import { useKeaCloud } from '../account/keaCloud';
 import { packIcon } from '../packs/icons';
-import { setPackOn, useLive, usePackPlaces, usePackScreen, usePackWorkspaces, usePacks, whenPackOn, type PackPlace } from '../packs/registry';
+import { setPackOn, useLive, usePackBadge, usePackPlaces, usePackScreen, usePackWorkspaces, usePacks, whenPackOn, type PackPlace } from '../packs/registry';
 import { NOT_A_FILE, useAssistant } from '../chat/store';
 import { openChat, removeChat, renameChat, useChatList, watchChats } from '../chat/keep';
 import { showJob } from '../chat/jobLines';
@@ -53,13 +53,13 @@ function PackPlaceRow({ p, on }: { p: PackPlace; on: boolean }) {
 }
 
 /**
- * Alerts, with how many things need the person: a job's question, what waits in the outbox, and (while a pack's
- * fuller inbox stands for the place) that pack's own count.
+ * Alerts, with how many things need the person: a job's question, what waits in the outbox, and what the packs add
+ * to the count (School's unread news).
  */
-function AlertsRow({ pack, on }: { pack?: PackPlace; on: boolean }) {
+function AlertsRow({ on }: { on: boolean }) {
   const own = useNeeds().count;
-  const theirs = useLive(pack?.badge, 0);
-  return <Row icon={<Bell size={17} />} label="Alerts" on={on} n={own + (theirs || 0)} title={pack?.title || 'Alerts: what needs you, what’s due soon and news from your Kea account'} onClick={() => goPlace(pack ? pack.id : 'alerts')} testid={pack ? `place-${pack.id}` : 'place-alerts'} />;
+  const theirs = usePackBadge('alerts');
+  return <Row icon={<Bell size={17} />} label="Alerts" on={on} n={own + theirs} title="Alerts: what needs you, what’s due soon and news from your classes and your Kea account" onClick={() => goPlace('alerts')} testid="place-alerts" />;
 }
 
 /** Background jobs that are going (docs/contracts/stage10.md): read once, then followed. */
@@ -300,9 +300,8 @@ export function LeftSide({ folded }: { folded: boolean }) {
   const mine = chats.filter((c) => c.project.toLowerCase() === project.toLowerCase()).slice(0, 30);
   const chatOn = (id: string) => !onPlace && openChats[activeId]?.chatId === id;
   const files = tabs.filter((t) => !NOT_A_FILE.has(t.kind) && !t.background);
-  // (The packs' rail places, without the ones that stand for a core place: School's calendar and alerts.)
-  const extra = packPlaces.filter((p) => p.in !== 'workspace' && p.id !== 'calendar' && p.id !== 'notifications');
-  const alerts = packPlaces.find((p) => p.id === 'notifications');
+  // (The packs' own places beside the core's.)
+  const extra = packPlaces.filter((p) => p.in !== 'workspace');
 
   return (
     <nav className={`side ${folded ? 'folded' : ''}`} aria-label="Kea" data-testid="left-side">
@@ -322,7 +321,7 @@ export function LeftSide({ folded }: { folded: boolean }) {
       <div className="side-scroll">
         <Row icon={<Folders size={17} />} label="Files" on={place === 'files'} title="Files: everything, grouped by workspace (Ctrl+5)" onClick={() => goPlace('files')} testid="place-files" />
         <Row icon={<CalendarDays size={17} />} label="Calendar" on={place === 'calendar'} title="Calendar: what’s due, classes, shifts and your own events (Ctrl+2)" onClick={() => goPlace('calendar')} testid="place-calendar" />
-        <AlertsRow pack={alerts} on={place === 'alerts'} />
+        <AlertsRow on={place === 'alerts'} />
         {pipelines && <Row icon={<Workflow size={17} />} label="Pipelines" on={place === 'studio'} title="Pipelines: automations, what’s running and what’s waiting for you (Ctrl+6)" onClick={() => goPlace('studio')} testid="place-studio" />}
         {extra.map((p) => (
           <PackPlaceRow key={p.id} p={p} on={place === p.id} />

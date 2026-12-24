@@ -8,6 +8,11 @@ const ID = /^[a-z][a-z0-9-]{0,39}$/;
 const PLACES_IN = ['workspace', 'rail', 'rail-end'];
 /** Places every workspace has without a pack (the workspace bar's own). */
 const CORE_PLACES = ['home', 'files', 'studio', 'sessions'];
+/**
+ * The core's own places on the left. A pack adds to one (a piece in its slot, a count on it: docs/contracts/stage14.md)
+ * and never claims it: each is a tab of its own, so what is open in a pack's screen stays in that pack's place.
+ */
+const OWN_PLACES = ['calendar', 'alerts', 'notes', 'about-me'];
 
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -51,6 +56,7 @@ function check(json, folder = '') {
     const where = String(r.in || '');
     if (!PLACES_IN.includes(where)) throw new Error(`${id}: place "${r.id}" needs "in": ${PLACES_IN.join(', ')}.`);
     if (CORE_PLACES.includes(r.id)) throw new Error(`${id}: "${r.id}" is one of Kea's own places.`);
+    if (OWN_PLACES.includes(r.id)) throw new Error(`${id}: "${r.id}" is one of Kea's own places. A pack adds to it through its slots; it can't be the pack's place.`);
     const key = str(r.key, 1);
     if (key && !/^[0-9]$/.test(key)) throw new Error(`${id}: place "${r.id}" has a "key" that isn't a digit.`);
     return { label: str(r.label, 40) || r.id, in: where, icon: str(r.icon, 40), title: str(r.title), key };

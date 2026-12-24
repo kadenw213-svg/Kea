@@ -193,6 +193,37 @@ export function goPackPlace(id: string): boolean {
   p.open();
   return true;
 }
+/** Open something a loaded pack opens by name (PackDef.opens); false when no loaded pack does. */
+export function packOpen(name: string, args?: any): boolean {
+  for (const d of Object.values(usePackStore.getState().defs)) {
+    const open = d.opens?.[name];
+    if (open) return open(args), true;
+  }
+  return false;
+}
+/** The rows the loaded packs add to the bar for what is typed (PackDef.finds). A pack that throws adds none. */
+export type PackFind = ReturnType<NonNullable<PackDef['finds']>>[number];
+export function packFinds(q: string): PackFind[] {
+  const out: PackFind[] = [];
+  for (const d of Object.values(usePackStore.getState().defs)) {
+    try {
+      out.push(...(d.finds?.(q) || []));
+    } catch (e) {
+      console.error('packs', d.id, 'finds', e);
+    }
+  }
+  return out;
+}
+/** What the loaded packs add to the count on one of the core's places (PackDef.badges), summed. */
+export function usePackBadge(place: string): number {
+  const defs = usePackStore((s) => s.defs);
+  const lives = useMemo(() => Object.values(defs).flatMap((d) => (d.badges?.[place] ? [d.badges[place]] : [])), [defs, place]);
+  const subscribe = useMemo(() => (changed: () => void) => {
+    const offs = lives.map((l) => l.subscribe(changed));
+    return () => offs.forEach((off) => off());
+  }, [lives]);
+  return useSyncExternalStore(subscribe, () => lives.reduce((n, l) => n + (Number(l.get()) || 0), 0));
+}
 /** The pack place showing in a tab of this kind (null: the tab isn't a pack's screen, or shows none of its places). */
 export function usePackPlace(kind: string | undefined): string | null {
   const def = usePackStore((s) => ownerOfScreen(s, kind));

@@ -21,6 +21,17 @@ const dayOf = (ms) => L.day(new Date(ms));
  * o.file        where "seen" is kept (a JSON file in the profile)
  * o.now()       ms
  */
+/**
+ * The briefing as the person wants it on Home. `prefs` is what a pack that is on answers for "briefing.prefs"
+ * ({ show, days, ran }; Personal's settings); none: the briefing as it is. `show: false` leaves nothing to say, and
+ * `ran: false` leaves out what Kea did in the background. What waits for the person is never left out while shown.
+ */
+function withPrefs(b, prefs) {
+  if (!prefs || typeof prefs !== 'object') return b;
+  if (prefs.show === false) return { ...b, due: { overdue: [], today: [], soon: [] }, ran: [], waiting: { questions: [], paused: [], running: 0, outbox: 0 }, research: [], notes: { tidied: [], stale: [] } };
+  return prefs.ran === false ? { ...b, ran: [] } : b;
+}
+
 function createBriefing(o) {
   const now = o.now || (() => Date.now());
   const get = (f) => {
@@ -156,4 +167,4 @@ function createBriefing(o) {
   return { briefing, seen, text };
 }
 
-module.exports = { createBriefing };
+module.exports = { createBriefing, withPrefs };

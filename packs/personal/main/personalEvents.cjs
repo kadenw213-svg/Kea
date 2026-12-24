@@ -191,14 +191,33 @@ function dueReminders(list, sent, now = new Date(), window = 36 * 3600e3) {
 const deps = {
   // The home profile's study folder (synced between the person's devices) and this computer's own folder.
   // (School's study folder while School is on, so the phone gets them with the classes; else this pack's own folder.)
-  studyDir: () => {
-    const api = require('../../../electron/core/packs/api.cjs');
-    return api.ask('study.dir') || api.pack('personal').dataDir();
-  },
+  studyDir: () => require('../../../electron/core/packs/api.cjs').ask('study.dir') || '',
+  ownDir: () => require('../../../electron/core/packs/api.cjs').pack('personal').dataDir(),
   localDir: () => require('electron').app.getPath('userData'),
   now: () => new Date(),
+  // (The Calendar reads the feed again; a calendar a pack draws there hears the older message too.)
+  changed: () => {
+    require('../../../electron/core/packs/api.cjs').dates.changed('personal');
+    require('electron').BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:changed'));
+  }
 };
-const storeFile = () => path.join(deps.studyDir(), 'personal-events.json');
+/**
+ * The folder the events are kept in. The synced study folder whenever School says where it is; this pack remembers
+ * it (where.json in its own folder), so with School turned off the events stay on the Calendar: they are read from
+ * the same file, which is still on disk. Never told of one (School was never on): this pack's own folder.
+ */
+function eventsDir() {
+  const own = deps.ownDir();
+  const mark = path.join(own, 'where.json');
+  const asked = deps.studyDir();
+  if (asked) {
+    if (readJson(mark)?.dir !== asked) writeJson(mark, { dir: asked });
+    return asked;
+  }
+  const last = readJson(mark)?.dir;
+  return last && fs.existsSync(last) ? last : own;
+}
+const storeFile = () => path.join(eventsDir(), 'personal-events.json');
 const localFile = () => path.join(deps.localDir(), 'personal-events.json');
 const readJson = (f) => {
   try {
@@ -215,13 +234,38 @@ const writeJson = (f, v) => {
 /** The synced store { events: { id: event }, deleted: { id: at } }; the first time, the events kept on this PC move in. */
 function store() {
   const v = readJson(storeFile());
-  if (v && typeof v === 'object') return { events: v.events && typeof v.events === 'object' && !Array.isArray(v.events) ? v.events : {}, deleted: v.deleted && typeof v.deleted === 'object' ? v.deleted : {} };
+  if (v && typeof v === 'object') return adopt({ events: v.events && typeof v.events === 'object' && !Array.isArray(v.events) ? v.events : {}, deleted: v.deleted && typeof v.deleted === 'object' ? v.deleted : {} });
   const old = readJson(localFile());
   const at = deps.now().toISOString();
   const events = Object.fromEntries((Array.isArray(old?.events) ? old.events : []).filter((e) => e?.id).map((e) => [e.id, { ...e, at: e.at || at }]));
   const fresh = { events, deleted: {} };
   if (Object.keys(events).length) writeJson(storeFile(), fresh);
-  return fresh;
+  return adopt(fresh);
+}
+/**
+ * Events added while they were kept in this pack's own folder (before School was ever on) join the synced store the
+ * first time it is the one in use: per event the copy saved last, a later deletion kept. The own file is then set
+ * aside (personal-events.json.joined), so this happens once.
+ */
+function adopt(v) {
+  const own = path.join(deps.ownDir(), 'personal-events.json');
+  if (path.resolve(own).toLowerCase() === path.resolve(storeFile()).toLowerCase()) return v;
+  const mine = readJson(own);
+  if (!mine || typeof mine.events !== 'object' || !mine.events) return v;
+  for (const [id, e] of Object.entries(mine.events)) {
+    const have = v.events[id];
+    if (String(v.deleted[id] || '') > String(e.at || '')) continue;
+    if (!have || String(have.at || '') < String(e.at || '')) v.events[id] = e;
+  }
+  for (const [id, at] of Object.entries(mine.deleted || {})) {
+    if (v.events[id] && String(v.events[id].at || '') < String(at)) delete v.events[id];
+    if (!v.events[id] && String(v.deleted[id] || '') < String(at)) v.deleted[id] = at;
+  }
+  writeJson(storeFile(), v);
+  try {
+    fs.renameSync(own, `${own}.joined`);
+  } catch {}
+  return v;
 }
 function read() {
   const local = readJson(localFile());
@@ -241,7 +285,7 @@ function put(e, gone = false) {
   writeJson(storeFile(), v);
 }
 const writeSent = (sent) => writeJson(localFile(), { sent: sent.slice(-2000) });
-const changed = () => require('electron').BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:changed'));
+const changed = () => deps.changed();
 
 function calendarItems({ from, to } = {}) {
   if (!DATE.test(String(from || '')) || !DATE.test(String(to || ''))) return [];
@@ -270,17 +314,8 @@ function register() {
   pack.onUnload(() => (clearInterval(timer), (timer = null)));
   const { handleApp } = require('../../../electron/core/packs/api.cjs').ipcGuard;
   handleApp(ipcMain, 'personal:list', () => read().events);
-  handleApp(ipcMain, 'personal:save', (_e, ev) => {
-    const e = clean(ev);
-    put(e);
-    changed();
-    return e;
-  });
-  handleApp(ipcMain, 'personal:delete', (_e, id) => {
-    put(String(id), true);
-    changed();
-    return true;
-  });
+  handleApp(ipcMain, 'personal:save', (_e, ev) => save(ev));
+  handleApp(ipcMain, 'personal:delete', (_e, id) => (remove(id), true));
   clearInterval(timer);
   timer = setInterval(() => {
     try {
@@ -295,4 +330,19 @@ function register() {
   }, 15_000).unref?.();
 }
 
-module.exports = { register, calendarItems, read, put, _test: { deps, store, clean, occurrences, daysOn, toItems, dueReminders } };
+/** Save an event (the form's fields; with an id, that event is replaced) and tell the calendars. */
+function save(ev) {
+  const e = clean(ev);
+  put(e);
+  changed();
+  return e;
+}
+/** Delete an event by id. False: there is none. */
+function remove(id) {
+  if (!read().events.some((e) => e.id === String(id))) return false;
+  put(String(id), true);
+  changed();
+  return true;
+}
+
+module.exports = { register, calendarItems, read, put, save, remove, _test: { deps, store, clean, occurrences, daysOn, toItems, dueReminders } };

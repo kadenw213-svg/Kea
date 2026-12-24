@@ -3,6 +3,9 @@ import type { Live, PackDef } from '../types';
 
 export type { Live, PackDef, PackInfo, PackManifest, PackSection } from '../types';
 export { packOn, usePackOn, packHere, usePackHere, setPackOn, goPackPlace, usePackPlaces, usePackHomeCards, useLive } from '../registry';
+// (A pack may draw one of the core's named slots inside its own piece of a core place: School's calendar has the
+// same "calendar.add" as the core's agenda.)
+export { PackSlot, usePackSlotFilled } from '../PackSlot';
 
 /** A pack's window entry (the default export of packs/<id>/ui/index.tsx). */
 export const definePack = (def: PackDef): PackDef => def;

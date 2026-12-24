@@ -21,7 +21,7 @@ export interface Category {
 export const CATEGORIES: Category[] = [
   { id: 'connections', label: 'Connections', icon: 'Plug', blurb: 'Kea account, Google, AI, drives, class sites, phone and apps', sections: ['connections'] },
   { id: 'look', label: 'Look & feel', icon: 'Palette', blurb: 'Theme, colours and sizes', sections: ['appearance'] },
-  { id: 'general', label: 'General', icon: 'Settings', blurb: 'Starting up, Home, packs, saving and updates', sections: ['general', 'home', 'packs', 'files', 'updates'] },
+  { id: 'general', label: 'General', icon: 'Settings', blurb: 'Starting up, Home, packs, saving and updates', sections: ['general', 'home', 'personal', 'packs', 'files', 'updates'] },
   { id: 'editors', label: 'Documents & editors', icon: 'FileText', blurb: 'Docs, spelling, sheets, slides, PDFs, voice', sections: ['docs', 'writing', 'sheets', 'slides', 'pdf', 'code', 'video', 'voice'] },
   { id: 'school', label: 'School', icon: 'GraduationCap', blurb: 'Class checks, notifications, studying, class sites', sections: ['scholar', 'sites'] },
   { id: 'accounts', label: 'Accounts & cloud', icon: 'UserCircle', blurb: 'Kea account, Kea Plus, Kea cloud, Google, privacy', sections: ['account', 'plus', 'keacloud', 'google', 'privacy'] },

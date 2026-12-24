@@ -52,8 +52,7 @@ let snap: { ctx: FeedbackContext; at: number } | null = null;
 export function activityContext(extra: Partial<FeedbackContext> = {}): FeedbackContext {
   const { tabs, activeId } = useTabs.getState();
   const tab = tabs.find((t) => t.id === activeId);
-  const scholarView = (window as any).__keaScholar?.useScholar?.getState?.()?.view?.name as string | undefined;
-  const place = !tab ? 'home' : tab.kind === 'scholar' ? (scholarView === 'calendar' ? 'calendar' : scholarView === 'inbox' ? 'notifications' : 'school') : PLACES.includes(tab.kind) ? tab.kind : 'editor';
+  const place = !tab ? 'home' : tab.kind === 'scholar' ? 'school' : PLACES.includes(tab.kind) ? tab.kind : 'editor';
   return {
     app: 'kea',
     place,

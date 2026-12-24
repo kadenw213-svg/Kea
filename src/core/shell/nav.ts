@@ -6,7 +6,7 @@ import { create } from 'zustand';
 import { useTabs, type Tab } from '../../store';
 import { noteAction } from '../../lib/activity';
 import { activeSpaceName, pickBuiltin, pickSpace } from '../../lib/spaces';
-import { goPackPlace, packList, packPlaces, packScreenOn, setPackOn, usePackPlace, whenPackOn } from '../packs/registry';
+import { goPackPlace, packList, packOpen, packPlaces, packScreenOn, setPackOn, usePackPlace, whenPackOn } from '../packs/registry';
 import { chatOf, moveChat } from '../chat/store';
 import { newChatTab } from '../chat/keep';
 
@@ -20,9 +20,11 @@ const CORE: Record<string, { kind: Tab['kind']; name: string }> = {
   notes: { kind: 'notes', name: 'Notes' },
   'about-me': { kind: 'about-me', name: 'What Kea knows about you' }
 };
-/** A pack's place that stands for one of the core's (School's fuller calendar and its alerts). */
-const SAME: Record<string, string> = { notifications: 'alerts' };
-const coreOf = (p: string) => SAME[p] || p;
+/**
+ * What a core place was asked to show (the Calendar: `{ item, day }`, one dated item on its day), taken once by
+ * whoever draws the place: the core's own page, or the piece a pack put in its slot.
+ */
+export const usePlaceAsk = create<Record<string, { args: any; n: number } | undefined>>(() => ({}));
 
 /** Where Files opens: one of its places ('recent', 'documents', 'folder:<path>'…), taken once by the Files page. */
 export const useFilesView = create<{ source: string | null }>(() => ({ source: null }));
@@ -73,17 +75,24 @@ export function goPlace(p: Place, args?: any): boolean {
   if (p === 'files') return openFiles(typeof args === 'string' ? args : undefined), true;
   if (p === 'notes') return openNotes(), true;
   if (p === 'studio') return packScreenOn('studio') ? (openTab('studio', 'Pipelines'), true) : false;
-  const place = packPlaces().find((x) => x.id === p || coreOf(x.id) === p);
+  // The core's own places are the core's, whichever packs are on. Each is a tab of its own with its own state: a
+  // pack adds to one through its slots (School's month and week views on the Calendar) and never stands in for it,
+  // so what is open in a pack's screen (a School test) stays there until that pack's place is picked.
+  const core = CORE[p];
+  if (core) {
+    if (args !== undefined) usePlaceAsk.setState((s) => ({ [p]: { args, n: (s[p]?.n || 0) + 1 } }));
+    openTab(core.kind, core.name);
+    return true;
+  }
+  const place = packPlaces().find((x) => x.id === p);
   if (place) {
     // (A place inside a pack's workspace: that workspace becomes the one showing.)
     if (place.in === 'workspace') void pickBuiltin(place.pack).then(() => place.open(args));
     else place.open(args);
     return true;
   }
-  const core = CORE[coreOf(p)];
-  if (!core) return false;
-  openTab(core.kind, core.name);
-  return true;
+  // (Something a pack opens by name: one of the person's own events.)
+  return packOpen(p, args);
 }
 /**
  * Go to a place the person asked for by name ("Open School" in Connections): when it is a pack's and that pack is
@@ -106,7 +115,7 @@ export function usePlace(): Place | null {
   const packPlace = usePackPlace(kind);
   if (kind && CORE[kind]) return kind;
   if (kind === 'studio') return 'studio';
-  return packPlace ? coreOf(packPlace) : null;
+  return packPlace;
 }
 
 /** Pick a workspace ('' Home) and start in it: a pack's premade one opens its own page, any other a new chat. */

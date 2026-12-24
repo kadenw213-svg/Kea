@@ -508,6 +508,24 @@
   font: 600 28px/36px 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   letter-spacing: -0.01em;
 }
+/* (The Calendar's heading with what a pack adds beside it: Add event.) */
+.agenda-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.agenda-head h1 {
+  margin: 0;
+}
+/* A pack's fuller view drawn in a core place (School's calendar and inbox): it fills the page. */
+.place-fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 .files-place.browsing {
   padding: 0 24px;
 }

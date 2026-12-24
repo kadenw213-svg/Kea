@@ -28,7 +28,7 @@ import { toggleVoice } from '../../components/VoiceTyping';
 import { TEMPLATES } from '../../editors/doc/templates';
 import { openTemplate } from '../../components/home/Templates';
 import { openSettings, SECTIONS, setting, useSettings } from '../settings';
-import { packEditorOn, packPlaces, packScreenOn } from '../packs/registry';
+import { packEditorOn, packFinds, packPlaces, packScreenOn } from '../packs/registry';
 import { NOT_A_FILE, patchChat } from '../chat/store';
 import { newChatTab, openChat, projectName, projectOf, useChatList, whenReady } from '../chat/keep';
 import { pickMessageFiles } from '../chat/Chat';
@@ -131,7 +131,10 @@ function findItems(q: string, f: Found, close: () => void, max = 60): Item[] {
     run: act(() => (h.kind === 'me' ? goPlace('about-me') : openNotes(h.project, h.kind === 'note' ? h.id : undefined)))
   }));
   const content = (f.hits || []).map((h) => ({ id: 'in-' + h.path, group: 'Inside files', label: h.name, hint: h.snippet, icon: <FileSearch size={16} />, run: act(() => void openPaths([h.path])) }));
-  return [...shown.slice(0, max), ...notes, ...content];
+  // (What the packs add for these words: Personal's saved links, and saving a link or a quick note. First, so
+  // Enter on a pasted address saves it.)
+  const theirs = query ? packFinds(q).map((i) => ({ ...i, run: act(() => void i.run()) })) : [];
+  return [...theirs, ...shown.slice(0, max), ...notes, ...content];
 }
 
 /** What can be added to a project for what was typed. Each row attaches one thing and says so in the chat. */

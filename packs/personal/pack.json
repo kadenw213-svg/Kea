@@ -1,11 +1,15 @@
 {
   "id": "personal",
   "name": "Personal",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "needsCore": ">=0.200.0",
-  "about": "Your own events on Kea's calendar: birthdays, appointments, bills, with reminders.",
+  "about": "Your own events on Kea’s calendar (birthdays, appointments, bills) with reminders, links and quick notes you save from the search bar, and how you like your daily briefing.",
   "defaultOn": true,
   "main": "main/pack.cjs",
+  "ui": "ui/index.tsx",
+  "tools": ["personal"],
+  "prompts": [{ "id": "personal", "file": "prompts/personal.md", "when": "!lean" }],
+  "settings": { "sections": ["personal"], "keys": ["personal."] },
   "dates": true,
   "data": { "machine": true }
 }
