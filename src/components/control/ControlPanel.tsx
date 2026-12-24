@@ -116,7 +116,7 @@ export function ControlPanel() {
       )}
 
       <p className="muted small control-foot">
-        <ShieldCheck size={12} /> A connected app can read the file you have open and change it with the editor’s tools — each change one Ctrl+Z. It never runs on its own: you turn this on, and you can revoke any app or press Stop on the banner at any time. The Claude sidebar and the Encyclopedia are unaffected.
+        <ShieldCheck size={12} /> A connected app can read the file you have open and change it with the editor’s tools — each change one Ctrl+Z. It never runs on its own: you turn this on, and you can revoke any app or press Stop on the banner at any time.
       </p>
     </div>
   );

@@ -2,7 +2,7 @@
   "jurisdiction": "MI",
   "name": "Michigan (Earned Sick Time Act)",
   "status": "unverified",
-  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
   "overtime": null,
   "meal": null,
   "rest": null,
@@ -27,7 +27,7 @@
     "note": "Effective 2025: 1 hour per 30 hours worked; employers with 11 or more employees may cap use at 72 hours a year; small employers have different limits (40 paid hours, and a later start). Needs checking."
   },
   "notes": [
-    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
     "Minor-labor rules here are the federal ones only; state child-labor limits aren't filled in."
   ],
   "source": [

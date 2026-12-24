@@ -55,7 +55,7 @@ test('the checklist: each step, re-checked as things are fixed; never the tables
   assert.equal(v.done, false);
   assert.equal(v.fix, null, 'nothing in the app marks a table checked');
   assert.match(v.text, /official sources/);
-  assert.match(v.text, /KeaS update/);
+  assert.match(v.text, /Kea update/);
   assert.ok(v.sources.some((s) => /irs\.gov/.test(s.url)));
   assert.ok(r.left >= 1);
 

@@ -40,7 +40,7 @@ export function makeRateSealer(key) {
   const ctx = (cid) => sealContext('org_pay_codes', 'rate', [cid]);
   const ctxAt = (cid, from) => sealContext('org_pay_code_rates', 'rate', [cid, from]);
   const opened = (cid, v, c) => {
-    if (!isSealed(v)) throw new Error(`The pay rate of code ${cid} isn't sealed. The organization database may have been changed outside KeaS.`);
+    if (!isSealed(v)) throw new Error(`The pay rate of code ${cid} isn't sealed. The organization database may have been changed outside Kea.`);
     const n = Number(unseal(key, v, c));
     if (!Number.isSafeInteger(n) || n < 0) throw new Error(`The pay rate of code ${cid} doesn't open as an amount.`);
     return n;

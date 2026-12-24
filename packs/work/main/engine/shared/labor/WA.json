@@ -2,7 +2,7 @@
   "jurisdiction": "WA",
   "name": "Washington (paid sick leave, RCW 49.46.210)",
   "status": "unverified",
-  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
   "overtime": null,
   "meal": null,
   "rest": null,
@@ -27,7 +27,7 @@
     "note": "1 hour per 40 hours worked, no yearly cap on accrual; up to 40 unused hours carry over. Use may wait until the 90th day. Seattle and Tacoma have their own rules. Needs checking."
   },
   "notes": [
-    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
     "Minor-labor rules here are the federal ones only; state child-labor limits aren't filled in."
   ],
   "source": [

@@ -1,6 +1,6 @@
 // One model call for the window, on the engines' own providers (the rebuild's Stage 3). A few pipeline steps still
 // run a tool loop of their own in the window with tools the registry doesn't hold (the web agent's pages, a step's
-// give_result, the scout's readers): they send one request and get one answer, in Anthropic's message shapes, from
+// give_result): they send one request and get one answer, in Anthropic's message shapes, from
 // the same code that answers an engine's run (keaAccountEngine.cjs and apiEngine.cjs providerFor). Nothing is chosen
 // here: the caller names the way (`via`), and there is no key, gate or routing of its own. Conversations go through
 // the adapter (adapter.cjs); this goes when those steps do (Stage 12).

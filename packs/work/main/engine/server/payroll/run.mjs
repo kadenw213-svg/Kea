@@ -542,7 +542,7 @@ export function registerRun(c) {
       if (l.net <= 0) continue;
       // A finalized run pays the accounts sealed with it (what was approved); today's deposit settings never count.
       const split = deposits.get(l.personId);
-      if (split == null) { skipped.push({ personId: l.personId, name: l.name, reason: finalized ? 'this run was finalized before KeaS kept its deposit accounts with it: pay by check or build the bank file by hand' : 'no deposit account' }); continue; }
+      if (split == null) { skipped.push({ personId: l.personId, name: l.name, reason: finalized ? 'this run was finalized before Kea kept its deposit accounts with it: pay by check or build the bank file by hand' : 'no deposit account' }); continue; }
       if (!split.length) { skipped.push({ personId: l.personId, name: l.name, reason: 'no deposit account' }); continue; }
       const sum = split.reduce((a, x) => a + x.cents, 0);
       if (sum !== l.net) { skipped.push({ personId: l.personId, name: l.name, reason: 'the stored deposit amounts don’t add up to the net pay' }); continue; }
@@ -550,7 +550,7 @@ export function registerRun(c) {
     }
     const file = buildNacha({ company: { name: bank.name || org.name, id: bank.companyId, originRouting: bank.originRouting, destinationRouting: bank.destinationRouting || bank.originRouting, destinationName: bank.destinationName || '' }, entries, effectiveDate: new Date(payDate + 'T12:00:00Z'), now: new Date(now()) });
     audit(org.id, me.id, 'nacha_file', period.start, { entries: file.entryCount, finalized });
-    return { text: file.text, note: 'Upload this file to your bank. KeaS doesn’t send payments.', filename: `payroll-${period.start}.ach`, period, entryCount: file.entryCount, totalCreditCents: file.totalCreditCents, skipped, finalized, unverified: !finalized, canFinalize: false };
+    return { text: file.text, note: 'Upload this file to your bank. Kea doesn’t send payments.', filename: `payroll-${period.start}.ach`, period, entryCount: file.entryCount, totalCreditCents: file.totalCreditCents, skipped, finalized, unverified: !finalized, canFinalize: false };
   });
 
   // ---------- pay stubs ----------

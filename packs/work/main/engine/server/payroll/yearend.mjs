@@ -9,7 +9,7 @@ const J = (s, d) => { try { return s == null ? d : JSON.parse(s); } catch { retu
 const dollars = (c) => (c / 100).toFixed(2);
 /** SSN/TIN for an export: the last 4 only, unless full numbers were asked for explicitly (fullSsn=1). */
 const ssnFor = (ssn, full) => (!ssn ? '' : full ? ssn : `***-**-${String(ssn).slice(-4)}`);
-const FULL_SSN_WARNING = 'This file has full Social Security numbers. Keep it in the KeaS payroll folder or your filing software, never email it, and delete it once it’s filed.';
+const FULL_SSN_WARNING = 'This file has full Social Security numbers. Keep it in Kea’s payroll folder or your filing software, never email it, and delete it once it’s filed.';
 const m$ = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function registerYearEnd(c) {
@@ -51,7 +51,7 @@ export function registerYearEnd(c) {
         problems: [!pii.ssn && 'no SSN', !pii.address?.line1 && 'no address', !e?.ein && 'employer has no EIN'].filter(Boolean),
       });
     }
-    return { year, rows: out.sort((x, y) => x.name.localeCompare(y.name)), tablesVerified: T.verified, note: 'Box 1 equals gross pay: KeaS has no pre-tax deductions yet. Check every row before filing.' };
+    return { year, rows: out.sort((x, y) => x.name.localeCompare(y.name)), tablesVerified: T.verified, note: 'Box 1 equals gross pay: Kea has no pre-tax deductions yet. Check every row before filing.' };
   }
 
   route('GET', '/v1/yearend/w2', ({ me, org, query }) => {
@@ -159,7 +159,7 @@ export function registerYearEnd(c) {
       const headers = ['name', ...Array.from({ length: 12 }, (_, i) => [`m${i + 1}_line14`, `m${i + 1}_line15`, `m${i + 1}_line16`]).flat()];
       return { raw: { type: 'text/csv; charset=utf-8', filename: `1095c-${year}.csv`, body: toCsv(headers, rows.map((r) => ({ name: r.name, ...Object.fromEntries(r.months.flatMap((m) => [[`m${m.month}_line14`, m.line14], [`m${m.month}_line15`, m.line15 == null ? '' : dollars(m.line15)], [`m${m.month}_line16`, m.line16]])) }))) } };
     }
-    return { year, ale: org.settings.aca?.ale ?? null, fullTimeMonthlyHours: rule.fullTimeMonthlyHours ?? null, rows, note: 'Line 14 defaults to 1H (no offer) until you enter the offer codes. Line 16 fills 2A (not employed) and 2B (not full-time) from the hours KeaS has.' };
+    return { year, ale: org.settings.aca?.ale ?? null, fullTimeMonthlyHours: rule.fullTimeMonthlyHours ?? null, rows, note: 'Line 14 defaults to 1H (no offer) until you enter the offer codes. Line 16 fills 2A (not employed) and 2B (not full-time) from the hours Kea has.' };
   });
   route('POST', '/v1/yearend/aca/months', ({ me, org, body }) => {
     need(me, 'payroll');

@@ -661,9 +661,11 @@ textarea.input {
 }
 
 /* ---------- Toasts ---------- */
+/* (At the top, over the header's empty middle: the bottom of every page is the message box, which a toast must
+   never cover.) */
 .toasts {
   position: fixed;
-  bottom: 24px;
+  top: 10px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;

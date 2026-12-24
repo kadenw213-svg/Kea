@@ -25,7 +25,7 @@ export const METHODS = ['per_hour_worked', 'per_period', 'annual_grant', 'none']
 export function suggestSickPolicy(rules) {
   const s = rules?.sickLeave;
   if (!s || !(s.accrueHoursPer > 0)) return null;
-  const notes = [s.note, 'A suggestion from KeaS’s labor tables, which aren’t verified: check it against the law (and any city or county rule) before you save it.'].filter(Boolean);
+  const notes = [s.note, 'A suggestion from Kea’s labor tables, which aren’t verified: check it against the law (and any city or county rule) before you save it.'].filter(Boolean);
   return {
     name: s.law ? `Paid sick leave (${s.law})` : 'Paid sick leave', kind: 'sick', method: 'per_hour_worked', accrueHours: 1, perHours: s.accrueHoursPer,
     annualMaxHours: s.cap ?? null, capHours: s.balanceCap ?? null, carryoverMax: s.carryoverCap ?? null, waitingDays: 0,
@@ -139,7 +139,7 @@ export function registerLeave(c) {
     need(me, 'manager', 'payroll');
     const rules = c.rulesFor(org);
     const sick = suggestSickPolicy(rules);
-    return { state: org.state, suggestions: sick ? [sick] : [], rule: rules.sickLeave ?? null, verified: false, note: sick ? null : `KeaS has no paid sick leave law for ${org.state || 'your state'}. You can still add a policy of your own.` };
+    return { state: org.state, suggestions: sick ? [sick] : [], rule: rules.sickLeave ?? null, verified: false, note: sick ? null : `Kea has no paid sick leave law for ${org.state || 'your state'}. You can still add a policy of your own.` };
   });
   route('POST', '/v1/pto/policies', ({ me, org, body }) => {
     need(me, 'payroll');
@@ -330,7 +330,7 @@ export function registerLeave(c) {
         e.employeesWithin75Miles != null && { label: `${e.employeesWithin75Miles}+ employees within 75 miles`, met: worksite >= e.employeesWithin75Miles, value: worksite },
       ].filter(Boolean);
     }
-    facts.note = 'These are the numbers KeaS has. Whoever handles leave makes the eligibility decision.';
+    facts.note = 'These are the numbers Kea has. Whoever handles leave makes the eligibility decision.';
     return facts;
   }
   route('GET', '/v1/leave/laws', ({ me, org }) => { need(me, 'manager', 'payroll'); return { laws: c.rulesFor(org).leave || [] }; });

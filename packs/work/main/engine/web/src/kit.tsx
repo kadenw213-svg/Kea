@@ -299,7 +299,7 @@ export function ESign({ name, label = 'Sign', onSign, note }: { name: string; la
   const [busy, setBusy] = useState(false);
   return (
     <div className="pr-sign">
-      <p className="muted small">{note || `To sign, type ${name}’s full name exactly as shown. KeaS records the time and a fingerprint (SHA-256) of what was signed.`}</p>
+      <p className="muted small">{note || `To sign, type ${name}’s full name exactly as shown. Kea records the time and a fingerprint (SHA-256) of what was signed.`}</p>
       <label className="pr-field">
         <span>Type the full name: {name}</span>
         <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />

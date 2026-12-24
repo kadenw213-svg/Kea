@@ -2,7 +2,7 @@
   "jurisdiction": "NY",
   "name": "New York (Paid Sick Leave, Labor Law 196-b)",
   "status": "unverified",
-  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
   "overtime": null,
   "meal": null,
   "rest": null,
@@ -44,7 +44,7 @@
     "note": "1 hour per 30 hours worked. The yearly limit depends on the number of employees (40 or 56 hours); set the cap for your size. New York City has its own Earned Safe and Sick Time Act. Needs checking."
   },
   "notes": [
-    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
     "Minor-labor rules here are the federal ones only; state child-labor limits aren't filled in."
   ],
   "source": [

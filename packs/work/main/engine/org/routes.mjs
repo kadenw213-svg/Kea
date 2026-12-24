@@ -327,7 +327,7 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
     const r = identity.verifyEmail(t.account_id, { by, orgId: o.id }) ?? notFound('Account not found.');
     if (r.already) return { ok: true, already: true, emailVerified: true, verifiedBy: r.verifiedBy };
     audit(me.id, 'account.verify_email', t.account_id, { by, org: o.id, email: r.email ?? null }, ip);
-    notify(t.account_id, 'account', 'Your email is verified', hubOwner ? 'The Kea Hub’s owner verified it.' : `A manager at ${o.name} verified it.`, { data: { orgId: o.id, by } });
+    notify(t.account_id, 'account', 'Your email is verified', hubOwner ? 'The Kea account server’s owner verified it.' : `A manager at ${o.name} verified it.`, { data: { orgId: o.id, by } });
     return { ok: true, already: false, emailVerified: true, verifiedBy: by };
   });
   OR('POST', '/v1/orgs/:id/members/:aid', ({ me, params, body, ip }) => {
@@ -1816,8 +1816,8 @@ export function mountRoutes(core, { R, O = null, classes = false, operator = nul
       if (!approve) shutClasses(o.id);
       audit('owner', approve ? 'owner.org_approve' : 'owner.org_deny', o.id, null, 'local');
       const why = V.str(body.note, 'note', { optional: true, max: 2000 });
-      if (approve) notify(o.created_by, 'org', `${o.name} is approved on the Kea Hub`, 'Your organization is ready. Make join codes for your people in Work mode.', { note: why, data: { orgId: o.id, approved: true } });
-      else notify(o.created_by, 'org', `${o.name} wasn’t approved on the Kea Hub`, 'Organizations can also run their own KeaS server.', { note: why, data: { orgId: o.id, approved: false } });
+      if (approve) notify(o.created_by, 'org', `${o.name} is approved by Kea`, 'Your organization is ready. Make join codes for your people in Work mode.', { note: why, data: { orgId: o.id, approved: true } });
+      else notify(o.created_by, 'org', `${o.name} wasn’t approved by Kea`, 'Organizations can also run their own server.', { note: why, data: { orgId: o.id, approved: false } });
       return { ok: true };
     });
     O('POST', '/owner/orgs/:id/status', ({ params, body }) => {

@@ -10,7 +10,7 @@ type Tab = 'reviews' | 'goals' | 'checkins';
 export function Performance() {
   const [tab, setTab] = useState<Tab>('reviews');
   return (
-    <Page title="Performance" lead="Reviews, goals and check-ins are people’s own words and ratings; KeaS never scores anyone automatically.">
+    <Page title="Performance" lead="Reviews, goals and check-ins are people’s own words and ratings; Kea never scores anyone automatically.">
       <Tabs tabs={[{ id: 'reviews', label: 'Reviews' }, { id: 'goals', label: 'Goals' }, { id: 'checkins', label: 'Check-ins' }]} value={tab} onChange={setTab} />
       {tab === 'reviews' && <Reviews />}
       {tab === 'goals' && <Goals />}

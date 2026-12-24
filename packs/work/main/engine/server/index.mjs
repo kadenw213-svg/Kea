@@ -613,7 +613,7 @@ export function createApp({ dbFile = process.env.KEA_DB || DEFAULT_DB, webDir = 
     // Only requests to this server's own address (DNS rebinding): every mode, the web app's files too.
     if (!ownHost(req.headers.host)) {
       res.writeHead(421, { ...securityHeaders(), 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ error: vaultMode ? 'This payroll vault only answers at its own address on this computer.' : 'This KeaS server only answers at its own address.' }));
+      res.end(JSON.stringify({ error: vaultMode ? 'This payroll vault only answers at its own address on this computer.' : 'This organization server only answers at its own address.' }));
       if (log) console.log(`${new Date().toISOString()} ${req.method} ${url.pathname} 421 ${Date.now() - t0}ms`);
       return;
     }
@@ -704,7 +704,7 @@ export function createApp({ dbFile = process.env.KEA_DB || DEFAULT_DB, webDir = 
      */
     async hubKeyStatus() {
       if (!vaultMode || !vault.initialized()) throw new Error('Set up payroll first.');
-      if (!fixedHubUrl) throw new Error('No Kea Hub is set for payroll on this computer.');
+      if (!fixedHubUrl) throw new Error('No Kea account server is set for payroll on this computer.');
       const keys = await ctx.hub.fetchKeys(fixedHubUrl);
       const pin = vault.setting('hubPin', null);
       const current = keyFingerprint(keys), pinned = pin ? keyFingerprint(pin.keys) : null;
@@ -716,11 +716,11 @@ export function createApp({ dbFile = process.env.KEA_DB || DEFAULT_DB, webDir = 
      */
     async repinHub({ fingerprint } = {}) {
       if (!vaultMode || !vault.initialized()) throw new Error('Set up payroll first.');
-      if (!fixedHubUrl) throw new Error('No Kea Hub is set for payroll on this computer.');
+      if (!fixedHubUrl) throw new Error('No Kea account server is set for payroll on this computer.');
       if (!fingerprint) throw new Error('Check the new key’s fingerprint and confirm it first.');
       const keys = await ctx.hub.fetchKeys(fixedHubUrl);
       const fp = keyFingerprint(keys);
-      if (fp !== String(fingerprint).toUpperCase().trim()) throw new Error('The Kea Hub is now offering a different key from the one you confirmed. Nothing was changed; check the fingerprint again.');
+      if (fp !== String(fingerprint).toUpperCase().trim()) throw new Error('The Kea account server is now offering a different key from the one you confirmed. Nothing was changed; check the fingerprint again.');
       const before = vault.setting('hubPin', null);
       vault.setSetting('hubPin', { url: fixedHubUrl, iss: 'kea-hub', keys, at: iso(now()) });
       audit(h.get('SELECT id FROM orgs LIMIT 1')?.id ?? null, 'keas-app', 'vault_hub_key_pinned', null, { kids: keys.map((k) => k.kid), fingerprint: fp, before: before ? keyFingerprint(before.keys) : null });
@@ -735,6 +735,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // (--demo: the sample workplace and pick-a-person sign-in, for development; `npm run server:dev` and `npm run dev`.)
   const app = createApp({ demo: process.argv.includes('--demo') || process.env.KEAS_DEV_DEMO === '1' });
   const port = await app.listen();
-  console.log(`KeaS workforce server ${VERSION} on http://${HOST}:${port}`);
+  console.log(`Kea organization server ${VERSION} on http://${HOST}:${port}`);
   if (app.setupToken && !app.vault.initialized()) console.log(`To set up this vault, open http://${HOST}:${port}/payroll#setup=${app.setupToken}`);
 }

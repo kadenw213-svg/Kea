@@ -90,7 +90,7 @@ test('M-AAD: a sealed value moved to another row, copied, or replaced with plain
   const r = await call('GET', '/v1/people/p04/profile', pay);
   assert.equal(r.status, 500);
   assert.equal(r.body.damaged, true);
-  assert.match(r.body.error, /changed outside KeaS/);
+  assert.match(r.body.error, /changed outside Kea;/);
   const nacha = await call('GET', '/v1/payrun/nacha', pay);
   assert.notEqual(nacha.status, 200, 'no bank file is made from swapped accounts');
 

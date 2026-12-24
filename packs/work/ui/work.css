@@ -23,11 +23,6 @@
   flex-direction: column;
   gap: 14px;
 }
-.work-title {
-  font-size: 22px;
-  font-weight: 600;
-  margin: 0;
-}
 .work-head {
   display: flex;
   align-items: center;

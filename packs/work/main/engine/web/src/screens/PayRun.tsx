@@ -115,7 +115,7 @@ export function PayRun() {
         </button>
       </div>
       {!run.finalized && run.blockers?.length > 0 && <p className="muted small">Before finalizing: {run.blockers.join(' ')}</p>}
-      <p className="muted small">The direct-deposit file is for your own bank: upload it there. KeaS never holds or sends money.</p>
+      <p className="muted small">The direct-deposit file is for your own bank: upload it there. Kea never holds or sends money.</p>
       <details className="pr-advanced" style={{ marginBottom: 14 }}>
         <summary>Tax and labor tables used</summary>
         <Table

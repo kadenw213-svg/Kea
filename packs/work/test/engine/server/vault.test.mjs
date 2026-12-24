@@ -513,7 +513,7 @@ test('HIGH: before any password or code goes to the Hub, it must sign a fresh no
     const r = await signin();
     assert.equal(r.status, 401);
     assert.equal(r.body.notOurHub, true);
-    assert.match(r.body.error, /couldn’t prove it’s your Kea Hub/);
+    assert.match(r.body.error, /couldn’t prove it’s your Kea account server/);
     assert.equal(hubCalls.filter((c) => c.url === '/v1/auth/login').length, before, 'no password or code was sent to it');
     assert.equal((await call('GET', '/v1/vault/status')).body.locked, true);
   } finally { lookalikeKey = null; }

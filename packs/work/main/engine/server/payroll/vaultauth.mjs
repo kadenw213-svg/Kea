@@ -64,13 +64,13 @@ export function checkLocalStrength(pw, { email, passphrase } = {}) {
   return null;
 }
 
-const LOCAL_OFF = 'Signing in with a local password is turned off. The owner can turn it on in the KeaS app on this computer (Payroll, Advanced).';
+const LOCAL_OFF = 'Signing in with a local password is turned off. The owner can turn it on in Kea on this computer (Payroll, Advanced).';
 const VERIFY_EMAIL = 'Verify your email address in your Kea account first (in the Kea app: Kea account, Verify with Google, or ask your manager to verify it), then open Payroll again.';
 const CODE_NEEDED = 'Enter the two-step code from your authenticator app.';
 const CODE_USED = 'That two-step code was already used or has expired. Wait for the next one and try again.';
 // (On a KeaS server PC there are no passwords to relay: Kea accounts sign in at KeaC.)
-const VIA_APP = 'Payroll signs in through the KeaS app on this computer, with your Kea account. Open Payroll from KeaS.';
-const LOCAL_HUB_UP ='The Kea Hub can be reached, so sign in with your Kea Hub account. A local password only works while the Hub can’t be reached.';
+const VIA_APP = 'Payroll signs in through Kea on this computer, with your Kea account. Open Payroll from Kea.';
+const LOCAL_HUB_UP ='The Kea account server can be reached, so sign in with your Kea account. A local password only works while the account server can’t be reached.';
 const isLoopback = (ip) => !ip || ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 
 export function registerVaultAuth(c) {
@@ -141,7 +141,7 @@ export function registerVaultAuth(c) {
     if (!user || who.email !== user.email || (user.hub_sub && user.hub_sub !== who.sub)) return null;
     if (!user.hub_sub) {
       // Linking an account for the first time: only one whose email the Hub has verified.
-      if (!who.emailVerified) throw new HttpError(403, 'Verify your email address in your Kea Hub account first (Verify with Google, or ask your manager to verify it), then sign in here.');
+      if (!who.emailVerified) throw new HttpError(403, 'Verify your email address in your Kea account first (Verify with Google, or ask your manager to verify it), then sign in here.');
       h.run('UPDATE vault_users SET hub_sub = ? WHERE id = ?', who.sub, user.id);
     }
     if (!pin()) savePin(who.keys);
@@ -151,7 +151,7 @@ export function registerVaultAuth(c) {
   // Setting up: only from the KeaS app's own payroll window, which got the one-time token when the app started this
   // server. Anything else on this PC that finds the port before the owner does can't claim the empty vault.
   const sameSecret = (a, b) => timingSafeEqual(createHash('sha256').update(String(a ?? '')).digest(), createHash('sha256').update(String(b ?? '')).digest());
-  const checkSetupToken = (given) => { if (c.setupToken && !sameSecret(given, c.setupToken)) throw new HttpError(403, 'Set up payroll from the Payroll window in the KeaS app on this computer.'); };
+  const checkSetupToken = (given) => { if (c.setupToken && !sameSecret(given, c.setupToken)) throw new HttpError(403, 'Set up payroll from the Payroll window in Kea on this computer.'); };
 
   /**
    * The key to send the password to on first setup. The Hub on this PC: its own key file (c.hubTrustKeys). A Hub on
@@ -163,16 +163,16 @@ export function registerVaultAuth(c) {
     if (own?.length) return own;
     if (!c.setupToken) return null;
     const want = String(confirmed ?? '').toUpperCase().trim();
-    if (!want) throw new HttpError(409, 'Compare the Kea Hub’s key fingerprint with the one on the Hub’s PC and confirm it first.', { confirmHubKey: true });
+    if (!want) throw new HttpError(409, 'Compare the Kea account server’s key fingerprint with the one on the account server’s PC and confirm it first.', { confirmHubKey: true });
     const keys = await hub.fetchKeys(hubUrl()).catch((e) => { throw hubError(e, null); });
-    if (keyFingerprint(keys) !== want) throw new HttpError(409, 'The Kea Hub is now offering a different key from the one you confirmed. Nothing was sent to it; check the fingerprint again.', { confirmHubKey: true, hubKeyChanged: true });
+    if (keyFingerprint(keys) !== want) throw new HttpError(409, 'The Kea account server is now offering a different key from the one you confirmed. Nothing was sent to it; check the fingerprint again.', { confirmHubKey: true, hubKeyChanged: true });
     return keys;
   }
   route('GET', '/v1/vault/setup-hub-key', async ({ query }) => {
     if (c.mode !== 'vault') throw new HttpError(404, 'not found');
     if (vault.initialized()) throw new HttpError(409, 'This vault is already set up.');
     checkSetupToken(query.token);
-    if (!hubUrl()) throw new HttpError(409, 'No Kea Hub is set for payroll on this computer.');
+    if (!hubUrl()) throw new HttpError(409, 'No Kea account server is set for payroll on this computer.');
     if (c.hubTrustKeys?.()?.length) return { url: hubUrl(), ownHub: true, fingerprint: keyFingerprint(c.hubTrustKeys()) };
     try { return { url: hubUrl(), ownHub: false, fingerprint: keyFingerprint(await hub.fetchKeys(hubUrl())) }; } catch (e) { throw hubError(e, null); }
   }, { auth: false, open: true });
@@ -181,7 +181,7 @@ export function registerVaultAuth(c) {
     if (c.mode !== 'vault') throw new HttpError(404, 'not found');
     if (vault.initialized()) throw new HttpError(409, 'This vault is already set up. Sign in instead.');
     checkSetupToken(body.setupToken);
-    if (body.hubUrl !== undefined) bad('The Kea Hub for payroll is set in the KeaS app on this computer, not here.');
+    if (body.hubUrl !== undefined) bad('The Kea account server for payroll is set in Kea on this computer, not here.');
     const passphrase = V.str(body.passphrase, 'passphrase', { min: 12, max: 500 });
     const o = body.org || {}, a = body.admin || {}, s = body.signIn || {};
     const email = V.str(a.email, 'email', { min: 3, max: 200 }).trim().toLowerCase();
@@ -198,13 +198,13 @@ export function registerVaultAuth(c) {
       const trust = await setupTrust(s.hubKeyFingerprint);
       try { who = await hub.signIn(hubUrl(), { email, password: String(s.password ?? ''), code: s.code ? String(s.code) : undefined }, { trust }); }
       catch (e) { if (e instanceof HubRefused && (e.status === 401 || e.status === 403)) throw new HttpError(401, e.message); throw hubError(e, null); }
-      if (who.email !== email) bad('That Kea Hub account has a different email.');
-      if (!who.emailVerified) throw new HttpError(403, 'Verify your email address in your Kea Hub account first (Verify with Google, or ask your manager to verify it), then set up payroll.');
+      if (who.email !== email) bad('That Kea account has a different email.');
+      if (!who.emailVerified) throw new HttpError(403, 'Verify your email address in your Kea account first (Verify with Google, or ask your manager to verify it), then set up payroll.');
       hubSub = who.sub; keys = who.keys;
       if (s.localPassword) { if (!localOn()) throw new HttpError(403, LOCAL_OFF); localPw = strong(s.localPassword); }
     } else {
       if (!localOn()) throw new HttpError(403, LOCAL_OFF);
-      if (await hub.reachable(hubUrl())) throw new HttpError(409, 'The Kea Hub can be reached, so set up payroll with your Kea Hub account.');
+      if (await hub.reachable(hubUrl())) throw new HttpError(409, 'The Kea account server can be reached, so set up payroll with your Kea account.');
       localPw = strong(s.password);
     }
     const pid = createVault({ passphrase, keys, o, state, tz, name, email, hubSub, localPw, mode });
@@ -236,7 +236,7 @@ export function registerVaultAuth(c) {
     try { return hub.verifyWith(keys, String(hubToken || ''), { iss }); }
     catch (e) {
       if (e instanceof HubRefused && e.extra?.hubKeyChanged) throw new HttpError(401, KEY_CHANGED, { hubKeyChanged: true });
-      throw new HttpError(401, 'Payroll couldn’t confirm your Kea sign-in with the Kea Hub it trusts. Sign out of KeaS and in again.');
+      throw new HttpError(401, 'Payroll couldn’t confirm your Kea sign-in with the Kea account server it trusts. Sign out of Kea and in again.');
     }
   }
   /** The admin a verified grant belongs to (linking the Hub account the first time, as the HTTP sign-in does). */
@@ -255,7 +255,7 @@ export function registerVaultAuth(c) {
     /** The Hub's key fingerprint to confirm before setting up with a Hub on another PC (none needed for this PC's own). */
     async setupKey() {
       if (vault.initialized()) throw new HttpError(409, 'This vault is already set up.');
-      if (!hubUrl()) throw new HttpError(409, 'No Kea Hub is set for payroll on this computer.');
+      if (!hubUrl()) throw new HttpError(409, 'No Kea account server is set for payroll on this computer.');
       const own = c.hubTrustKeys?.();
       if (own?.length) return { url: hubUrl(), ownHub: true, fingerprint: keyFingerprint(own) };
       try { return { url: hubUrl(), ownHub: false, fingerprint: keyFingerprint(await hub.fetchKeys(hubUrl())) }; } catch (e) { throw hubError(e, null); }
@@ -270,7 +270,7 @@ export function registerVaultAuth(c) {
       try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch { bad('unknown time zone'); }
       const iss = c.serverIssuer?.() || null;
       const own = c.hubTrustKeys?.();
-      if (iss && !own?.length) throw new HttpError(409, 'Payroll can’t read this KeaS server’s key from its data folder. Restart KeaS and try again.');
+      if (iss && !own?.length) throw new HttpError(409, 'Payroll can’t read this organization server’s key from its data folder. Restart Kea and try again.');
       const keys = iss ? own : (await setupTrust(hubKeyFingerprint)) || (await hub.fetchKeys(hubUrl()).catch((e) => { throw hubError(e, null); }));
       const p = verifyGrant(hubToken, keys, iss || ISSUER);
       if (p.ev !== true) throw new HttpError(403, VERIFY_EMAIL);
@@ -424,7 +424,7 @@ export function registerVaultAuth(c) {
     return { ok: true, localPassword: true };
   });
   // (The Hub address can't be changed over HTTP: the KeaS app on this computer sets it.)
-  route('POST', '/v1/vault/hub-url', () => { throw new HttpError(410, 'The Kea Hub for payroll is set in the KeaS app on this computer.'); });
+  route('POST', '/v1/vault/hub-url', () => { throw new HttpError(410, 'The Kea account server for payroll is set in Kea on this computer.'); });
 
   // Org-wide payroll settings (each key validated).
   route('GET', '/v1/org/settings', ({ me, org }) => { need(me, 'manager', 'payroll'); return { settings: org.settings, org: { name: org.name, state: org.state, tz: org.tz, payFrequency: org.payFrequency, payPeriodAnchor: org.payPeriodAnchor, futaExempt: org.futaExempt, sutaRate: org.sutaRate }, vault: c.mode === 'vault' ? { idleLockMinutes: idleMinutes() } : null }; });

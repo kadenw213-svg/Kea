@@ -2,7 +2,7 @@
   "jurisdiction": "MD",
   "name": "Maryland (Healthy Working Families Act)",
   "status": "unverified",
-  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
   "overtime": null,
   "meal": null,
   "rest": null,
@@ -27,7 +27,7 @@
     "note": "1 hour per 30 hours worked; an employer may cap accrual at 40 hours a year, use at 64 hours a year and the balance at 64 hours. Paid for employers with 15 or more employees, unpaid below that. Needs checking."
   },
   "notes": [
-    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
     "Minor-labor rules here are the federal ones only; state child-labor limits aren't filled in."
   ],
   "source": [

@@ -2,7 +2,7 @@
   "jurisdiction": "CA",
   "name": "California (Labor Code 510, IWC wage orders, Healthy Workplaces Healthy Families Act)",
   "status": "unverified",
-  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
   "overtime": {
     "weeklyHours": 40,
     "dailyHours": 8,
@@ -23,14 +23,14 @@
     "afterHours": 5,
     "minutes": 30,
     "paid": false,
-    "note": "A 30-minute meal period before the end of the fifth hour (a second after 10 h). The premium for a missed meal period (one extra hour of pay at the regular rate per workday) isn't worked out by KeaS yet. Needs checking."
+    "note": "A 30-minute meal period before the end of the fifth hour (a second after 10 h). The premium for a missed meal period (one extra hour of pay at the regular rate per workday) isn't worked out by Kea yet. Needs checking."
   },
   "rest": {
     "perHours": 4,
     "minutes": 10,
     "paid": true,
     "missedPremium": false,
-    "note": "10 paid minutes per 4 hours or major fraction. California's premium for a missed rest break is one extra hour of pay per workday, not the 10 minutes; KeaS flags missed breaks but doesn't pay that premium yet. Needs checking."
+    "note": "10 paid minutes per 4 hours or major fraction. California's premium for a missed rest break is one extra hour of pay per workday, not the 10 minutes; Kea flags missed breaks but doesn't pay that premium yet. Needs checking."
   },
   "minors": null,
   "minimumWage": {
@@ -53,7 +53,7 @@
     "note": "1 hour per 30 hours worked. As amended in 2024 (SB 616): an employer may cap use at 40 hours (5 days) a year and the balance at 80 hours (10 days), or front-load 40 hours. Use may wait until the 90th day of employment. Local ordinances (for example San Francisco, Los Angeles) can require more. Needs checking."
   },
   "notes": [
-    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
     "Minor-labor rules here are the federal ones only; state child-labor limits aren't filled in."
   ],
   "source": [

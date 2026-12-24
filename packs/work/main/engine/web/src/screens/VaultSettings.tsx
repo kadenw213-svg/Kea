@@ -16,14 +16,14 @@ export function VaultSettings() {
       {mode === 'vault' && (
         <section className="pr-section">
           <h2>The vault</h2>
-          <p className="muted">SSNs, bank details, tax forms and documents are encrypted (AES-256-GCM) with a key made from the vault passphrase. The key is only in memory while the vault is open. Payroll data never goes to the Hub.</p>
+          <p className="muted">SSNs, bank details, tax forms and documents are encrypted (AES-256-GCM) with a key made from the vault passphrase. The key is only in memory while the vault is open. Payroll data never goes to your Kea account.</p>
           <div className="pr-row">
             <button className="btn" onClick={() => setDlg('pass')}>
               <Lock size={15} /> Change the passphrase
             </button>
             {users.data?.localSignIn && (
               <button className="btn" onClick={() => setDlg('local')}>
-                Local password (for when the Hub can’t be reached)
+                Local password (for when your Kea account can’t be reached)
               </button>
             )}
           </div>
@@ -33,13 +33,13 @@ export function VaultSettings() {
           ) : (
             <>
               <p className="muted small">
-                Kea Hub: {users.data.hubUrl || 'not set'}. The Hub, its signing key and whether local passwords may be used are set in the KeaS app on this computer.
+                People sign in with their Kea account and the vault passphrase. Kea account server: {users.data.hubUrl || 'not set'}.
               </p>
               <Table
                 cols={[
                   { key: 'name', label: 'Person' },
                   { key: 'email', label: 'Email' },
-                  { key: 'hubLinked', label: 'Kea Hub', render: (u: any) => (u.hubLinked ? <Tag tone="ok">Linked</Tag> : 'Links at first sign-in') },
+                  { key: 'hubLinked', label: 'Kea account', render: (u: any) => (u.hubLinked ? <Tag tone="ok">Linked</Tag> : 'Links at first sign-in') },
                   { key: 'localPassword', label: 'Local password', render: (u: any) => (u.localPassword ? 'Set' : '—') },
                   { key: 'lastLogin', label: 'Last sign-in', render: (u: any) => (u.lastLogin ? new Date(u.lastLogin).toLocaleString() : '—') },
                   ...(owner ? [{ key: 'rm', label: '', render: (u: any) => (u.personId !== me?.id ? <button className="btn sm" onClick={async () => (await act(api('POST', `/v1/vault/users/${u.id}/delete`), 'Removed.')) && users.reload()}>Remove</button> : null) }] : [])
@@ -78,11 +78,11 @@ export function VaultSettings() {
             }}
             fields={[
               { name: 'name', label: 'Organization name', required: true },
-              { name: 'mileageRateCents', label: 'Mileage rate (per mile)', type: 'money', help: 'Set your own rate; KeaS doesn’t assume one.' },
+              { name: 'mileageRateCents', label: 'Mileage rate (per mile)', type: 'money', help: 'Set your own rate; Kea doesn’t assume one.' },
               { name: 'groupHealthPlan', label: 'We have a group health plan (COBRA reminders)', type: 'checkbox' },
               { name: 'ale', label: 'We’re an applicable large employer (ACA forms)', type: 'checkbox' },
               { name: 'state', label: 'State where people work (two letters)', required: true },
-              { name: 'workCity', label: 'City or county where people work', help: 'Local rules KeaS knows, like a city minimum wage, follow it.' },
+              { name: 'workCity', label: 'City or county where people work', help: 'Local rules Kea knows, like a city minimum wage, follow it.' },
               { name: 'sutaRate', label: 'State unemployment rate (for example 0.0305)', type: 'number', step: '0.0001', help: 'The rate on your state’s rate notice.' },
               { name: 'futaExempt', label: '501(c)(3): exempt from FUTA', type: 'checkbox', advanced: true },
               { name: 'receiptRequiredCents', label: 'Receipts needed from', type: 'money', advanced: true },
@@ -139,7 +139,7 @@ export function VaultSettings() {
         <FormDialog
           title="Local password"
           onClose={() => setDlg(null)}
-          fields={[{ name: 'password', label: 'Password for signing in when the Hub can’t be reached (16+ characters)', type: 'password', required: true, help: 'Only works while the Kea Hub can’t be reached, and still needs the vault passphrase.' }]}
+          fields={[{ name: 'password', label: 'Password for signing in when your Kea account can’t be reached (16+ characters)', type: 'password', required: true, help: 'Only works while your Kea account can’t be reached, and still needs the vault passphrase.' }]}
           onSubmit={async (v) => (await act(api('POST', '/v1/vault/local-password', v), 'Saved.')) && (setDlg(null), users.reload())}
         />
       )}
@@ -149,9 +149,9 @@ export function VaultSettings() {
           onClose={() => setDlg(null)}
           fields={[
             { name: 'personId', label: 'Person', type: 'select', required: true, options: people.map((p) => ({ value: p.id, label: p.name })) },
-            { name: 'email', label: 'Their Kea Hub email', type: 'email', required: true }
+            { name: 'email', label: 'Their Kea account email', type: 'email', required: true }
           ]}
-          onSubmit={async (v) => (await act(api('POST', '/v1/vault/users', v), 'They can sign in with their Kea Hub account and the passphrase.')) && (setDlg(null), users.reload())}
+          onSubmit={async (v) => (await act(api('POST', '/v1/vault/users', v), 'They can sign in with their Kea account and the passphrase.')) && (setDlg(null), users.reload())}
         />
       )}
     </Page>

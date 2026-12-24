@@ -20,7 +20,7 @@ type Made = 'doc' | 'sheet' | 'slides' | 'video' | 'code';
 const KIND_NAME: Record<Made, string> = { doc: 'document', sheet: 'spreadsheet', slides: 'presentation', video: 'video project', code: 'text or code file' };
 const PLACES = new Set(['chat', 'files', 'calendar', 'alerts', 'notes', 'about-me', 'scholar', 'work', 'studio']);
 
-// The file each Claude page last made or opened: when Claude finishes, the chat hands off to it (ClaudePage.tsx).
+// The file each Claude page last made or opened: when Claude finishes, the chat hands off to it.
 const lastFile = new Map<string, string>();
 /** The file a chat should continue in, if Claude made or opened one (taken once). */
 export function takeHandoff(chatId: string): string | null {

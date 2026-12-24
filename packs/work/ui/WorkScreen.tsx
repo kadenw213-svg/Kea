@@ -68,7 +68,6 @@ export function WorkScreen() {
     return (
       <div className="work">
         <div className="work-inner wk-narrow">
-          <h1 className="work-title">Work</h1>
           <NeedsOnline what="Work shows your organizations: schedules, availability, certs and classes" />
         </div>
       </div>
@@ -84,7 +83,6 @@ export function WorkScreen() {
     <div className="work">
       <div className="work-inner">
         <header className="work-head">
-          <h1 className="work-title">Work</h1>
           <div className="work-orgs">
             {(orgs ?? []).map((o) => (
               <button key={o.id} className={`wk-pick ${o.id === orgId ? 'on' : ''}`} title={o.offline ? 'Its computer is offline' : undefined} onClick={() => go(o.id)}>

@@ -45,7 +45,7 @@ export function Setup() {
                 {s.rules.map((r: any) => (
                   <li key={r.name}>
                     {r.name}
-                    {r.note ? `: ${r.note}` : ''} {r.have ? (r.verified ? <Tag tone="ok">Checked</Tag> : <Tag tone="warn">Not checked yet</Tag>) : <Tag tone="bad">KeaS doesn’t have this</Tag>}
+                    {r.note ? `: ${r.note}` : ''} {r.have ? (r.verified ? <Tag tone="ok">Checked</Tag> : <Tag tone="warn">Not checked yet</Tag>) : <Tag tone="bad">Kea doesn’t have this</Tag>}
                   </li>
                 ))}
               </ul>

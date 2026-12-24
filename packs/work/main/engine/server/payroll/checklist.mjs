@@ -41,9 +41,9 @@ export function payrollChecklist(c, org) {
   const laborFiles = T.list.filter((t) => t.key.startsWith('labor:') && !t.missing).map((t) => ({ name: t.name, verified: !!t.verified, note: t.verified ? `Checked for ${year}.` : 'Not verified: a suggestion until it’s checked against the official sources.' }));
   for (const f of laborFiles) rulesList.push({ name: f.name, have: true, verified: f.verified, note: f.note, labor: true });
   const missing = have.filter((t) => !t.have).map((t) => t.name);
-  const cityNote = s.workCity && !local ? ` KeaS has no ${s.workCity} rules${places.length ? ` (it knows ${places.join(', ')})` : ''}: check whether your city or county has its own minimum wage or leave rules.` : '';
+  const cityNote = s.workCity && !local ? ` Kea has no ${s.workCity} rules${places.length ? ` (it knows ${places.join(', ')})` : ''}: check whether your city or county has its own minimum wage or leave rules.` : '';
   steps.push(step('rules', `Rules for ${T.state?.label || org.state || 'your state'}`, org.state && !missing.length,
-    missing.length ? `KeaS doesn’t have: ${missing.join(', ')}. Those taxes aren’t worked out for you.${cityNote}` : `KeaS has the federal and ${org.state} tables.${cityNote}`,
+    missing.length ? `Kea doesn’t have: ${missing.join(', ')}. Those taxes aren’t worked out for you.${cityNote}` : `Kea has the federal and ${org.state} tables.${cityNote}`,
     { view: 'settings' }, { rules: rulesList }));
 
   // 3. The tables checked for the pay year (never done by anyone in the app: see the text).
@@ -52,7 +52,7 @@ export function payrollChecklist(c, org) {
   const laborUnverified = laborFiles.filter((f) => !f.verified).map((f) => f.name);
   steps.push(step('verified', `Tax tables and labor rules checked for ${year}`, T.verified,
     T.verified ? `The ${year} tables are checked against the official sources.`
-      : `A pay run can be reviewed but not finalized until the ${year} federal and ${org.state || 'state'} tables are checked line by line against the official sources (the IRS’s Publication 15-T, the state’s withholding guide)${laborUnverified.length ? `, and the labor rules (${laborUnverified.join(', ')}: overtime, double time, sick leave) against the labor department’s` : ''}. The KeaS maintainers do that check and send the checked tables in a KeaS update; nobody can mark a table checked inside KeaS. Keep KeaS updated.`,
+      : `A pay run can be reviewed but not finalized until the ${year} federal and ${org.state || 'state'} tables are checked line by line against the official sources (the IRS’s Publication 15-T, the state’s withholding guide)${laborUnverified.length ? `, and the labor rules (${laborUnverified.join(', ')}: overtime, double time, sick leave) against the labor department’s` : ''}. The Kea maintainers do that check and send the checked tables in a Kea update; nobody can mark a table checked inside Kea. Keep Kea updated.`,
     null, { blocking: true, sources: [...sources, ...laborSources], laborUnverified }));
 
   // 4. The employer: legal name, EIN and the company bank account (the bank file needs it).
@@ -91,9 +91,9 @@ export function payrollChecklist(c, org) {
   const sickPolicies = h.get("SELECT COUNT(*) AS n FROM pto_policies WHERE org_id = ? AND kind = 'sick' AND active = 1", org.id).n;
   if (sickSuggestion) steps.push(step('sickLeave', 'Paid sick leave policy', sickPolicies > 0,
     sickPolicies ? `${sickPolicies} sick leave polic${sickPolicies === 1 ? 'y' : 'ies'}. Check ${sickPolicies === 1 ? 'it' : 'them'} against the law: ${sickSuggestion.why}`
-      : `${org.state} law: ${sickSuggestion.why} KeaS suggests a policy from that; check it (the tables aren’t verified, and limits often depend on how many people you employ), then save it.`,
+      : `${org.state} law: ${sickSuggestion.why} Kea suggests a policy from that; check it (the tables aren’t verified, and limits often depend on how many people you employ), then save it.`,
     { view: 'timeoff', tab: 'policies', suggest: 'sick' }, { suggestion: sickSuggestion }));
-  else steps.push(step('sickLeave', 'Paid sick leave policy', true, `KeaS has no paid sick leave law for ${org.state || 'your state'}. You can add a policy of your own under Time off.`, { view: 'timeoff', tab: 'policies' }, { optional: true }));
+  else steps.push(step('sickLeave', 'Paid sick leave policy', true, `Kea has no paid sick leave law for ${org.state || 'your state'}. You can add a policy of your own under Time off.`, { view: 'timeoff', tab: 'policies' }, { optional: true }));
 
   // 7. Who approves: timecards need someone other than the person (a manager, or the owner).
   const managers = people.filter((p) => (p.roles || []).includes('manager')).length;

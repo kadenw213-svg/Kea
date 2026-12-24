@@ -12,7 +12,7 @@ export function YearEnd() {
   const [tab, setTab] = useState<Tab>('w2');
   const [year, setYear] = useState(String(new Date().getMonth() < 6 ? thisYear - 1 : thisYear));
   return (
-    <Page title="Year-end forms" lead="Built from finalized pay runs plus amounts imported from your old system. KeaS prepares the data; you file it.">
+    <Page title="Year-end forms" lead="Built from finalized pay runs plus amounts imported from your old system. Kea prepares the data; you file it.">
       <Tabs tabs={[{ id: 'w2', label: 'W-2' }, { id: '1099', label: '1099-NEC' }, { id: 'aca', label: 'ACA 1095-C' }]} value={tab} onChange={setTab} />
       <div className="pr-row">
         <select className="pr-input" value={year} onChange={(e) => setYear(e.target.value)} aria-label="Tax year">
@@ -35,7 +35,7 @@ function FullSsn({ on, set, what }: { on: boolean; set: (v: boolean) => void; wh
       <input
         type="checkbox"
         checked={on}
-        onChange={(e) => set(e.target.checked && window.confirm(`Include full ${what} in the CSV? Only do this for filing software that needs them. The file will have every full number in it: keep it in the KeaS payroll folder, never email it, and delete it once it’s filed.`))}
+        onChange={(e) => set(e.target.checked && window.confirm(`Include full ${what} in the CSV? Only do this for filing software that needs them. The file will have every full number in it: keep it in the payroll folder, never email it, and delete it once it’s filed.`))}
       />{' '}
       Include full {what} (otherwise only the last 4)
     </label>

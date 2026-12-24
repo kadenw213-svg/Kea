@@ -142,7 +142,7 @@ test('the real built web app is served with the CSP', { skip: built ? false : 'w
     assert.equal(r.status, 200);
     assert.match(r.headers.get('content-security-policy') || '', /default-src 'self'/);
     const html = await r.text();
-    assert.match(html, /KeaS/);
+    assert.match(html, /Kea Payroll/);
     const m = /src="(\/assets\/[^"]+\.js)"/.exec(html);
     assert.ok(m, 'index.html references a hashed script');
     const js = await fetch(`http://127.0.0.1:${p}${m[1]}`);

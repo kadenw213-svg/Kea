@@ -35,7 +35,7 @@ export function Import() {
   };
   const k = KINDS.find((x) => x.id === kind)!;
   return (
-    <Page title="Import" lead="Switching to KeaS, even mid-year: export CSV files from your old payroll system and bring them in. You see every row before anything is saved.">
+    <Page title="Import" lead="Switching to Kea, even mid-year: export CSV files from your old payroll system and bring them in. You see every row before anything is saved.">
       <div className="pr-grid">
         <label className="pr-field">
           <span>What</span>
@@ -95,7 +95,7 @@ export function Import() {
       {preview && (
         <>
           <h2 className="work-h2">Columns</h2>
-          <p className="muted small">KeaS matched these columns by name. Change any that are wrong, then preview again.</p>
+          <p className="muted small">Kea matched these columns by name. Change any that are wrong, then preview again.</p>
           <div className="pr-grid">
             {preview.fields.map((f: string) => (
               <label key={f} className="pr-field">

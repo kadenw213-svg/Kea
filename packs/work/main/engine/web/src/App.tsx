@@ -181,8 +181,8 @@ function Offline() {
   return (
     <div className="center-fill work-empty">
       <TriangleAlert size={28} />
-      <h2>Can’t reach your workplace’s server</h2>
-      <p className="muted">Your schedule and timecards live on your workplace’s KeaS server. Check your connection, or ask whoever runs it.</p>
+      <h2>Can’t reach your organization’s computer</h2>
+      <p className="muted">Your schedule and timecards are kept on your organization’s computer. Check your connection, or ask whoever runs it.</p>
       <button className="btn primary" onClick={() => useWork.getState().set({ status: null })}>
         <RefreshCw size={16} /> Try again
       </button>
@@ -236,18 +236,18 @@ function VaultSetup() {
   }, [vault?.hubUrl, token]);
   const confirmKey = !local && !!hubKey && !hubKey.ownHub;
   const fields: Field[] = [
-    ...(confirmKey ? [{ name: 'hubKeyOk', label: 'This fingerprint matches the one shown on the Hub’s PC', type: 'checkbox', required: true } as Field] : []),
+    ...(confirmKey ? [{ name: 'hubKeyOk', label: 'This fingerprint matches the one shown on the server’s computer', type: 'checkbox', required: true } as Field] : []),
     { name: 'orgName', label: 'Organization', required: true },
     { name: 'state', label: 'State (two letters)', required: true, placeholder: 'CO' },
     { name: 'tz', label: 'Time zone', type: 'select', required: true, options: TIME_ZONES.map((z) => ({ value: z, label: z.split('/')[1].replace('_', ' ') })) },
     { name: 'name', label: 'Your name', required: true },
-    { name: 'email', label: local ? 'Your email' : 'Your Kea Hub email', type: 'email', required: true },
-    { name: 'password', label: local ? 'A local password (16+ characters; a few unrelated words work well)' : 'Your Kea Hub password', type: 'password', required: true },
+    { name: 'email', label: local ? 'Your email' : 'Your Kea account email', type: 'email', required: true },
+    { name: 'password', label: local ? 'A local password (16+ characters; a few unrelated words work well)' : 'Your Kea account password', type: 'password', required: true },
     { name: 'passphrase', label: 'Vault passphrase (12+ characters)', type: 'password', required: true, help: 'Encrypts SSNs, bank details and documents. It can’t be recovered if it’s lost, so keep it somewhere safe.' },
     { name: 'passphrase2', label: 'Vault passphrase again', type: 'password', required: true },
     // (The code last, so it doesn't run out while the passphrases are typed.)
     ...(!local ? [{ name: 'code', label: 'Two-step code (if you use one)', placeholder: '123456' } as Field] : []),
-    ...(!local && vault?.localSignIn ? [{ name: 'localPassword', label: 'Local password for when the Hub can’t be reached (16+ characters)', type: 'password', advanced: true, help: 'Only works while the Kea Hub can’t be reached, and still needs the vault passphrase.' } as Field] : []),
+    ...(!local && vault?.localSignIn ? [{ name: 'localPassword', label: 'Local password for when your Kea account can’t be reached (16+ characters)', type: 'password', advanced: true, help: 'Only works while your Kea account can’t be reached, and still needs the vault passphrase.' } as Field] : []),
     { name: 'payPeriodAnchor', label: 'First day of a pay period', type: 'date', advanced: true, help: 'Biweekly periods count from this day. Default: this week’s Sunday.' },
     { name: 'futaExempt', label: '501(c)(3): exempt from FUTA', type: 'checkbox', advanced: true },
     { name: 'sutaRate', label: 'State unemployment rate (for example 0.0305)', type: 'number', step: '0.0001', advanced: true }
@@ -255,16 +255,16 @@ function VaultSetup() {
   return (
     <>
       <h1>Set up payroll on this computer</h1>
-      <p className="muted">Payroll keeps SSNs, bank details, tax forms and pay runs on this computer only, encrypted with a passphrase you choose. None of it goes to the Hub.</p>
-      <p className="muted small">Kea Hub: {vault?.hubUrl || 'not set'} (set in the KeaS app on this computer).</p>
+      <p className="muted">Payroll keeps SSNs, bank details, tax forms and pay runs on this computer only, encrypted with a passphrase you choose. None of it goes to your Kea account or anywhere else.</p>
+      <p className="muted small">Kea account server: {vault?.hubUrl || 'not set'}.</p>
       {vault?.localSignIn && (
         <label className="pr-check">
-          <input type="checkbox" checked={local} onChange={(e) => setLocal(e.target.checked)} /> Use a local account (only while the Kea Hub can’t be reached)
+          <input type="checkbox" checked={local} onChange={(e) => setLocal(e.target.checked)} /> Use a local account (only while your Kea account can’t be reached)
         </label>
       )}
       {confirmKey && (
         <p className="muted small">
-          Kea Hub key fingerprint: <code>{hubKey?.fingerprint}</code>. On the Hub’s PC, run <code>node hub/owner.mjs key-fingerprint</code> or open KeaS (Payroll, Advanced) and compare.
+          Kea account server key fingerprint: <code>{hubKey?.fingerprint}</code>. Compare it with the one shown on the computer that runs that server before you go on.
         </p>
       )}
       {err && <div className="work-banner warn">{err}</div>}
@@ -276,7 +276,7 @@ function VaultSetup() {
         onSubmit={async (v) => {
           setErr(null);
           if (v.passphrase !== v.passphrase2) return setErr('The two passphrases don’t match.');
-          if (confirmKey && !v.hubKeyOk) return setErr('Compare the Kea Hub’s key fingerprint first.');
+          if (confirmKey && !v.hubKeyOk) return setErr('Compare the Kea account server’s key fingerprint first.');
           try {
             await api('POST', '/v1/vault/setup', {
               setupToken: token,
@@ -287,7 +287,7 @@ function VaultSetup() {
             });
             useWork.getState().set({ status: null, error: null });
           } catch (e: any) {
-            setErr(e instanceof ApiError && e.status === 503 ? `${e.message} Check that the Kea Hub is running.` : e.message);
+            setErr(e instanceof ApiError && e.status === 503 ? `${e.message} Check that you’re online.` : e.message);
           }
         }}
       />
@@ -300,8 +300,8 @@ function VaultSignIn() {
   const [local, setLocal] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const fields: Field[] = [
-    { name: 'email', label: local ? 'Email' : 'Kea Hub email', type: 'email', required: true },
-    { name: 'password', label: local ? 'Local password' : 'Kea Hub password', type: 'password', required: true },
+    { name: 'email', label: local ? 'Email' : 'Kea account email', type: 'email', required: true },
+    { name: 'password', label: local ? 'Local password' : 'Kea account password', type: 'password', required: true },
     { name: 'passphrase', label: 'Vault passphrase', type: 'password', required: true },
     // (The code last, so it doesn't run out while the passphrase is typed.)
     ...(!local ? [{ name: 'code', label: 'Two-step code (if you use one)' } as Field] : [])
@@ -309,7 +309,7 @@ function VaultSignIn() {
   return (
     <>
       <h1>Sign in to payroll</h1>
-      <p className="muted">{vault?.org ? `${vault.org}. ` : ''}Sign in with your Kea Hub account and the vault passphrase.</p>
+      <p className="muted">{vault?.org ? `${vault.org}. ` : ''}Sign in with your Kea account and the vault passphrase.</p>
       {err && <div className="work-banner warn">{err}</div>}
       <Form
         key={String(local)}
@@ -331,7 +331,7 @@ function VaultSignIn() {
       />
       {vault?.localAccounts && (
         <button className="btn" style={{ marginTop: 12 }} onClick={() => setLocal(!local)}>
-          {local ? 'Use my Kea Hub account' : 'The Hub can’t be reached: use my local account'}
+          {local ? 'Use my Kea account' : 'My Kea account can’t be reached: use my local account'}
         </button>
       )}
     </>

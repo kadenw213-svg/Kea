@@ -413,7 +413,7 @@ export function registerOnboarding(c) {
       pto.some((x) => x.pay && x.hours > 0) && t('pto_payout', 'PTO payout added to final pay', fp.due),
       cobra.applies && t('cobra', `COBRA: notify the plan administrator (due ${cobra.employerNoticeDue})`, cobra.employerNoticeDue),
       ...(Array.isArray(body.equipment) ? body.equipment : []).slice(0, 30).map((x, i) => t(`equipment_${i}`, `Returned: ${String(x).slice(0, 80)}`, lastDay)),
-      ...((Array.isArray(body.access) && body.access.length ? body.access : ['KeaS sign-in', 'Kea Hub org membership', 'Building keys and codes', 'Email and other accounts']).slice(0, 30).map((x, i) => t(`access_${i}`, `Access removed: ${String(x).slice(0, 80)}`, lastDay))),
+      ...((Array.isArray(body.access) && body.access.length ? body.access : ['Kea sign-in', 'Organization membership', 'Building keys and codes', 'Email and other accounts']).slice(0, 30).map((x, i) => t(`access_${i}`, `Access removed: ${String(x).slice(0, 80)}`, lastDay))),
       t('exit_docs', 'Exit paperwork filed'),
     ].filter(Boolean);
     const id = uid('ob');

@@ -2,7 +2,7 @@
   "jurisdiction": "AZ",
   "name": "Arizona (earned paid sick time, A.R.S. 23-371)",
   "status": "unverified",
-  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+  "needsChecking": "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
   "overtime": null,
   "meal": null,
   "rest": null,
@@ -27,7 +27,7 @@
     "note": "1 hour per 30 hours worked. Employers with 15 or more employees may cap at 40 hours a year; with fewer than 15, at 24 hours. Needs checking."
   },
   "notes": [
-    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; KeaS shows it as a suggestion until then.",
+    "Not verified. Every value here was written from general knowledge of the law and must be checked against the official sources below before anyone relies on it; Kea shows it as a suggestion until then.",
     "Minor-labor rules here are the federal ones only; state child-labor limits aren't filled in."
   ],
   "source": [

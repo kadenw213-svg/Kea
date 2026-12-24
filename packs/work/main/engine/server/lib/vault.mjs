@@ -20,7 +20,7 @@ const WRAP_CTX = 'keas-payroll-vault-key';
 export class VaultDamaged extends Error {}
 /** A sealed value that's out of place, isn't sealed where it must be, or doesn't open: the file was changed outside KeaS. */
 export class SealError extends Error {
-  constructor(where, why) { super(`A protected payroll value (${where}) ${why}. The payroll database may have been changed outside KeaS; restore it from a backup.`); this.where = where; }
+  constructor(where, why) { super(`A protected payroll value (${where}) ${why}. The payroll database may have been changed outside Kea; restore it from a backup.`); this.where = where; }
 }
 
 /** Validates stored scrypt parameters: N a power of two, at least KDF_MIN.N; r at least 8; p 1-16; memory bounded. */
@@ -112,7 +112,7 @@ export function createVaultMeta(passphrase, { kdf = KDF_DEFAULT, dataKey = null 
 export function openVault(passphrase, meta) {
   if (!meta || typeof meta !== 'object') throw new VaultDamaged('The payroll vault’s key settings are missing. Restore it from a backup.');
   checkKdf(meta.kdf);
-  if (meta.v != null && meta.v !== 2) throw new VaultDamaged('This payroll vault was made by a newer KeaS. Update KeaS to open it.');
+  if (meta.v != null && meta.v !== 2) throw new VaultDamaged('This payroll vault was made by a newer Kea. Update Kea to open it.');
   let kek;
   try { kek = deriveKey(passphrase, meta.salt, meta.kdf); } catch (e) { if (e instanceof VaultDamaged) throw e; return null; }
   try {

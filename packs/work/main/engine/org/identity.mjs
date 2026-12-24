@@ -60,7 +60,7 @@ export function passIdentity({ h, operatorId = () => null, getSetting = () => ({
       if (who.superuser) return { allowed: true, autoApprove: true };
       const s = getSetting('orgs', {}) || {};
       if (s.anyoneCreates === true) return { allowed: true, autoApprove: s.autoApprove === true };
-      return { allowed: false, message: 'Organizations on this KeaS server are made by whoever runs it. Ask them, or join yours with a code.' };
+      return { allowed: false, message: 'Organizations on this organization server are made by whoever runs it. Ask them, or join yours with a code.' };
     },
   };
 }

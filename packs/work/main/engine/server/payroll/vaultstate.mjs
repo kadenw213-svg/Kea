@@ -169,7 +169,7 @@ export function openDevVault(vault, dbFile, passphrase, { keyFile = false } = {}
   const file = keyFile && dbFile && dbFile !== ':memory:' ? dbFile + '.vaultkey' : null;
   if (!pass && file && existsSync(file)) pass = readFileSync(file, 'utf8').trim();
   if (!vault.initialized()) {
-    if (!pass && dbFile && dbFile !== ':memory:' && !file) throw new Error('The organization server needs its vault passphrase (the KeaS app provides it).');
+    if (!pass && dbFile && dbFile !== ':memory:' && !file) throw new Error('The organization server needs its vault passphrase (Kea provides it).');
     pass = pass || randomBytes(24).toString('base64url');
     vault.create(pass);
     if (file && !passphrase) { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, pass, { mode: 0o600 }); }

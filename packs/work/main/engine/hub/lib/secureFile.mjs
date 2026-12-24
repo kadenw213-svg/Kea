@@ -26,7 +26,7 @@ export function restrictFile(file) {
     execFileSync(sys32('icacls.exe'), [file, '/inheritance:r', '/grant:r', `*${currentSid()}:F`, '/grant:r', '*S-1-5-18:F'], { windowsHide: true, timeout: 15_000, stdio: 'ignore' });
     return true;
   } catch (e) {
-    console.warn(`Kea Hub warning: couldn't limit who can read ${file} (${e.message}). Keep the Hub's data folder private.`);
+    console.warn(`Kea account server warning: couldn't limit who can read ${file} (${e.message}). Keep the account server's data folder private.`);
     return false;
   }
 }

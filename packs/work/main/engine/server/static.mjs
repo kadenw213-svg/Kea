@@ -63,7 +63,7 @@ export function serveStatic(req, res, webDir) {
 
   const index = fileUnder(root, '/index.html');
   if (!index) {
-    return send(req, res, 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, 'The KeaS web app is not built yet. Run "npm run web:build" and reload.');
+    return send(req, res, 503, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, 'The payroll pages is not built yet. Run "npm run web:build" and reload.');
   }
   let file = path === '/' ? index : fileUnder(root, path);
   let servedPath = path === '/' ? '/index.html' : path;

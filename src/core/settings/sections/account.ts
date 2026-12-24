@@ -4,7 +4,7 @@ export const account: Section = {
   id: 'account',
   label: 'Kea account',
   icon: 'UserCircle',
-  blurb: 'Your Kea account: one account for Kea and KeaS. Your picture at the bottom of the left bar opens this page too.',
+  blurb: 'Your Kea account, on every device you sign in on. Your picture at the bottom of the left bar opens this page too.',
   fields: [
     {
       key: 'hub.remindMinutes',

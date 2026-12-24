@@ -50,7 +50,7 @@
   background: var(--border);
 }
 
-/* The highlight sent to Claude, waiting in the chat as a chip (AssistantPanel.tsx). */
+/* The highlight sent to Claude, waiting in the chat as a chip (core/chat/Chat.tsx). */
 .as-focus {
   display: flex;
   align-items: flex-start;
@@ -93,7 +93,7 @@
   text-align: right;
 }
 
-/* Wording Claude suggests in the chat, with Replace / Insert / Copy (AssistantPanel.tsx). */
+/* Wording Claude suggests in the chat, with Replace / Insert / Copy (core/chat/parts.tsx). */
 .as-suggest {
   margin: 4px 0 8px;
   border: 1px solid var(--border);
@@ -127,57 +127,6 @@
   background: var(--surface-3);
 }
 
-/* The project the file belongs to (ProjectChip.tsx), and the files Claude read on each answer. */
-.as-project {
-  border-bottom: 1px solid var(--border);
-  font-size: 11.5px;
-}
-.as-project-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 5px 12px;
-  border: 0;
-  background: none;
-  color: var(--text-2);
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-.as-project-head:hover {
-  background: var(--surface-2);
-}
-.as-project-name {
-  color: var(--text);
-  font-weight: 500;
-}
-.as-project-head .muted {
-  flex: 1;
-  font-size: 11px;
-}
-.as-project-body {
-  max-height: 220px;
-  overflow-y: auto;
-  padding: 2px 12px 8px 30px;
-}
-.as-project-file {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 0;
-  color: var(--text-2);
-}
-.as-project-file span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.as-project-new {
-  display: flex;
-  gap: 12px;
-  margin-top: 6px;
-}
 .as-read {
   margin-left: 6px;
   color: var(--text-3);
@@ -185,13 +134,4 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.as-project-link {
-  display: flex;
-  gap: 4px;
-  margin-top: 6px;
-}
-.as-project-link .input {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-}
+

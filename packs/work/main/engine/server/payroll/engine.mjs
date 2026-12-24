@@ -42,8 +42,8 @@ export function makeEngineSource({ h, feed, uid, now, iso }) {
   async function load(org, period) {
     let f;
     try { f = await feed({ from: period.start, to: period.end }); }
-    catch (e) { lastError = e.message; throw new EngineUnavailable(`Payroll can’t get the hours from the organization server right now (${e.message}). Check that KeaS is signed in and can reach it, then try again.`); }
-    if (!f || f.v !== 1 || !Array.isArray(f.people) || !Array.isArray(f.codes)) { lastError = 'unexpected answer'; throw new EngineUnavailable('The organization server answered with something payroll doesn’t understand. Update KeaS.'); }
+    catch (e) { lastError = e.message; throw new EngineUnavailable(`Payroll can’t get the hours from the organization server right now (${e.message}). Check that Kea is signed in and can reach it, then try again.`); }
+    if (!f || f.v !== 1 || !Array.isArray(f.people) || !Array.isArray(f.codes)) { lastError = 'unexpected answer'; throw new EngineUnavailable('The organization server answered with something payroll doesn’t understand. Update Kea.'); }
     const ids = h.tx(() => link(org, f));
     const byPerson = new Map(f.people.map((m) => [ids.get(m.accountId), m]));
     cache = { from: period.start, to: period.end, at: now(), feed: f, byPerson, codes: new Map(f.codes.map((c) => [c.id, c])) };

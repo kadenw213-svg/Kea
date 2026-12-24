@@ -15,7 +15,7 @@ export const ISSUER = 'kea-hub';
 const SKEW_S = 120; // allowed clock difference between this PC and the Hub
 const MAX_LIFETIME_S = 60 * 60; // the Hub issues 15-minute tokens; anything far longer isn't one of its
 
-export class HubUnreachable extends Error { constructor(m) { super(m || 'Can’t reach the Kea Hub.'); } }
+export class HubUnreachable extends Error { constructor(m) { super(m || 'Can’t reach the Kea account server.'); } }
 export class HubRefused extends Error { constructor(m, status, extra) { super(m); this.status = status; this.extra = extra; } }
 /**
  * A Hub key's fingerprint for people to compare: SHA-256 of its public key(s), in groups of four. The KeaS app shows
@@ -27,23 +27,23 @@ export function keyFingerprint(keys) {
   return createHash('sha256').update(xs.join(',')).digest('hex').toUpperCase().match(/.{4}/g).join(' ');
 }
 export const KEY_CHANGE_REASONS = [
-  'The Kea Hub was reinstalled, or moved to another PC.',
-  'KeaS locked down the Hub’s data folder after finding it open to other accounts on that PC, and made new keys.',
-  'The Hub’s data folder was restored from a backup made before its key changed.',
+  'The Kea account server was reinstalled, or moved to another PC.',
+  'Kea locked down the account server’s data folder after finding it open to other accounts on that PC, and made new keys.',
+  'The account server’s data folder was restored from a backup made before its key changed.',
 ];
-export const KEY_CHANGE_WARNING = 'If none of these happened, don’t accept the new key: someone may be pretending to be your Kea Hub to get into payroll.';
+export const KEY_CHANGE_WARNING = 'If none of these happened, don’t accept the new key: someone may be pretending to be your Kea account server to get into payroll.';
 
-export const NOT_OUR_HUB = 'Whatever is answering at the Kea Hub’s address couldn’t prove it’s your Kea Hub (it doesn’t hold the signing key payroll trusts), so your password and code weren’t sent to it. If the Hub was moved or reinstalled, the owner can check and accept its new key in the KeaS app on this computer (Payroll, Advanced).';
-export const KEY_CHANGED = 'The Kea Hub’s signing key isn’t the one this vault trusts. If the Hub was moved or reinstalled, the owner can accept its new key in the KeaS app on this computer (Payroll, Advanced). Until then, Kea Hub sign-in is refused.';
+export const NOT_OUR_HUB = 'Whatever is answering at the Kea account server’s address couldn’t prove it’s your Kea account server (it doesn’t hold the signing key payroll trusts), so your password and code weren’t sent to it. If that server was moved or reinstalled, the owner can check and accept its new key in Kea on this computer (Payroll, Advanced).';
+export const KEY_CHANGED = 'The Kea account server’s signing key isn’t the one this vault trusts. If that server was moved or reinstalled, the owner can accept its new key in Kea on this computer (Payroll, Advanced). Until then, Kea account sign-in is refused.';
 
 /** A Hub address the vault will send a password to: https anywhere, or plain http only to this computer. */
 export function checkHubUrl(url) {
   if (url == null || url === '') return null;
   let u;
-  try { u = new URL(String(url)); } catch { throw new Error('The Kea Hub address isn’t a valid address.'); }
-  if (u.username || u.password || u.search || u.hash) throw new Error('The Kea Hub address can’t include a user name, query or fragment.');
+  try { u = new URL(String(url)); } catch { throw new Error('The Kea account server address isn’t a valid address.'); }
+  if (u.username || u.password || u.search || u.hash) throw new Error('The Kea account server address can’t include a user name, query or fragment.');
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
-  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('The Kea Hub address must start with https:// (plain http only for this computer).');
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('The Kea account server address must start with https:// (plain http only for this computer).');
   return u.origin + u.pathname.replace(/\/+$/, '');
 }
 
@@ -61,9 +61,9 @@ export function makeHubClient({ fetchImpl = fetch, timeoutMs = 8000, now = () =>
       });
     } catch { throw new HubUnreachable(); }
     const j = await r.json().catch(() => ({}));
-    if (r.status >= 500) throw new HubUnreachable(`The Kea Hub had a problem (${r.status}).`);
+    if (r.status >= 500) throw new HubUnreachable(`The Kea account server had a problem (${r.status}).`);
     // (Whether the Hub wants a two-step code goes along, so a used-up code gets its own message.)
-    if (!r.ok) throw new HubRefused(j.error || `The Kea Hub said no (${r.status}).`, r.status, j.totpRequired ? { totpRequired: true } : undefined);
+    if (!r.ok) throw new HubRefused(j.error || `The Kea account server said no (${r.status}).`, r.status, j.totpRequired ? { totpRequired: true } : undefined);
     return j;
   }
 
@@ -71,7 +71,7 @@ export function makeHubClient({ fetchImpl = fetch, timeoutMs = 8000, now = () =>
   async function fetchKeys(base) {
     const { keys } = await call(base, '/v1/keys');
     const out = (Array.isArray(keys) ? keys : []).filter(okp).map((k) => ({ kty: 'OKP', crv: 'Ed25519', x: k.x, kid: k.kid ?? null }));
-    if (!out.length) throw new HubRefused('The Kea Hub didn’t offer a signing key.', 502);
+    if (!out.length) throw new HubRefused('The Kea account server didn’t offer a signing key.', 502);
     return out;
   }
 
@@ -95,7 +95,7 @@ export function makeHubClient({ fetchImpl = fetch, timeoutMs = 8000, now = () =>
     const known = new Set((keys || []).map((k) => k.kid).filter(Boolean));
     const kid = tokenKid(token);
     if (kid && known.size && !known.has(kid)) throw new HubRefused(KEY_CHANGED, 401, { hubKeyChanged: true });
-    throw new HubRefused('The Kea Hub token didn’t check out.', 401);
+    throw new HubRefused('The Kea account token didn’t check out.', 401);
   }
 
   /**
@@ -123,7 +123,7 @@ export function makeHubClient({ fetchImpl = fetch, timeoutMs = 8000, now = () =>
    * another PC), it must at least hold the key it offers, which is then returned so the caller can pin it.
    */
   async function signIn(base, { email, password, code }, { pin = null, trust = null } = {}) {
-    if (!base) throw new HubUnreachable('No Kea Hub is set for this vault.');
+    if (!base) throw new HubUnreachable('No Kea account server is set for this vault.');
     if (pin && pin.url !== base) throw new HubRefused(KEY_CHANGED, 401, { hubKeyChanged: true });
     const idKeys = pin?.keys || (trust?.length ? trust : await fetchKeys(base));
     await proveIdentity(base, idKeys);

@@ -5,7 +5,7 @@
 <h1 align="center">Kea</h1>
 
 <p align="center">
-  A study app and office suite in one, for Windows and Android.
+  Ask for it, and Kea does it: files, calendar, school and work in one app, for Windows and Android.
 </p>
 
 <p align="center">
@@ -14,57 +14,59 @@
 
 ---
 
-Kea brings a student's coursework and files into one desktop app. It reads your school's class site and keeps a
-local database of every class: assignments, due and open dates, readings, and what's been turned in or graded.
-On top of that sits a full office suite for the documents those classes produce, and a phone app that carries
-the study tools with you.
+Kea is one place to ask for things and get them done on your own computer. You talk to it in a chat; it opens,
+writes and edits your files, keeps your calendar and notes, and runs longer jobs in the background while you keep
+talking. School, Work and Pipelines are packs you turn on when you want them.
 
-## Classes
+## The chat
 
-Kea signs in to your class site in its own browser window and reads it through the site's API, not by scraping
-pages. Each class's work is placed on one calendar, linked to the files, outside platforms (ALEKS, Science
-Interactive and others) and turn-in pages it belongs to, so nothing has to be found by clicking through the
-class site. A daily check catches new work, changed dates, messages and announcements, and handles most of this
-without AI.
-
-Where writing is needed, Kea runs [Claude Code](https://claude.com/claude-code) on your own plan. It writes
-textbook chapters matched to the syllabus and to what each test covers, plus exam-style question banks,
-flashcards and picture-identification sets. Each set is written once and then reshuffled inside Kea, so
-practising costs nothing. When an instructor says what a test will focus on, Kea notes it and steers the next
-practice set toward it.
-
-Class syncing works with schools that use Canvas or D2L Brightspace.
+Every chat can use Kea's tools: your files and their editors, the calendar, your notes, the web, and the services
+you connect. Kea runs on the AI you choose: Claude Code, Codex, Gemini CLI or Antigravity CLI on your own plan, an
+API key, or the AI included with a Kea account. Anything that sends, posts, pays or submits waits for your say.
 
 ## Files
 
-Kea opens and saves Word, Excel, PowerPoint, OpenDocument and PDF files directly on your computer, each in its
-own tab, and works fully offline. The document editor handles tracked changes, comments, citations and equations.
+Kea opens and saves Word, Excel, PowerPoint, OpenDocument and PDF files directly on your computer, and Google Docs,
+Sheets and Slides from your Drive. The document editor handles tracked changes, comments, citations and equations.
 The spreadsheet has a formula engine with 140+ functions, plus charts. The PDF editor can change existing text,
-fill in and sign forms, redact, and make scanned pages searchable with OCR. Voice typing runs Whisper on your own
-machine.
+fill in and sign forms, redact, and make scanned pages searchable with OCR. There are editors for photos, video and
+code too. Voice typing runs Whisper on your own machine. The chat beside a file edits that file with the editor's
+own tools, each change one Ctrl+Z.
+
+## Calendar, notes and workspaces
+
+One calendar shows everything with a date: your own events, and what the packs add (class work, shifts). Notes are
+plain files Kea and you both read and write. Workspaces keep the files, chats and notes of one part of your life
+together.
+
+## School
+
+Kea signs in to your class site in its own browser window and reads it through the site's API, not by scraping
+pages. Each class's work is placed on the calendar, linked to the files, outside platforms and turn-in pages it
+belongs to. A daily check catches new work, changed dates, messages and announcements, mostly without AI. For
+studying, Kea writes practice questions from your course material and teaches what you miss. Works with schools
+that use Canvas or D2L Brightspace.
+
+## Work
+
+For a team: schedules, availability, a time clock, certifications and payroll preparation, run from the
+organization's own computer. You join an organization with its join code.
+
+## Pipelines
+
+Jobs Kea runs for you on a schedule or when something happens, built by describing them in a chat.
 
 ## Phone
 
-The Android app runs the same study code as the desktop app, so textbooks, practice exams and flashcards behave
-the same on both. It also shows your calendar and can scan paper homework into a PDF and turn it in. The phone
-gets your classes from wherever Kea on your computer syncs, and study progress from both sides is merged rather
-than overwritten.
+The Android app shows your classes, calendar, inbox and grades, and scans paper homework into a PDF to turn in.
+It gets them from your Kea account.
 
 ## Accounts and sync
 
-A free Kea account keeps everything together: one calendar and one class list, whichever of Personal, School and
-Work you turn on. You sign in with **Sign in with Google** (or Microsoft); there's no Kea password. The first sign-in
-makes your account, so it needs Kea to reach the Kea account server. Until then Kea works without an account:
-classes with your own Claude, documents, PDFs and everything else on the device. When you sign in, everything already
-there stays. Once signed in, you stay signed in on that device, offline too, until you sign out.
-
-You choose one place for your things to sync: Kea cloud (the default), Google Drive, OneDrive, Dropbox, any synced
-folder, or your organization's server. Organizations run on servers made with [KeaS](https://github.com/kadenw213-svg/KeaS),
-or are hosted by Kea. You join one with its join link, and get its schedules, a time clock and your pay in Kea.
-
-Class scans with your own Claude need no online account. Without a Claude plan, Kea's shared Claude can set up your
-classes with an online account, within limits: one full scan per class each term, a light check at most once a day,
-practice questions 25 at a time and one guide per assignment.
+Kea works without an account: everything stays on the device. A free Kea account (**Sign in with Google** or
+Microsoft; there's no Kea password) keeps your things in step between your computers and your phone, through Kea
+cloud or a synced folder you choose (Google Drive, OneDrive, Dropbox). Once signed in, you stay signed in on that
+device, offline too, until you sign out.
 
 ## Install
 

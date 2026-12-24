@@ -70,7 +70,7 @@ export function registerReports(c) {
     for (const l of ls) { const d = byDate.get(l.payDate) || { payDate: l.payDate, employee: 0, employer: 0 }; d.employee += l.withheld; d.employer += l.employerTotal; byDate.set(l.payDate, d); }
     const rows = [...by.values()].map((r) => ({ ...r, total: r.employee + r.employer }));
     if (query.format === 'csv') return csvOut('tax-liability', ['code', 'label', 'employee', 'employer', 'total'], rows.map((r) => ({ ...r, employee: dollars(r.employee), employer: dollars(r.employer), total: dollars(r.total) })));
-    return { finalized, range, rows, byPayDate: [...byDate.values()], total: rows.reduce((a, r) => a + r.total, 0), note: 'Deposit schedules and due dates depend on your deposit schedule and state; KeaS shows the amounts.' };
+    return { finalized, range, rows, byPayDate: [...byDate.values()], total: rows.reduce((a, r) => a + r.total, 0), note: 'Deposit schedules and due dates depend on your deposit schedule and state; Kea shows the amounts.' };
   });
 
   route('GET', '/v1/reports/labor-distribution', async ({ me, org, query }) => {
