@@ -69,7 +69,9 @@ const { ipcRenderer } = require('electron');
     const words = document.createElement('span');
     words.textContent = need ? `Kea needs you: ${state.need}` : state.text;
     style(words, { flex: '1 1 auto', 'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap', 'font-weight': need ? '600' : '400' });
-    host.append(mark, words);
+    // ("Kea needs you: …" names Kea already.)
+    if (need) host.append(words);
+    else host.append(mark, words);
     if (state.choice && state.choice.id && state.choice.label) {
       const b = document.createElement('button');
       b.type = 'button';

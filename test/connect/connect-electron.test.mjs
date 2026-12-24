@@ -40,8 +40,8 @@ function scenarios(names) {
 const waitedOn = (r) => r.waited.map((w) => w.text.replace(/^Waiting for you: /, ''));
 
 let ran = null;
-// (Three Electron copies at once, each with its own test site and data folder, to keep the wait short.)
-const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'ownai', 'oauth'])]).then((parts) => Object.assign({}, ...parts)));
+// (Four Electron copies at once, each with its own test site and data folder, to keep the wait short.)
+const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'ownai', 'oauth']), scenarios(['slow'])]).then((parts) => Object.assign({}, ...parts)));
 
 test('no account: Kea makes one, the person only types the code and does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).signup;
@@ -106,6 +106,15 @@ test('an account the person has: they sign in once in the window, Kea keeps it a
   assert.equal(r.engineSawPassword, false);
   assert.equal(r.engineSawKey, false);
   assert.equal(r.saved, true);
+});
+
+test('a person slower than one wait: the wait is asked again until it is done, never failed', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).slow;
+  assert.deepEqual(r.result, { ok: true, route: 'agent', connection: 'ElevenLabs key', words: 'ElevenLabs is connected and the key works.' });
+  for (const tool of ['connect_sign_in', 'connect_sign_up', 'connect_hand_over']) assert.ok(r.notYet.includes(tool), `${tool} came back “not yet” at least once: ${r.notYet}`);
+  assert.equal(r.failedCalls, 0);
+  assert.equal(r.asks, 1, 'the email is asked for once, however long the answer takes');
+  assert.equal(r.windows, 0);
 });
 
 test('Kea never pays; a shut window and Stop end it with plain words and nothing saved', { skip, timeout: 300_000 }, async () => {

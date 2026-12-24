@@ -60,7 +60,7 @@ export function Doctor({ onOpen, onChanged }: { onOpen?: (key: string) => void; 
     }
   };
   const counts = results ? { ok: results.filter((r) => r.state === 'ok').length, bad: results.filter((r) => r.state === 'problem').length, un: results.filter((r) => r.state === 'unchecked').length } : null;
-  const fixWord = (r: DoctorResult) => ({ 'replace-key': r.group === 'webhooks' ? 'Paste the new address' : 'Paste a new key', 'sign-in': 'Sign in again', 'reconnect-mcp': 'Connect again', 'refresh-mcp': 'Refresh tools', 'open-ai': 'Open it', retry: 'Try again', none: '' })[r.fix!.kind];
+  const fixWord = (r: DoctorResult) => ({ 'replace-key': r.group === 'webhooks' ? 'Get a new address' : 'Get a new key', 'sign-in': 'Sign in again', 'reconnect-mcp': 'Connect again', 'refresh-mcp': 'Refresh tools', 'open-ai': 'Open it', retry: 'Try again', none: '' })[r.fix!.kind];
   return (
     <div className="conn-doctor" data-testid="conn-doctor">
       <div className="conn-doctor-head">

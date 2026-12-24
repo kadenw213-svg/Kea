@@ -211,9 +211,11 @@ export function KeysPanel() {
                           )}
                         </span>
                       </span>
-                      <button className="btn sm" onClick={() => setOpen(isOpen ? null : s.id)} data-testid="qc-svc-connect">
-                        {mine.length ? (s.kind === 'address' ? 'Add another' : 'Replace') : 'Connect'}
-                      </button>
+                      {!isOpen && (
+                        <button className="btn sm" onClick={() => setOpen(s.id)} data-testid="qc-svc-connect">
+                          {mine.length ? (s.kind === 'address' ? 'Add another' : 'Replace') : 'Connect'}
+                        </button>
+                      )}
                       {mine.length > 0 && (
                         <button className="icon-btn sm" title={`Remove ${mine[0].name}`} onClick={() => must(credentials.remove(mine[0].id)).then(reload).catch((e) => toast(String(e.message), 'error'))}>
                           <Trash2 size={14} />

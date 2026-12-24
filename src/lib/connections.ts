@@ -220,7 +220,7 @@ export function connectionItems(f: ConnFacts): ConnItem[] {
         break;
       }
       case 'keys':
-        out.push(item(d, f.pipe == null ? 'loading' : 'off', 'Paste a key to connect it'));
+        out.push(item(d, f.pipe == null ? 'loading' : 'off', 'Kea connects each one for you'));
         break;
       case 'mcp':
         for (const m of f.mcp || []) out.push(item(d, 'on', `${plural(m.tools, 'tool')}${m.connection ? ' · signed in' : ''}`, { key: `mcp:${m.url}`, name: m.name }));

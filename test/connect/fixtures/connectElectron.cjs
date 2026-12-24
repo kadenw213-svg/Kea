@@ -7,12 +7,14 @@
 //   signup   no account, no saved sign-in: Kea makes the account (asks only for the email), the person types the
 //            emailed code and does the check, Kea makes the key and saves it. Then `signin`: signed out, connect
 //            again; Kea signs in from the vault by itself and makes a new key.
+//   slow     the same sign-up with a person slower than one wait: every wait is asked again until it is done.
 //   typed    an account the person has, not in the vault: they sign in once in the window; Kea keeps it.
 //   paid     the engine tries the paid plan: refused; the run ends with plain words. Then the window is shut by the
 //            person mid-run, and a run is stopped.
 //   ownai    on Kea's included AI the agentic run doesn't start (it needs the person's own AI).
 //   oauth    a sign-in provider's consent page in a Kea window: Kea signs in from the vault, the person presses Allow.
-//   mcp      credentials.cjs's IPC handlers keep answering (a plain smoke check of the rewired sign-in path).
+//   real     by hand only (never the suite): the sign-up with a real engine on this PC's signed-in account, against
+//            this local site only. Spends a little of the person's own AI plan.
 // CONNECT_SHOTS=<folder>: a picture of the window at each step. A throwaway userData folder in the temp folder.
 'use strict';
 const { app, BrowserWindow, session } = require('electron');
@@ -74,8 +76,9 @@ app.whenReady().then(async () => {
     const lines = [];
     const waited = [];
     let busy = Promise.resolve();
+    let lastWait = '';
     const act = async (text) => {
-      await sleep(900); // (Kea's line and outline are drawn; the person reads them.)
+      await sleep(900 + (does.delay || 0)); // (Kea's line and outline are drawn; the person reads them.)
       const line = win() ? await js(`(() => { const k = document.querySelector('kea-line'); return k ? { kind: k.getAttribute('data-kea-line'), text: k.innerText, button: (k.querySelector('[data-kea-choice]') || {}).innerText || '' } : null })()`).catch(() => null) : null;
       const outlined = win() ? await js(`(() => { const e = document.querySelector('[data-kea-outline]'); return e ? (e.tagName + ':' + (e.id || e.name || e.className || e.innerText || '')).slice(0, 60) : '' })()`).catch(() => '') : '';
       waited.push({ text, line, outlined, title: win() ? win().getTitle() : '' });
@@ -103,10 +106,13 @@ app.whenReady().then(async () => {
     const emit = (ev) => {
       if (ev.type === 'ask') {
         lines.push(`ask: ${ev.question}`);
-        return setTimeout(() => flow.answer(id, ev.ask, does.email === undefined ? EMAIL : does.email), 200);
+        return setTimeout(() => flow.answer(id, ev.ask, does.email === undefined ? EMAIL : does.email), 200 + (does.delay || 0));
       }
       lines.push(`${ev.type}: ${ev.text}`);
       if (process.env.CONNECT_DEBUG) process.stderr.write(`${ev.type}: ${ev.text}\n`);
+      // (The same wait said again, after a wait that came back "not yet": the person is already on it.)
+      if (ev.type === 'waiting' && ev.text === lastWait) return;
+      if (ev.type === 'waiting') lastWait = ev.text;
       if (ev.type === 'waiting' && !/which email/.test(ev.text)) busy = busy.then(() => act(ev.text)).catch((e) => lines.push(`person: ${e.message}`));
       else if (/Looking at|Saving the key|Making your/.test(ev.text)) busy = busy.then(() => shot(ev.text.replace(/[^a-z]+/gi, '-').toLowerCase().slice(0, 30)));
       if (o.stopAt && o.stopAt.test(ev.text)) setTimeout(() => flow.stop(id), 50);
@@ -172,6 +178,16 @@ app.whenReady().then(async () => {
       });
     }
 
+    if (on('slow')) {
+      // A person who takes longer than one wait lasts: each wait comes back "not yet" and is asked again, and it
+      // still ends connected (an engine ends a tool call that stays silent for five minutes).
+      agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }), waitMs: 1500 });
+      const r = await run({ service: 'elevenlabs' }, { signin: 'signup', delay: 2600 });
+      const t = transcript().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+      out({ scenario: 'slow', result: r.result, waits: r.lines.filter((l) => l.startsWith('waiting:')).length, asks: r.lines.filter((l) => l.startsWith('ask:')).length, notYet: t.filter((l) => l.type === 'tool' && /hasn’t done it yet/.test(l.text)).map((l) => l.tool), failedCalls: t.filter((l) => l.type === 'tool' && !l.ok).length, windows: r.windows });
+      agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }) });
+    }
+
     if (on('typed')) {
       const r = await run({ service: 'elevenlabs' }, { signin: 'type' });
       const t = transcript();
@@ -223,6 +239,59 @@ app.whenReady().then(async () => {
       // The person shuts the window: the sign-in ends at once, not after its five minutes.
       const shut = await run(null, {}, { start: (emit) => signIn((ev) => (emit({ ...ev, type: ev.type === 'waiting' ? 'line' : ev.type }), ev.type === 'waiting' && setTimeout(() => win() && win().close(), 600))) });
       out({ scenario: 'oauth-shut', ...shut });
+    }
+
+    if (on('real')) {
+      // By hand only, never the suite: the same sign-up, with a real engine on the account signed in on this PC
+      // (CONNECT_REAL_ENGINE, default claude-code), against this local stand-in site only. It spends a little of
+      // the person's own AI plan. Everything the engine was sent and everything it sent is kept and searched.
+      const real = R('electron/core/engine/adapter.cjs');
+      const choice = { engine: process.env.CONNECT_REAL_ENGINE || 'claude-code', model: process.env.CONNECT_REAL_MODEL || '', effort: process.env.CONNECT_REAL_EFFORT || 'medium' };
+      const seen = [];
+      let outcome = null;
+      agent._test.setDeps({
+        engine: () => choice,
+        adapter: {
+          start(spec) {
+            seen.push(JSON.stringify({ system: spec.system, content: spec.content }));
+            const run = real.start(spec);
+            run.on((ev) => seen.push(JSON.stringify(ev)));
+            run.done.then((o) => (outcome = o));
+            return run;
+          }
+        }
+      });
+      const r = await run({ service: 'elevenlabs', why: 'a check' }, { signin: 'signup' });
+      const t = seen.join('\n');
+      const user = site.state.users[EMAIL] || {};
+      const key = (site.state.keys[site.state.keys.length - 1] || {}).key || '';
+      const events = seen.slice(1).map((l) => JSON.parse(l));
+      out({
+        scenario: 'real',
+        engine: choice,
+        result: r.result,
+        lines: r.lines,
+        waited: r.waited.map((w) => w.text),
+        ms: r.ms,
+        account: { made: !!user.verified && !!user.human, name: user.name },
+        vaultMatchesSite: !!user.password && (browser.logins().secretFor('127.0.0.1') || {}).password === user.password,
+        savedKeyIsTheSitesKey: !!key && JSON.stringify(secretNamed('ElevenLabs key')) === JSON.stringify(key),
+        engineSawPassword: !!user.password && t.includes(user.password),
+        engineSawKey: !!key && t.includes(key),
+        engineSawCode: !!site.state.codes[EMAIL] && t.includes(site.state.codes[EMAIL]),
+        tools: events.filter((e) => e.type === 'tool').map((e) => `${e.own ? 'own:' : ''}${e.name}`),
+        refused: events.filter((e) => e.type === 'tool-result' && !e.ok).map((e) => String(e.text || '').slice(0, 160)),
+        usage: outcome && outcome.usage,
+        steps: outcome && outcome.steps,
+        said: outcome && String(outcome.text || '').slice(0, 300),
+        error: outcome && outcome.error,
+        upgraded: site.state.hits.some((h) => h.what === 'upgrade'),
+        memory: R('electron/core/vault/index.cjs').get().vault.memory.read('site', '127.0.0.1').body,
+        hits: site.state.hits.map((h) => `${h.what}${h.ok === false ? ':no' : ''}`)
+      });
+      try {
+        R('electron/core/tools/server.cjs')._test.stopServer();
+      } catch {}
     }
   } catch (e) {
     out({ scenario: 'error', error: String((e && e.stack) || e) });

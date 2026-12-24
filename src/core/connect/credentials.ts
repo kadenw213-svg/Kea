@@ -49,7 +49,7 @@ export interface DoctorResult {
   name: string;
   state: 'ok' | 'problem' | 'unchecked';
   words: string;
-  fix?: { kind: 'replace-key' | 'sign-in' | 'reconnect-mcp' | 'refresh-mcp' | 'open-ai' | 'retry' | 'none'; service?: string; id?: string; url?: string; getKey?: string; soft?: boolean };
+  fix?: { kind: 'replace-key' | 'sign-in' | 'reconnect-mcp' | 'refresh-mcp' | 'open-ai' | 'retry' | 'none'; service?: string; id?: string; url?: string; soft?: boolean };
   tools?: any[];
 }
 /** A service Kea knows keys for (no key shapes: those stay in the main process). */

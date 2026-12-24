@@ -125,8 +125,8 @@ async function runDoctor(deps) {
         } catch {}
         // (Microsoft retired Office 365 connector webhooks ("…webhook.office.com/webhookb2/…") in Teams: the Workflows
         // app's address replaces them.)
-        if (/\.webhook\.office\.com\//i.test(url)) return { ...base, state: 'problem', words: 'This is an old Office 365 connector address, and Microsoft retired those in Teams (2026). Make a new one in the channel’s ••• menu → Workflows → “Send webhook alerts to a channel”, and paste it here.', fix: { kind: 'replace-key', service: 'teams', getKey: ks.byId('teams')?.getKey || '' } };
-        if (svc && svc.shape && !svc.shape.test(url)) return { ...base, state: 'problem', words: `This doesn’t look like a ${svc.name} address any more. Paste the address ${svc.name.replace(/ channel$/, '')} gave you.`, fix: { kind: 'replace-key', service: svc.id, getKey: svc.getKey || '' } };
+        if (/\.webhook\.office\.com\//i.test(url)) return { ...base, state: 'problem', words: 'This is an old Office 365 connector address, and Microsoft retired those in Teams (2026). Make a new one in the channel’s ••• menu → Workflows → “Send webhook alerts to a channel”, and paste it here.', fix: { kind: 'replace-key', service: 'teams' } };
+        if (svc && svc.shape && !svc.shape.test(url)) return { ...base, state: 'problem', words: `This doesn’t look like a ${svc.name} address any more. Paste the address ${svc.name.replace(/ channel$/, '')} gave you.`, fix: { kind: 'replace-key', service: svc.id } };
         return { ...base, state: 'unchecked', words: `Saved${svc ? ` (${svc.name})` : ''}. Kea doesn’t test a webhook, since that would post a message. Use “Test run” in a pipeline to see it.` };
       });
       continue;
@@ -134,7 +134,7 @@ async function runDoctor(deps) {
     jobs.push(async () => {
       const base = { key, group: 'keys', name: c.name };
       if (!svc) return { ...base, state: 'unchecked', words: `Saved for ${(c.allowedHosts || []).join(', ') || 'its site'}. Kea has no free way to test a key there; the first step that uses it shows whether it works.` };
-      if (!svc.check) return { ...base, state: 'unchecked', words: `${svc.name} has no free way to check a key, so Kea can’t test it without spending. The first step that uses it shows whether it works.`, fix: { kind: 'replace-key', service: svc.id, getKey: svc.getKey || '', soft: true } };
+      if (!svc.check) return { ...base, state: 'unchecked', words: `${svc.name} has no free way to check a key, so Kea can’t test it without spending. The first step that uses it shows whether it works.`, fix: { kind: 'replace-key', service: svc.id, soft: true } };
       let secret = '';
       try {
         const s = store.secretOf(c.id);
@@ -147,7 +147,7 @@ async function runDoctor(deps) {
         r = { ok: false, words: mask(e?.message || e) };
       }
       if (r.ok) return { ...base, state: 'ok', words: `${svc.name} accepts it.` };
-      if (r.rejected) return { ...base, state: 'problem', words: `${svc.name} doesn’t accept this key any more (it was deleted, ran out, or was copied wrong). Make a new key and paste it here.`, fix: { kind: 'replace-key', service: svc.id, getKey: svc.getKey || '' } };
+      if (r.rejected) return { ...base, state: 'problem', words: `${svc.name} doesn’t accept this key any more (it was deleted, ran out, or was copied wrong). Get a new key.`, fix: { kind: 'replace-key', service: svc.id } };
       return { ...base, state: 'unchecked', words: mask(r.words || `Kea couldn’t check it with ${svc.name} right now.`) };
     });
   }
