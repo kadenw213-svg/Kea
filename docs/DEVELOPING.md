@@ -118,6 +118,13 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   The tool server (`server.cjs`) serves the same records over MCP. An editor's edits go through one batch tool,
   `apply_edits` (every edit that is ready, one call, one undo step, a short result: `src/editors/sheet/aiTools.ts`,
   `doc/aiBatch.ts`, `slides/aiBatch.ts`); add a kind of edit there, not a tool per edit.
+- **Background jobs, the governor and the run log** (`electron/core/jobs/`, `governor/`, `runlog/`, contract in
+  `docs/contracts/stage10.md`): a chat hands real work to a job (`job_start`) and keeps talking; the job is its own
+  engine run in chat `job:<id>`, reports and asks in the chat that started it, takes changes of mind (`job_send`)
+  and carries on after Kea restarts. The governor holds background work only (soft and hard limits per engine,
+  budgets, priority); the run log records every run's steps and file changes and undoes a run or a step. All three
+  join the engines through `adapter.hook`, so a new engine needs nothing for them. The window's calls:
+  `src/lib/api/jobs.ts`.
 - **The vault** (`electron/core/vault/`, contract in `docs/contracts/stage6.md`): one memory as plain markdown. A
   workspace is a project; its `.kea-vault\` holds a brief that is always loaded, notes with sources and links, a
   generated index and the attached list (`vault.cjs`, `attached.cjs`). Above the projects: `_me\about-me.md`, and a

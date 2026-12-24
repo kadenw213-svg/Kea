@@ -279,6 +279,8 @@ function createJobs(o) {
       ...(j.model ? { model: j.model } : {}),
       effort: j.effort,
       ...(j.dir && caps.ownFileTools && fs.existsSync(j.dir) ? { cwd: j.dir } : {}),
+      // (For the run log: the folder whose files it may change, on an engine that isn't run inside it too.)
+      ...(j.dir && fs.existsSync(j.dir) ? { folder: j.dir } : {}),
       followUps: true,
       tools: 'all',
       ...(o.connectors === undefined ? {} : { connectors: o.connectors }),
@@ -644,6 +646,26 @@ function createJobs(o) {
   const parentOf = (jobChat) => jobs.get(jobOfChat(jobChat))?.chat || '';
   const saidFor = (jobChat) => jobs.get(jobOfChat(jobChat))?.said || '';
 
+  /**
+   * The chat a job belongs to from now on: its parent chat opened again under another id (a document's chat after
+   * Kea restarted). What was waiting to be told goes with it.
+   */
+  function adopt(id, chat) {
+    const j = need(id);
+    const c = String(chat || '');
+    if (!c || jobOfChat(c) || c === j.chat) return false;
+    const old = j.chat;
+    j.chat = c;
+    const waiting = (news.get(old) || []).filter((l) => l.startsWith(`- ${j.id} `));
+    if (waiting.length) {
+      news.set(old, (news.get(old) || []).filter((l) => !waiting.includes(l)));
+      if (!news.get(old).length) news.delete(old);
+      news.set(c, [...(news.get(c) || []), ...waiting]);
+    }
+    saveNow();
+    return true;
+  }
+
   /** At start: jobs a closed or killed Kea left running go on; paused ones wait for their time. */
   function resumeAll() {
     let n = 0;
@@ -662,7 +684,7 @@ function createJobs(o) {
   /** Kea is closing: what is kept is written now. (The runs end with the app; they carry on at the next start.) */
   const flush = () => saveNow();
 
-  return { start, send, stop, status, list, ask, answer, report, takeNews, parentOf, saidFor, resumeAll, tick, flush, get: (id) => (jobs.has(id) ? view(jobs.get(id)) : null), _test: { jobs, live, load } };
+  return { start, send, stop, status, list, ask, answer, report, adopt, takeNews, parentOf, saidFor, resumeAll, tick, flush, get: (id) => (jobs.has(id) ? view(jobs.get(id)) : null), _test: { jobs, live, load } };
 }
 
 module.exports = { createJobs, chatOf, jobOfChat, SYSTEM, LIVE, ENDED };

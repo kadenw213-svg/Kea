@@ -166,6 +166,8 @@ export function App() {
     const offClose = api.onBeforeClose(() => requestQuit());
     initUpdates();
     startTools();
+    // Background jobs show as lines in the chat that started them (lib/jobLines.ts).
+    void import('./lib/jobLines').then((m) => m.startJobLines());
     initControlChip();
     // Notes older Keas kept in the window's own storage go to the vault (core/vault/handOver.ts).
     void import('./core/vault/handOver').then((m) => m.handOverNotes());

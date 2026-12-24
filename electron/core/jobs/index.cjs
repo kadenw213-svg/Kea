@@ -101,6 +101,7 @@ function register(ipcMain, o = {}) {
   handleApp(ipcMain, 'jobs:send', (_e, id, message, a) => answer(() => jobs.send(String(id || ''), String(message || ''), { restart: !!(a && a.restart) })));
   handleApp(ipcMain, 'jobs:stop', (_e, id) => answer(() => jobs.stop(String(id || ''))));
   handleApp(ipcMain, 'jobs:answer', (_e, id, text) => answer(() => jobs.answer(String(id || ''), String(text || ''))));
+  handleApp(ipcMain, 'jobs:adopt', (_e, id, chat) => answer(() => jobs.adopt(String(id || ''), String(chat || ''))));
 
   app.on('before-quit', () => jobs.flush());
   // Jobs a closed (or killed) Kea left running carry on, once Kea is up. Never in a hidden worker copy.

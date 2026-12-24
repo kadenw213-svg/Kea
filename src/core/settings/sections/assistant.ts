@@ -29,6 +29,26 @@ export const assistant: Section = {
       advanced: true,
       help: 'On Gemini’s free plan only a few requests a minute are allowed. 0: Kea sends them as they come, and when Gemini says to wait it waits and then keeps to the limit Gemini named. Set a number to keep under it from the start.'
     },
+    // Background work and the limits (electron/core/governor; docs/contracts/stage10.md). The chat itself is never held back.
+    { key: 'governor.maxJobs', group: 'Background work', label: 'Background jobs at once', type: 'number', default: 3, min: 1, max: 8, step: 1, advanced: true, help: 'Work the chat hands off so you can keep talking. More than this many wait their turn.' },
+    { key: 'governor.softAt', group: 'Background work', label: 'Stop starting background work at', type: 'number', default: 80, min: 30, max: 100, step: 5, unit: '% of a limit', advanced: true, help: 'When your AI’s 5-hour, weekly or daily limit is this far used, new background jobs wait for the reset. Work you are waiting for still starts.' },
+    { key: 'governor.hardAt', group: 'Background work', label: 'Pause running background work at', type: 'number', default: 95, min: 50, max: 100, step: 5, unit: '% of a limit', advanced: true, help: 'Running jobs pause after the step they are on and carry on by themselves when the limit resets, so the chat still has room.' },
+    { key: 'governor.jobTokens', group: 'Background work', label: 'Budget for one background job', type: 'number', default: 500000, min: 50000, max: 10000000, step: 50000, unit: 'tokens', advanced: true, help: 'A medium job. Small ones get about a third, large ones three times as much. At its budget a job pauses and the chat asks you whether it should go on.' },
+    { key: 'governor.dailyTokens', group: 'Background work', label: 'Background work a day, at most', type: 'number', default: 0, min: 0, max: 100000000, step: 100000, unit: 'tokens', advanced: true, help: '0: no limit of Kea’s own. Past it, background work waits until tomorrow.' },
+    {
+      key: 'governor.easy',
+      group: 'Background work',
+      label: 'Easy background jobs run on',
+      type: 'select',
+      default: 'same',
+      advanced: true,
+      options: [
+        { value: 'same', label: 'The same model as the chat' },
+        { value: 'cheaper', label: 'A cheaper model, when the engine has one' }
+      ],
+      help: 'Only jobs the AI marks as simple (sorting, renaming, collecting). Everything else stays on your model.'
+    },
+    { key: 'governor.spill', group: 'Background work', label: 'At a limit, move background work to another AI I connected', type: 'toggle', default: false, advanced: true, help: 'Off: jobs wait for the reset. On: a job that hasn’t started yet may start on another connected AI that has room.' },
     {
       key: 'ai.codexConnectors',
       label: 'Let Codex chats use my own ChatGPT apps and plug-ins',

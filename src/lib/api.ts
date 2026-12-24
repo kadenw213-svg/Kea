@@ -17,6 +17,7 @@ import type { PipelinesPart } from './api/pipelines';
 import type { VaultPart } from './api/vault';
 import type { PacksPart } from './api/packs';
 import type { DatesPart } from './api/dates';
+import type { JobsPart } from './api/jobs';
 
 export * from './api/app';
 export * from './api/updates';
@@ -34,8 +35,9 @@ export * from './api/pipelines';
 export * from './api/vault';
 export * from './api/packs';
 export * from './api/dates';
+export * from './api/jobs';
 
-export interface KeaApi extends AppPart, UpdatesPart, FilesPart, EditorsPart, AiPart, SourcesPart, ConnectPart, AccountPart, CloudPart, SchoolPart, WorkPart, PersonalPart, PipelinesPart, VaultPart, PacksPart, DatesPart {}
+export interface KeaApi extends AppPart, UpdatesPart, FilesPart, EditorsPart, AiPart, SourcesPart, ConnectPart, AccountPart, CloudPart, SchoolPart, WorkPart, PersonalPart, PipelinesPart, VaultPart, PacksPart, DatesPart, JobsPart {}
 
 declare global {
   interface Window {

@@ -16,6 +16,7 @@ export interface RecapItem {
   name?: string;
   ok?: boolean;
   ask?: { question?: string; answer?: string } | any;
+  job?: { id?: string; state?: string } | any;
 }
 
 export interface StartPolicy {
@@ -107,6 +108,8 @@ export function recapOf(items: RecapItem[], max = 6000): string {
     else if (it.kind === 'tool' && it.name && it.ok !== false) cur.did.push(squash(it.name));
     else if (it.kind === 'ask' && it.ask) cur.asked.push(`${squash(it.ask.question || it.text || '')}${it.ask.answer ? ` (answer: ${squash(String(it.ask.answer))})` : ''}`);
     else if (it.kind === 'draft' && it.text) cur.me.push(`Drafted a message: ${squash(it.text)}`);
+    // (A background job this chat started: its id is how the chat names it to job_send and job_status.)
+    else if (it.kind === 'job' && it.job?.id) cur.did.push(`started the background job ${it.job.id} “${squash(it.text || '')}” (${it.job.state || 'running'})`);
   }
   const real = turns.filter((t) => t.you || t.me.length || t.did.length || t.asked.length);
   if (!real.length) return '';

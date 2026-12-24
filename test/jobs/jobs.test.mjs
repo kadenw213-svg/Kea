@@ -488,6 +488,21 @@ test('Kea is killed mid-job: at the next start the job carries on from its check
   assert.deepEqual(s3.jobs.list({ chat: 'tab-1' }).map((j) => [j.title, j.state]), [['Links', 'failed'], ['Catalogue', 'done']]);
 });
 
+test('a chat that opened again under a new id takes its job with it: reports, questions and what was waiting to be told', async () => {
+  const s = setup();
+  const j = s.jobs.start({ goal: 'Lay out the flyer.' }, { chat: 'tab-old' });
+  await settle();
+  s.adapter.last().finish({ text: 'Flyer laid out.' });
+  await settle();
+  assert.equal(s.jobs.adopt(j.id, 'tab-new'), true);
+  assert.equal(s.jobs.adopt(j.id, 'tab-new'), false, 'already there');
+  assert.equal(s.jobs.adopt(j.id, 'job:j00000'), false, 'never a job’s own chat');
+  assert.equal(s.jobs.parentOf(`job:${j.id}`), 'tab-new');
+  assert.equal(s.jobs.takeNews('tab-old'), '');
+  assert.match(s.jobs.takeNews('tab-new'), /finished\. Its result: Flyer laid out\./);
+  assert.equal(s.kept().jobs[0].chat, 'tab-new');
+});
+
 test('stop: a running job ends as stopped, the next one starts, and nothing is told as a failure', async () => {
   const s = setup();
   s.settings['governor.maxJobs'] = 1;

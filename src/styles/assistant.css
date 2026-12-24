@@ -1014,3 +1014,34 @@ html[data-theme='light'] .ab-chip {
 .dn-foot { display: flex; align-items: center; gap: 8px; }
 .dn-foot .grow { flex: 1; }
 .as-head-tools .icon-btn.on { color: var(--accent); }
+
+/* A background job's line in the chat (JobLine.tsx): the step look, with its question or result under it. */
+.as-job-head {
+  cursor: default;
+}
+.as-job-note {
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+.as-job-stop {
+  margin-left: auto;
+  flex: none;
+  opacity: 0.6;
+}
+.as-job-stop:hover {
+  opacity: 1;
+}
+.as-job-say {
+  margin: 2px 0 4px 19px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.as-job-options {
+  color: var(--text-3);
+}

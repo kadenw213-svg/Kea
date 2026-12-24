@@ -5,7 +5,9 @@ import { fileKey, onFileKeyChange } from '../../lib/fileKey';
 /** One line in the Assistant panel: what you asked, Claude's answer, its reasoning, or a step it took in the file. */
 export interface ChatItem {
   id: string;
-  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask' | 'notes' | 'start';
+  kind: 'user' | 'assistant' | 'thinking' | 'tool' | 'error' | 'draft' | 'ask' | 'notes' | 'start' | 'job';
+  /** (kind 'job') A background job this chat started, as it stands (lib/jobLines.ts; docs/contracts/stage10.md). `text` is its title. */
+  job?: import('../../lib/jobLines').JobLine;
   /** (kind 'start') A run or research run the AI proposed: it starts only when the person clicks Start (packs/pipelines/lib/startCard.ts). */
   start?: import('../../../packs/pipelines/lib/startCard').StartSpec;
   /** (kind 'notes', Kea 0.161) The notes this answer used, and what it noted (lib/contextNotes.ts). */
