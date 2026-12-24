@@ -8,7 +8,6 @@ import { remote, type RemoteRun, type RunnersInfo } from '../../lib/remoteRuns';
 import { must } from '../../core/connect/credentials';
 import './triggers.css';
 import './remote.css';
-import { PackSlot } from '../../core/packs/PackSlot';
 
 const seen = (ms: number | null) => {
   if (!ms) return 'never';
@@ -125,8 +124,6 @@ export function RunnerPcs() {
           ))}
         </div>
       )}
-      {/* (An organization's runner PCs, from the pack that has organizations.) */}
-      <PackSlot name="settings.runnerPcs" />
     </section>
   );
 }

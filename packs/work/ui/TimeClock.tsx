@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Clock3, LogIn, LogOut, Plus, X } from 'lucide-react';
 import { api } from '../../../src/core/packs/api/api';
 import { toast } from '../../../src/core/packs/api/store';
-import { act, addDays, bump, clock, fmtDay, post, todayIso, useHub, useMyId } from './workStore';
+import { act, addDays, bump, clock, fmtDay, fmtWhen, post, todayIso, useHub, useMyId, useWork } from './workStore';
 import { Advanced, Card, Empty, Field, Loading, Problem, Seg } from './ui';
 import { can, canAny } from './types';
 import type { Org, Shift } from './types';
@@ -149,9 +149,38 @@ export function ClockCard({ org, compact = false }: { org: Org; compact?: boolea
   );
 }
 
+/**
+ * Punches and requests people sent while the organization's computer was off that couldn't be recorded as they were
+ * sent (already clocked in, a later punch already there): a manager fixes the timecard, then marks each one done.
+ */
+function SentWhileOff({ org }: { org: Org }) {
+  const { data, reload } = useHub<{ conflicts: { id: string; name: string | null; kind: string; at: number; body: any; error: string }[] }>(`/v1/orgs/${org.id}/offline-conflicts`);
+  if (!data?.conflicts.length) return null;
+  const what = (c: { kind: string; body: any }) => (c.kind === 'punch' ? (c.body.type === 'in' ? 'Clock in' : 'Clock out') : c.kind === 'time-off' ? `Time off ${c.body.startDate ?? ''}` : 'Availability');
+  return (
+    <Card title="Sent while this computer was off" alert={data.conflicts.length}>
+      <p className="muted af-small">These couldn’t be recorded as they were sent. Fix the person’s timecard if it needs it, then mark each one done.</p>
+      {data.conflicts.map((c) => (
+        <div key={c.id} className="wk-row">
+          <span className="wk-row-main">
+            <span className="wk-row-title">
+              {c.name ?? 'Someone'}: {what(c)}, {fmtWhen(c.at, org.tz)}
+            </span>
+            <span className="wk-row-sub">{c.error}</span>
+          </span>
+          <button className="btn sm" onClick={() => act(`/v1/orgs/${org.id}/offline-conflicts/${c.id}/resolve`, {}).then(() => reload())}>
+            Done
+          </button>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 export function TimeTab({ org }: { org: Org }) {
   const team = canAny(org, ['timecards.view', 'timecards.approve', 'timeoff.decide']);
-  const [view, setView] = useState<'mine' | 'team'>('mine');
+  const focus = useWork((s) => s.focus);
+  const [view, setView] = useState<'mine' | 'team'>(focus?.view === 'team' ? 'team' : 'mine');
   return (
     <div className="wk-stack">
       {team && (
@@ -165,7 +194,10 @@ export function TimeTab({ org }: { org: Org }) {
         />
       )}
       {view === 'team' && team ? (
-        <TeamTime org={org} />
+        <>
+          {can(org, 'timecards.approve') && <SentWhileOff org={org} />}
+          <TeamTime org={org} />
+        </>
       ) : (
         <>
           {can(org, 'clock.self') && (

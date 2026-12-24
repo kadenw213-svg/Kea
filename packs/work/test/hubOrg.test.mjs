@@ -1,27 +1,28 @@
-// Work mode's main-process bridge (packs/work/main/hubOrg.cjs): only org routes reach the Hub, the calendar file, and the
-// copy of shifts kept for when the Hub can't be reached. With a KeaS checkout beside this one, also a live round trip.
-import { test, before, after } from 'node:test';
+// Work's bridge (packs/work/main/hubOrg.cjs): which routes the page may call, organizations on this PC and on their
+// owners' PCs through the Kea account server, the calendar copy kept on this PC, and the calendar file.
+//   KEAC_DIR=<KeaC checkout> node --test packs/work/test/hubOrg.test.mjs
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Module, { createRequire } from 'node:module';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { registerAndSignIn } from '../../../test/hubRegister.mjs';
-import { ofetch } from '../../../test/ownerFetch.mjs';
+import { createHost, createRelay, scratchKeaC, reqAs, ok, NO_KEAC } from './hostHelpers.mjs';
 const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } }; // a call from Kea's own page
 
 const require = createRequire(import.meta.url);
-const here = path.dirname(fileURLToPath(import.meta.url));
-const HUB = [process.env.KEAS_DIR && path.join(process.env.KEAS_DIR, 'hub/index.mjs'), ...['../../../KeaS/hub/index.mjs', '../../../orgs-keas/hub/index.mjs'].map((p) => path.resolve(here, p))].find((p) => p && fs.existsSync(p));
-
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-work-'));
 const handlers = {};
 const sent = [];
 let signedInAs = null;
-let hubReq = async (method, p, body) => {
-  sent.push({ method, p, body });
-  return { events: [] };
+let hubReq = async () => ({});
+/** The Kea account server's relay, standing in: one joined organization "o" whose owner's Kea answers with fn(method, path). */
+const relayAnswers = (fn) => {
+  hubReq = async (method, p, body) => {
+    sent.push({ method, p, body });
+    if (method === 'POST' && p === '/v1/work/orgs/o/call') return { online: true, answer: { status: 200, body: await fn(body.method, body.path) } };
+    throw Object.assign(new Error('Not found.'), { status: 404 });
+  };
 };
 // Stand-ins for Electron and hub.cjs.
 const fakeElectron = { app: { getPath: () => dir }, ipcMain: { handle: (n, f) => (handlers[n] = f) }, dialog: {}, BrowserWindow: { getFocusedWindow: () => null, getAllWindows: () => [] }, shell: {} };
@@ -36,33 +37,45 @@ const isCore = (req, parent, tail) => {
 const load = Module._load;
 Module._load = function (req, parent, ...rest) {
   if (req === 'electron') return fakeElectron;
-  if (isCore(req, parent, 'account/hub.cjs')) return { req: (...a) => hubReq(...a), cached: () => signedInAs, signedIn: () => true };
-  if (isCore(req, parent, 'connect/servers.cjs')) return { list: () => [], req: () => Promise.reject(new Error('no servers')) };
+  if (isCore(req, parent, 'account/hub.cjs')) return { req: (...a) => hubReq(...a), cached: () => signedInAs, signedIn: () => !!signedInAs, url: () => 'https://account.test' };
   return load.call(this, req, parent, ...rest);
 };
 const hubOrg = require('../main/hubOrg.cjs');
 hubOrg.register({ handle: (n, f) => (handlers[n] = f) });
 const call = (method, p, body) => handlers['hubOrg:call'](APP, { method, path: p, body });
+/** This Kea with no organization of its own, joined to "o" as `me`. */
+const NO_HOST = { list: () => [], has: () => false };
+const joinedAs = (me, orgs = [{ id: 'o', name: 'Pool', handle: 'ABCDEFGH' }]) => {
+  signedInAs = me;
+  hubOrg.setWork({ host: NO_HOST, relay: { wake() {} }, dir });
+  fs.writeFileSync(path.join(dir, 'joined.json'), JSON.stringify({ account: me?.id ?? null, orgs }));
+};
 
-let hub;
+const closers = [];
 after(async () => {
   Module._load = load;
-  if (hub) await hub.close();
+  for (const c of closers.reverse()) await c();
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('only org routes go to the Hub', async () => {
-  for (const p of ['/v1/orgs', '/v1/orgs/abc/forms', '/v1/orgs/join', '/v1/todo', '/v1/todo/snooze', '/v1/orgs-calendar?from=x', '/v1/calendar']) {
-    const r = await call(p.includes('join') || p.includes('snooze') ? 'POST' : 'GET', p, {});
-    assert.equal(r.ok, true, p);
+test('only org routes pass, each to its organization; payroll never does', async () => {
+  joinedAs({ id: 'ana' });
+  relayAnswers(async (m, p) => (p.startsWith('/v1/todo') ? { items: [], snoozed: [] } : p.startsWith('/v1/orgs-calendar') ? { events: [] } : { org: { id: 'o', name: 'Pool' }, forms: [] }));
+  for (const p of ['/v1/orgs', '/v1/orgs/o/forms', '/v1/todo', '/v1/todo/snooze', '/v1/orgs/o/clock']) {
+    const r = await call(p.includes('clock') || p.includes('snooze') ? 'POST' : 'GET', p, {});
+    assert.equal(r.ok, true, `${p}: ${r.error}`);
   }
-  for (const [m, p] of [['GET', '/v1/me'], ['GET', '/v1/files/kea/x'], ['POST', '/v1/auth/logout'], ['GET', '/v1/orgs/../me'], ['DELETE', '/v1/orgs'], ['GET', '/v1/orgsX'], ['GET', 'http://evil/v1/orgs'], ['GET', '/v1/orgs/abc/pay-feed?from=2026-11-01&to=2026-11-14'], ['GET', '/v1/applyX']]) {
-    const r = await call(m, p);
+  const before = sent.length;
+  for (const [m, p] of [['GET', '/v1/me'], ['GET', '/v1/files/kea/x'], ['POST', '/v1/auth/logout'], ['GET', '/v1/orgs/../me'], ['DELETE', '/v1/orgs'], ['GET', '/v1/orgsX'], ['GET', 'http://evil/v1/orgs'], ['GET', '/v1/calendar'], ['POST', '/v1/apply'],
+    ['GET', '/v1/orgs/o/pay-feed?from=2026-11-01&to=2026-11-14'], ['POST', '/v1/orgs/o/stubs'], ['POST', '/v1/payrun/finalize'], ['POST', '/v1/orgs/o/payroll/finalize'], ['GET', '/v1/vault/status']]) {
+    const r = await call(m, p, {});
     assert.equal(r.ok, false, `${m} ${p}`);
   }
-  // (/v1/health: what the account server can do, asked once with the list of organizations.)
-  assert.ok(sent.every((s) => s.p.startsWith('/v1/orgs') || s.p.startsWith('/v1/todo') || s.p.startsWith('/v1/calendar') || s.p === '/v1/apply' || s.p === '/v1/health'));
-  assert.ok(!sent.some((s) => s.p.includes('pay-feed')));
+  assert.equal(sent.length, before, 'none of those left this PC');
+  assert.match((await call('POST', '/v1/payrun/finalize', {})).error, /Payroll isn’t reachable from here/);
+  // Every call that did leave went to the relay, for the organization it named.
+  assert.ok(sent.every((s) => s.p === '/v1/work/orgs/o/call' && s.body.path.startsWith('/v1/')));
+  assert.ok(!sent.some((s) => /pay-feed|stubs|payrun|vault/.test(s.body.path)));
 });
 
 test('calendar file: one event per shift, times in UTC, text escaped', () => {
@@ -96,9 +109,10 @@ test('calendar file: line breaks in any field (meeting link included) never star
   assert.ok(ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75));
 });
 
-test('shifts are kept on this PC for when the Hub is unreachable', async () => {
+test('shifts are kept on this PC for when the organization can’t be reached', async () => {
   const ev = { id: 'shift:9', kind: 'shift', orgId: 'o', orgName: 'Pool', title: 'Lifeguard', start: '2026-12-02T12:00:00.000Z', end: '2026-12-02T16:00:00.000Z', date: '2026-12-02' };
-  hubReq = async () => ({ events: [ev] });
+  joinedAs({ id: 'ana' });
+  relayAnswers(async () => ({ events: [ev] }));
   const live = await handlers['hubOrg:events'](APP, { from: '2026-12-01T00:00:00Z', to: '2026-12-31T00:00:00Z' });
   assert.deepEqual([live.ok, live.value.offline, live.value.events.length], [true, false, 1]);
   hubReq = async () => { throw Object.assign(new Error("Can't reach the Kea Hub"), { status: 0 }); };
@@ -111,25 +125,24 @@ test('shifts are kept on this PC for when the Hub is unreachable', async () => {
 test('the saved shifts belong to the account that fetched them', async () => {
   const ev = { id: 'shift:7', kind: 'shift', orgId: 'o', orgName: 'Pool', title: 'Lifeguard', start: '2026-12-03T12:00:00.000Z', end: '2026-12-03T16:00:00.000Z', date: '2026-12-03' };
   const range = { from: '2026-12-01T00:00:00Z', to: '2026-12-31T00:00:00Z' };
-  signedInAs = { id: 'ana' };
-  hubReq = async () => ({ events: [ev] });
+  joinedAs({ id: 'ana' });
+  relayAnswers(async () => ({ events: [ev] }));
   await handlers['hubOrg:events'](APP, range);
   hubReq = async () => { throw Object.assign(new Error("Can't reach the Kea Hub"), { status: 0 }); };
   assert.deepEqual((await handlers['hubOrg:events'](APP, range)).value.events.map((e) => e.id), ['shift:7']);
   // Someone else signed in on this PC, offline: nothing of Ana's.
   signedInAs = { id: 'max' };
   assert.deepEqual((await handlers['hubOrg:events'](APP, range)).value.events, []);
-  signedInAs = null;
 });
 
 test('dated items for the core\u2019s feed: shifts, class sessions and expiring certifications, from the copy on this PC', async () => {
-  signedInAs = { id: 'ana' };
+  joinedAs({ id: 'ana' });
   const events = [
     { id: 'shift:1', kind: 'shift', orgId: 'o', orgName: 'Pool', title: 'Lifeguard', start: '2026-12-02T12:00:00.000Z', end: '2026-12-02T16:00:00.000Z', date: '2026-12-02', location: 'Deck' },
     { id: 'class:2', kind: 'class', orgId: 'o', orgName: 'Pool', title: 'CPR renewal', start: '2026-12-03T18:00:00.000Z', end: '2026-12-03T19:00:00.000Z', date: '2026-12-03', meetingUrl: 'https://meet.example/x' },
     { id: 'cert:3', kind: 'cert', orgId: 'o', orgName: 'Pool', title: 'Lifeguard certification expires', date: '2026-12-20', start: '2026-12-20T00:00:00.000Z', end: '2026-12-20T00:00:00.000Z' }
   ];
-  hubReq = async () => ({ events });
+  relayAnswers(async () => ({ events }));
   await handlers['hubOrg:events'](APP, { from: '2026-12-01T00:00:00Z', to: '2026-12-31T00:00:00Z' });
   // (The copy is what is read; the background refresh may fail without changing the answer.)
   hubReq = async () => { throw Object.assign(new Error("Can't reach the Kea Hub"), { status: 0 }); };
@@ -148,62 +161,80 @@ test('dated items for the core\u2019s feed: shifts, class sessions and expiring 
   // Someone else signed in on this PC: nothing of Ana's.
   signedInAs = { id: 'max' };
   assert.deepEqual(hubOrg.datedItems(), []);
-  signedInAs = null;
 });
 
-test('live: make an org, join it with a code, see it in the to-do box', { skip: !HUB && 'No KeaS checkout beside this one' }, async () => {
-  const { createHub } = await import(pathToFileURL(HUB).href);
-  hub = createHub({ dataDir: path.join(dir, 'hub'), log: false });
-  const p = await hub.listen({ port: 0, ownerPort: 0 });
-  const base = `http://127.0.0.1:${p.port}`;
-  const t = (await (await fetch(`${base}/v1/terms`)).json()).terms;
-  const reg = async (email) => {
-    const r = await (await registerAndSignIn(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'lantern velvet orbit', displayName: email.split('@')[0], age13: true, termsVersion: t.version, termsSections: t.sections.map((s) => s.id) }) })).json();
-    await ofetch(`http://127.0.0.1:${p.ownerPort}/owner/accounts/${email}`, { method: 'POST', headers: { 'x-kea-owner-key': hub.ownerKey, 'content-type': 'application/json' }, body: '{"emailVerified":true}' });
-    return r.token;
-  };
-  const tokens = { mgr: await reg('mgr@example.com'), emp: await reg('emp@example.com') };
-  let who = 'mgr';
-  // hub.cjs's req, signed in as whoever "this Kea" is.
-  hubReq = async (method, path_, body) => {
-    const r = await fetch(base + path_, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${tokens[who]}` }, body: body === undefined ? undefined : JSON.stringify(body) });
-    const j = await r.json();
-    if (!r.ok) throw Object.assign(new Error(j.error), { status: r.status, data: j });
-    return j;
-  };
-  await ofetch(`http://127.0.0.1:${p.ownerPort}/owner/orgs/settings`, { method: 'POST', headers: { 'x-kea-owner-key': hub.ownerKey, 'content-type': 'application/json' }, body: '{"autoApprove":true}' });
-  const org = (await call('POST', '/v1/orgs', { name: 'Pine Hollow Camp', tz: 'America/Chicago', state: 'TX' })).value.org;
-  assert.equal(org.status, 'active');
-  const code = (await call('POST', `/v1/orgs/${org.id}/codes`, { role: 'member' })).value.code.code;
-  await call('POST', `/v1/orgs/${org.id}/forms`, { periodStart: '2027-06-07', periodEnd: '2027-06-13', blocks: [{ weekday: 1, start: '08:00', end: '17:00' }], open: true });
-  who = 'emp';
-  const joined = await call('POST', '/v1/orgs/join', { code: code.toLowerCase() });
-  assert.equal(joined.value.org.name, 'Pine Hollow Camp');
-  const todo = (await call('GET', '/v1/todo')).value.items;
-  assert.ok(todo.some((i) => i.kind === 'availability'));
-  const refused = await call('POST', `/v1/orgs/${org.id}/codes`, {});
-  assert.deepEqual([refused.ok, refused.status], [false, 403]);
-  assert.equal((await call('POST', `/v1/orgs/${org.id}/leave`, {})).ok, true);
+test('live: set one up here, a staff member joins with its code from their Kea, and sees it offline when this PC is off', { skip: NO_KEAC }, async () => {
+  const K = await scratchKeaC(Date.UTC(2026, 11, 7, 15));
+  closers.push(() => K.close());
+  const boss = await K.person('boss@example.com', 'Bea Boss');
+  const lee = await K.person('lee@example.com', 'Lee Guard');
+  const now = () => K.clock.t;
+  // The owner's Kea: Work's bridge over a real org host, its relay to the scratch account server.
+  const bossDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-work-boss-'));
+  const host = await createHost({ dir: path.join(bossDir, 'orgs'), now, publicBase: () => K.base });
+  const relay = createRelay({ host, req: reqAs(K, boss), account: () => ({ id: boss.id }), now, opts: { waitMs: 300, retryMs: 100, standbyDelayMs: 30 } });
+  closers.push(async () => { await relay.stop(); await host.close(); fs.rmSync(bossDir, { recursive: true, force: true }); });
+  const asBoss = () => { signedInAs = { id: boss.id, name: 'Bea Boss', email: boss.email }; hubReq = reqAs(K, boss); hubOrg.setWork({ host, relay, dir: bossDir }); };
+  const leeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-work-lee-'));
+  closers.push(() => fs.rmSync(leeDir, { recursive: true, force: true }));
+  const asLee = () => { signedInAs = { id: lee.id, name: 'Lee Guard', email: lee.email }; hubReq = reqAs(K, lee); hubOrg.setWork({ host: NO_HOST, relay: { wake() {} }, dir: leeDir }); };
+  const good = async (m, p, body) => { const r = await call(m, p, body); assert.equal(r.ok, true, `${m} ${p}: ${r.error}`); return r.value; };
 
-  // An email that isn't verified (an Outlook or school address). A Hub with join requests: the join waits for a
-  // manager, who can verify the email and approve it. An older Hub: refused with "Verify your email first", which
-  // Work mode shows as before.
-  const nov = (await (await registerAndSignIn(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'sam@school.edu', password: 'lantern velvet orbit', displayName: 'Sam', age13: true, termsVersion: t.version, termsSections: t.sections.map((s) => s.id) }) })).json()).token;
-  tokens.nov = nov;
-  who = 'nov';
-  const health = await (await fetch(`${base}/v1/health`)).json();
-  const asked = await call('POST', '/v1/orgs/join', { code });
-  if (!health.features?.includes('orgJoinRequests')) {
-    assert.deepEqual([asked.ok, asked.status, /^Verify your email first/.test(asked.error)], [false, 403, true]);
-    return;
-  }
-  assert.deepEqual([asked.ok, asked.value.pending, asked.value.org.memberStatus], [true, true, 'pending']);
-  who = 'mgr';
-  const pending = (await call('GET', `/v1/orgs/${org.id}/members`)).value.pending;
-  assert.deepEqual(pending.map((m) => [m.email, m.emailVerified]), [['sam@school.edu', false]]);
-  const v = await call('POST', `/v1/orgs/${org.id}/members/${pending[0].id}/verify-email`, {});
-  assert.deepEqual([v.ok, v.value.verifiedBy], [true, 'Manager']);
-  assert.equal((await call('POST', `/v1/orgs/${org.id}/members/${pending[0].id}/approve`, { approve: true })).ok, true);
-  who = 'nov';
-  assert.equal((await call('GET', `/v1/orgs/${org.id}`)).value.org.memberStatus, 'active');
+  asBoss();
+  // Signed out, nobody can set one up (staff couldn't reach it).
+  signedInAs = null;
+  assert.match((await call('POST', '/v1/orgs', { name: 'Canyon Pool' })).error, /Sign in to your Kea account first/);
+  asBoss();
+  const org = (await good('POST', '/v1/orgs', { name: 'Canyon Pool', tz: 'America/Denver', state: 'CO' })).org;
+  assert.deepEqual([org.name, org.role, org.state], ['Canyon Pool', 'owner', 'CO']);
+  assert.ok(fs.existsSync(path.join(bossDir, 'orgs', org.id, 'org.db')), 'it is a folder in Work’s data');
+  relay.start();
+  for (let i = 0; i < 200 && !relay.status().connected; i++) await new Promise((r) => setTimeout(r, 20));
+  const mine = (await good('GET', '/v1/orgs')).orgs;
+  assert.deepEqual(mine.map((o) => [o.name, o.here, /^[A-Z0-9]{8}$/.test(o.handle)]), [['Canyon Pool', true, true]]);
+  const O = (p) => `/v1/orgs/${org.id}${p}`;
+  const pos = (await good('POST', O('/positions'), { name: 'Lifeguard' })).position;
+  const sched = (await good('POST', O('/schedules'), { periodStart: '2026-12-01', periodEnd: '2026-12-31' })).schedule;
+  // A join code carries the organization's letters in front; revoking takes it as shown.
+  const code = (await good('POST', O('/codes'), { role: 'member', needsApproval: false })).code.code;
+  assert.equal(code.length, 20);
+  assert.ok(code.startsWith(mine[0].handle));
+  assert.deepEqual((await good('GET', O('/codes'))).codes.map((c) => c.code), [code]);
+  const spare = (await good('POST', O('/codes'), { role: 'member' })).code.code;
+  await good('POST', O(`/codes/${spare}/revoke`), {});
+  assert.equal((await good('GET', O('/codes'))).codes.length, 1);
+
+  // Lee's Kea: joins with the code as written on paper, then works through the relay.
+  asLee();
+  assert.match((await call('POST', '/v1/orgs/join', { code: 'ABCD-EFGH' })).error, /too short/);
+  const joined = await good('POST', '/v1/orgs/join', { code: `${code.slice(0, 4)}-${code.slice(4, 8)} ${code.slice(8).toLowerCase()}` });
+  assert.equal(joined.org.name, 'Canyon Pool');
+  let list = (await good('GET', '/v1/orgs')).orgs;
+  assert.deepEqual(list.map((o) => [o.name, o.role, !!o.here, !!o.offline, o.abilities.includes('clock.self')]), [['Canyon Pool', 'member', false, false, true]]);
+  asBoss();
+  await good('POST', O('/shifts'), { scheduleId: sched.id, positionId: pos.id, accountId: lee.id, date: '2026-12-07', start: '09:00', end: '15:00', force: true });
+  await good('POST', O(`/schedules/${sched.id}/publish`), {});
+  await relay.pushStandby(org.id);
+  asLee();
+  assert.equal((await good('GET', O('/my-shifts'))).shifts.length, 1);
+  const cal = (await handlers['hubOrg:events'](APP, { from: '2026-12-01T00:00:00Z', to: '2026-12-31T00:00:00Z' })).value;
+  assert.deepEqual([cal.offline, cal.events.map((e) => e.title)], [false, ['Lifeguard']]);
+  assert.match((await call('GET', O('/positions/x/y'))).error, /./, 'the organization’s own refusals come back as errors');
+  assert.equal((await call('POST', O('/positions'), { name: 'Boss' })).status, 403);
+
+  // The owner's PC goes off.
+  await relay.stop();
+  K.clock.t += 5_000;
+  list = (await good('GET', '/v1/orgs')).orgs;
+  assert.deepEqual([list[0].offline, list[0].standby.me.shifts.length, list[0].standby.me.clockedIn], [true, 1, false]);
+  const read = await call('GET', O('/my-shifts'));
+  assert.deepEqual([read.ok, read.error, read.status], [false, 'Your manager’s computer is offline.', 503]);
+  const punch = await good('POST', O('/clock'), { type: 'in' });
+  assert.deepEqual([punch.queued, punch.offline], [true, true]);
+  assert.match(punch.message, /^Saved\. Your manager’s computer is offline/);
+  assert.equal((await good('GET', '/v1/orgs')).orgs[0].standby.me.clockedIn, true, 'the waiting punch counts');
+  // The calendar still has the shift, from the copy on this PC.
+  const off = (await handlers['hubOrg:events'](APP, { from: '2026-12-01T00:00:00Z', to: '2026-12-31T00:00:00Z' })).value;
+  assert.deepEqual([off.offline, off.events.map((e) => e.title)], [true, ['Lifeguard']]);
+  assert.equal((await good('GET', '/v1/todo')).items.length, 0, 'the to-do box stays calm');
 });

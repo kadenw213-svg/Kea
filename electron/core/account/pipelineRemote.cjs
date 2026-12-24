@@ -41,18 +41,15 @@ let server = {
   fetch: (url, init) => E().net.fetch(url, init)
 };
 let log = () => {};
-// Organization pipelines (Kea 0.138): triggers with ids "o" + 26 letters belong to an organization and are kept by its
-// server. The Work pack runs them while it is on and gives its half here (orgLinks); this module leaves them alone and
-// hands their link calls there. While Work is off, an organization's link says so.
-const WORK_OFF = 'This belongs to an organization. Turn on Work (Settings → Packs) to use it.';
-const workOff = async () => {
-  throw new Error(WORK_OFF);
+// Organization pipelines (Kea 0.138 to 0.209): triggers with ids "o" + 26 letters belonged to an organization and were
+// kept by its KeaS server. Organizations live in Kea now (docs/contracts/stage13.md) and Work has no pipelines, so
+// such a link in an older pipeline says so; this module leaves them alone.
+const ORG_ENDED = 'This link belonged to an organization’s server. Organizations moved into Kea, and their pipelines ended with the servers. Make a new link of your own.';
+const orgEnded = async () => {
+  throw new Error(ORG_ENDED);
 };
-const NO_ORG = { orgOfFile: () => null, create: workOff, info: async () => ({ available: false, state: 'off', text: WORK_OFF }), rotate: workOff, remove: workOff };
-let orgLinks = null;
-const org = () => orgLinks || NO_ORG;
-/** The Work pack's half ({ orgOfFile, create, info, rotate, remove }), or null when it is turned off. */
-const setOrgLinks = (impl) => void (orgLinks = impl || null);
+const NO_ORG = { create: orgEnded, info: async () => ({ available: false, state: 'off', text: ORG_ENDED }), rotate: orgEnded, remove: orgEnded };
+const org = () => NO_ORG;
 const ORG_HOOK = /^o[a-z2-7]{26}$/;
 const isOrg = (id) => ORG_HOOK.test(String(id || ''));
 /** The person's own Webhook and Kea form steps of pipelines that are on (not an organization's). */
@@ -590,8 +587,7 @@ async function setTakeRuns(on) {
 // ---------- What the step's panel and Settings use ----------
 const hookUrl = (base, kind, id, secret) => `${String(base).replace(/\/+$/, '')}/${kind === 'kea_form' ? 'f' : 'h'}/${id}${secret && kind === 'webhook' ? `/${secret}` : ''}`;
 async function create({ kind, title, pipelineName, config, path: file }) {
-  // A pipeline in an organization's shared folder belongs to the organization: its triggers are made there.
-  if (kind === 'org-event' || (file && org().orgOfFile(file))) return org().create({ kind, title, pipelineName, config: config || {}, path: file });
+  if (kind === 'org-event') return org().create();
   await must();
   const k = kind === 'keaform' || kind === 'kea_form' ? 'kea_form' : 'webhook';
   const body = { kind: k, title: String(title || '').slice(0, 120), pipelineName: String(pipelineName || '').slice(0, 120), status: 'paused' };
@@ -776,7 +772,6 @@ module.exports = {
   availability,
   WORDS,
   FEATURE,
-  setOrgLinks,
   setPaused,
   // (For the Work pack's organization pipelines: this PC's runner id and name, and the sealed secrets file.)
   runnerId,

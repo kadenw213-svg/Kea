@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 
 const DAY = 86400_000;
-const STAFF_DIR = path.join(__dirname, '..', 'staff');
+const STAFF_DIR = path.join(__dirname.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1'), '..', 'staff');
 const STAFF_FILES = ['index.html', 'app.js', 'app.css'];
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8' };
 const J = (s, d) => { try { return JSON.parse(s); } catch { return d; } };

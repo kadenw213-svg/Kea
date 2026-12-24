@@ -12,7 +12,7 @@ import { MemberCodes, PayCodesAdmin, PersonCodes } from './PayCodes';
 import { orgGone, seesCodeList } from './payRules';
 import type { BudgetPlan, BudgetRow, Department, JoinCode, Member, Org, OrgRole, OrgSettings, Policy, Role, Structure, Swap } from './types';
 import { SupporterBadge } from '../../../src/core/packs/api/HubAccount';
-import type { JoinedServer } from '../../../src/core/packs/api/api';
+import { ThisComputer } from './ThisComputer';
 
 const ROLE: Record<Role, string> = { owner: 'Owner', admin: 'Admin', manager: 'Manager', member: 'Member' };
 /** Someone's roles in a few words: "Lifeguard lead, Member", or the fixed role on a KeaS 0.5 Hub. */
@@ -319,9 +319,6 @@ function Approvals({ org }: { org: Org }) {
   );
 }
 
-/** The join link for a code on a KeaS server (kea://join?s=<server address>&c=<code>, as electron/core/connect/serversCore.cjs reads it). */
-export const joinLinkFor = (url: string, code: string) => `kea://join?s=${encodeURIComponent(url)}&c=${encodeURIComponent(code)}`;
-
 function Codes({ org }: { org: Org }) {
   const { data, error } = useHub<{ codes: JoinCode[] }>(`/v1/orgs/${org.id}/codes`);
   const st = useHub<Structure>(`/v1/orgs/${org.id}/structure`);
@@ -421,18 +418,6 @@ function Codes({ org }: { org: Org }) {
               >
                 <ClipboardCopy size={14} />
               </button>
-              {org.server?.url && (
-                <button
-                  className="btn sm"
-                  title="The code with this server’s address: opening it in Kea joins here."
-                  onClick={() => {
-                    navigator.clipboard.writeText(joinLinkFor(org.server!.url!, c.code));
-                    toast('Join link copied.');
-                  }}
-                >
-                  Copy join link
-                </button>
-              )}
               <button className="btn sm" onClick={() => act(`/v1/orgs/${org.id}/codes/${c.code}/revoke`, {}, 'Revoked. It no longer works.')}>
                 Revoke
               </button>
@@ -812,7 +797,7 @@ export function SettingsTab({ org }: { org: Org }) {
         </div>
       </Card>}
       {can(org, 'policies.manage') && <Policies org={org} />}
-      {org.server && can(org, 'settings.edit', null) && <p className="muted af-small">The server, payroll and security are in the KeaS app.</p>}
+      {org.here && <ThisComputer org={org} />}
     </div>
   );
 }
@@ -965,27 +950,27 @@ function PolicyRow({ org, p }: { org: Org; p: Policy }) {
 }
 
 /**
- * Reload the list of my organizations (on every server), each with what I can do there: a newer server sends my
- * abilities with the organization itself (GET /v1/orgs/:id); a KeaS 0.5 Hub sends only the fixed role.
+ * Reload the list of my organizations (on this PC and on their owners'), each with what I can do there (my
+ * abilities come with the organization itself, GET /v1/orgs/:id).
  */
 export async function refreshOrgs() {
   try {
-    const r = await get<{ orgs: Org[]; servers?: JoinedServer[]; account?: { hostedOrgs: boolean; applications: boolean } | null }>('/v1/orgs');
+    const r = await get<{ orgs: Org[]; account?: { signedIn: boolean } | null }>('/v1/orgs');
     useWork.setState({ account: r.account ?? null });
     const orgs = await Promise.all(
       r.orgs.map(async (o) => {
-        if (o.memberStatus !== 'active') return o;
+        if (o.memberStatus !== 'active' || o.loaded || o.offline || o.removed) return o;
         try {
           const d = await get<{ org: Org; me?: { abilities?: string[]; scopes?: Org['scopes']; roles?: Org['roles'] } }>(`/v1/orgs/${o.id}`);
-          return { ...o, ...d.org, server: o.server ?? null, hosted: o.hosted, ...(Array.isArray(d.me?.abilities) ? { abilities: d.me!.abilities, scopes: d.me!.scopes ?? {}, roles: d.me!.roles ?? [] } : {}) };
+          return { ...o, ...d.org, ...(Array.isArray(d.me?.abilities) ? { abilities: d.me!.abilities, scopes: d.me!.scopes ?? {}, roles: d.me!.roles ?? [] } : {}) };
         } catch (e: any) {
-          // A suspended organization answers 403 (calmly shown as suspended); one the server no longer has, 404.
+          // A suspended organization answers 403 (calmly shown as suspended); one that is gone, 404.
           const gone = orgGone(e);
           return gone === 'suspended' ? { ...o, status: 'suspended' as const } : gone === 'removed' ? { ...o, removed: true } : o;
         }
       })
     );
-    useWork.getState().setOrgs(orgs, r.servers ?? []);
+    useWork.getState().setOrgs(orgs);
     bump();
   } catch (e: any) {
     // (Nothing answered and there's nothing to show: the calm offline line is shown instead of an error.)

@@ -96,8 +96,28 @@ export interface Org {
   server?: { id: string; name: string | null; url?: string } | null;
   /** Hosted on the Kea account server (signed in with the Kea account itself). */
   hosted?: boolean;
-  /** The server answered that it no longer has this organization. */
+  /** Its owner's Kea answered that it no longer has this organization (or I'm no longer in it). */
   removed?: boolean;
+  /** It lives on this PC, and the person here runs it. */
+  here?: boolean;
+  /** The 8 letters join codes start with, and the staff page's address ends with. */
+  handle?: string | null;
+  /** Its owner's PC is off: `standby` is my part of the saved copy (null when there is none). */
+  offline?: boolean;
+  standby?: Standby | null;
+  /** Why it couldn't be asked at all (no connection). */
+  unreachable?: string;
+  /** Came with my abilities already (no second call needed). */
+  loaded?: boolean;
+}
+/** My part of an organization's saved copy, shown while its owner's PC is off. */
+export interface Standby {
+  org: { id: string; name: string; tz: string };
+  savedAt: number;
+  expiresAt: number;
+  timeOffKinds: string[];
+  me: { id: string; name: string; canClock: boolean; clockedIn: boolean; shifts: { id: string; start: string; end: string; date: string; position: string }[] };
+  queued: { seq: number; kind: 'punch' | 'time-off' | 'availability'; at: number; body: any }[];
 }
 export interface Member {
   id: string;
@@ -452,10 +472,8 @@ export interface Policy {
   audienceCount?: number;
 }
 export interface TodoAction {
-  // (pipelineAsk, pipelineTodo, pipelineVersions: organization pipelines, Kea 0.138.)
-  type: 'form' | 'cert' | 'class' | 'swap' | 'ack' | 'formPeople' | 'approvals' | 'schedule' | 'budgets' | 'certs' | 'pipelineAsk' | 'pipelineTodo' | 'pipelineVersions';
-  askId?: string;
-  todoId?: string;
+  // (offline: things sent while the organization's PC was off that need a manager's look.)
+  type: 'form' | 'cert' | 'class' | 'swap' | 'ack' | 'formPeople' | 'approvals' | 'schedule' | 'budgets' | 'certs' | 'offline';
   formId?: string;
   typeId?: string;
   classId?: string | null;

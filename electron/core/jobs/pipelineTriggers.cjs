@@ -636,44 +636,13 @@ async function pollGoogle(pk, t) {
   }
 }
 // ---------- Work events (an organization in Work) ----------
-// The Work pack answers these while it is on: it gives { poll(config, state) → { state, title, items }, problem(err,
-// title) → { text, backoff?, pause? } } (packs/work/main/pipelineKeas.cjs has the polling rules). Off: the trigger
-// waits and says why.
-let workEvents = null;
-const setWorkEvents = (impl) => void (workEvents = impl || null);
-async function pollWork(pk, t) {
-  const k = tkey(pk, t.node);
-  if (busy.has(k)) return;
-  const work = workEvents;
-  if (!work) {
-    stateOf(pk, t.node).pollAt = Date.now() + 5 * 60_000;
-    return problem(pk, t, 'Work is turned off. Turn it on in Settings → Packs to run this.');
-  }
-  busy.add(k);
-  const s = stateOf(pk, t.node);
-  const every = Math.max(2, Math.min(120, Number(t.config.interval) || 5));
-  s.pollAt = Date.now() + every * 60_000 * (s.backoff || 1);
-  try {
-    const r = await work.poll(t.config, s.work || {});
-    Object.assign(s, { work: r.state, title: r.title, backoff: 1, lastPollAt: new Date().toISOString() });
-    if (s.lastError && !/^(Turned off|The last run)/.test(s.lastError)) s.lastError = null;
-    const fresh = r.items.filter((x) => !(s.keys || []).includes(x.key));
-    if (fresh.length) {
-      if ((t.config.missed || 'each') === 'once' && fresh.length > 1) {
-        fire(pk, t, fresh.map((x) => x.item), { key: fresh.map((x) => x.key).join('|').slice(0, 300), note: `Work: ${fresh.length} new, in one run` });
-        for (const x of fresh) core.remember((s.keys ||= []), x.key);
-      } else for (const x of fresh) fire(pk, t, [x.item], { key: x.key, note: `Work: ${x.item.json.name || x.item.json.form || x.item.json.schedule || 'something new'}` });
-    }
-    changed();
-  } catch (e) {
-    const w = work.problem(e, s.title);
-    if (w.backoff) s.backoff = Math.min(8, (s.backoff || 1) * 2);
-    if (w.pause) s.backoff = Math.max(s.backoff || 1, Math.ceil(30 / every));
-    s.pollAt = Date.now() + every * 60_000 * (s.backoff || 1);
-    problem(pk, t, w.text);
-  } finally {
-    busy.delete(k);
-  }
+// Until Kea 0.209 a pipeline could start from an organization's events on its KeaS server. Organizations live in Kea
+// now (docs/contracts/stage13.md) and Work has no pipelines, so a trigger of this kind in an older pipeline waits and
+// says why. (The type stays known so those pipelines still open.)
+const WORK_EVENTS_ENDED = 'Work events no longer start pipelines: organizations moved into Kea. Take this trigger out, or start the pipeline another way.';
+function pollWork(pk, t) {
+  stateOf(pk, t.node).pollAt = Date.now() + 24 * 3600_000;
+  return problem(pk, t, WORK_EVENTS_ENDED);
 }
 
 // ---------- New email (Gmail or Outlook; the rules are in core/jobs/mailTrigger.cjs) ----------
@@ -1155,4 +1124,4 @@ function shutdown() {
   save(true);
 }
 
-module.exports = { register, setRunner, setWorkEvents, setPaused, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear(), (runner = null), (restored = false)) } };
+module.exports = { register, setRunner, setPaused, moved, pipelineFailed, anyActive, activeCount, setActive, status, list, schoolEvent, tick, shutdown, AUTO, REMOTE, fireEx, seenKey, knowsRemote, remoteTriggers, onFinished, onChanged, setProblem, logLine, keyOf, fireJob, knowsJob, stopJob, _test: { readTriggers, setupProblem, fire, state: stateOf, inflight: () => inflight, queue: () => queue, setDeps: (d) => (deps = { ...deps, ...d }), reset: () => ((db = null), (queue = []), inflight.clear(), (runner = null), (restored = false)) } };

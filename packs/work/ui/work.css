@@ -1557,24 +1557,6 @@ select.input {
 .wk-clock-btn {
   min-width: 120px;
 }
-.wk-server-note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  margin-bottom: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-}
-.wk-server-note .wk-row-main {
-  flex: 1;
-}
-.wk-chip-server {
-  font-size: 11px;
-  opacity: 0.7;
-  margin-left: 4px;
-}
 .wk-tc-table td.num,
 .wk-tc-table th.num {
   text-align: right;
@@ -1686,4 +1668,27 @@ select.input {
 }
 .wk-card.folded > .wk-card-head {
   margin-bottom: 0;
+}
+
+/* ---------- organizations in Kea (OfflineOrg.tsx, ThisComputer.tsx) ---------- */
+.wk-offline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.wk-offline .wk-row-main {
+  flex: 1;
+}
+.wk-made-link {
+  padding: 10px 12px;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.wk-made-link .wk-code {
+  overflow-wrap: anywhere;
 }

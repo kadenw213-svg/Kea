@@ -48,4 +48,7 @@ function checkAutomation(what) {
   return refusal(403, /finali[sz]e/i.test(String(what || '')) ? FINALIZE_REFUSED : PAYROLL_REFUSED, { payroll: true, needsPerson: true });
 }
 
-module.exports = { checkRemote, checkWindow, checkAutomation, isPayroll, PAYROLL_REFUSED, FINALIZE_REFUSED };
+/** Whether a request to the payroll vault is the one that finalizes a pay run (payrollWindow.cjs asks first). */
+const isFinalize = (method, url) => { try { return String(method).toUpperCase() === 'POST' && /^\/v1\/payrun\/finalize\/?$/.test(new URL(url).pathname); } catch { return false; } };
+
+module.exports = { isFinalize, checkRemote, checkWindow, checkAutomation, isPayroll, PAYROLL_REFUSED, FINALIZE_REFUSED };

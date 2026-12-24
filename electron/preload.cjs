@@ -1536,7 +1536,7 @@ return module.exports;
 Object.assign(api, ((module) => {
 // Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
 module.exports = ({ ipcRenderer }) => ({
-  // Work mode: organizations on the Kea Hub (packs/work/main/hubOrg.cjs).
+  // Work mode: organizations, on this PC or on their owner's (packs/work/main/hubOrg.cjs).
   hubOrg: {
     call: (method, path, body) => ipcRenderer.invoke('hubOrg:call', { method, path, body }),
     saveCsv: (orgId, formId, format) => ipcRenderer.invoke('hubOrg:saveCsv', { orgId, formId, format }),
@@ -1549,23 +1549,18 @@ module.exports = ({ ipcRenderer }) => ({
       const h = (_e, link) => cb(link);
       ipcRenderer.on('work:joinLink', h);
       return () => ipcRenderer.removeListener('work:joinLink', h);
-    }
-  }
-});
-return module.exports;
-})({ exports: {} })(electron));
-
-// ---------- packs/work/main/orgPipelines.preload.cjs ----------
-Object.assign(api, ((module) => {
-// Part of window.api, the page's side of Kea's IPC (scripts/preload.cjs joins every *.preload.cjs into electron/preload.cjs).
-module.exports = ({ ipcRenderer }) => ({
-  // Organization pipelines: this PC as an organization's main or backup runner, approving changes (packs/work/main/orgPipelines.cjs).
-  orgPipelines: {
-    overview: () => ipcRenderer.invoke('orgPipelines:overview'),
-    setRole: (orgId, role) => ipcRenderer.invoke('orgPipelines:setRole', orgId, role),
-    setBackupAfter: (orgId, minutes) => ipcRenderer.invoke('orgPipelines:setBackupAfter', orgId, minutes),
-    approve: (orgId, pipelineId, sha) => ipcRenderer.invoke('orgPipelines:approve', orgId, pipelineId, sha),
-    status: () => ipcRenderer.invoke('orgPipelines:status')
+    },
+    // Organizations that live on this PC (packs/work/main/index.cjs): whether staff can reach them, Payroll's window,
+    // and moving one to another PC.
+    host: () => ipcRenderer.invoke('work:host'),
+    payroll: {
+      status: (orgId) => ipcRenderer.invoke('work:payroll:status', { orgId }),
+      open: (orgId) => ipcRenderer.invoke('work:payroll:open', { orgId }),
+      setup: (orgId, passphrase) => ipcRenderer.invoke('work:payroll:setup', { orgId, passphrase }),
+      unlock: (orgId, passphrase) => ipcRenderer.invoke('work:payroll:unlock', { orgId, passphrase })
+    },
+    exportOrg: (orgId, move) => ipcRenderer.invoke('work:org:export', { orgId, move }),
+    importOrg: () => ipcRenderer.invoke('work:org:import')
   }
 });
 return module.exports;

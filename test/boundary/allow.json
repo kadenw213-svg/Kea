@@ -84,7 +84,6 @@
   ],
   "noPacks": [],
   "tests": [
-    "packs/pipelines/test/org.test.mjs -> packs/work/main/orgPipelines.cjs",
     "packs/school/test/calendar/personalSync.test.mjs -> packs/personal/main/personalEvents.cjs",
     "packs/work/test/calendarLook.test.mjs -> packs/school/ui/ScholarScreen.tsx",
     "test/approvals/phoneApprovals.test.mjs -> packs/school/main/phoneFeed.cjs",
@@ -111,10 +110,6 @@
     "test/ownai/connectors.test.mjs -> packs/school/main/direct.cjs",
     "test/ownai/connectors.test.mjs -> packs/school/main/runner.cjs",
     "test/ownai/connectors.test.mjs -> packs/school/main/teach.cjs",
-    "test/security/audit-2026-12-11.test.mjs -> packs/school/main/remote.cjs",
-    "test/servers/hostedOrgs.test.mjs -> packs/school/main/hubClasses.cjs",
-    "test/servers/hostedOrgs.test.mjs -> packs/work/main/hubOrg.cjs",
-    "test/servers/hostedOrgs.test.mjs -> packs/work/ui/payRules.ts",
-    "test/servers/workServers.test.mjs -> packs/work/main/hubOrg.cjs"
+    "test/security/audit-2026-12-11.test.mjs -> packs/school/main/remote.cjs"
   ]
 }

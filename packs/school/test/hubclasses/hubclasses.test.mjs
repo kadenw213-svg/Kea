@@ -170,3 +170,13 @@ test('the Hub accepts what Kea makes: an imported set, a Jitsi session, and the 
   assert.equal(page.status, 200, 'the Hub serves the invite link page');
   assert.equal(hc.parseInvite(hc.inviteLink(base, code)), code);
 });
+
+test('a creator application (classes in the public list): none, pending, declined with the owner’s note, approved', () => {
+  assert.deepEqual(hc.creatorStatus({ applications: [] }), { status: 'none' });
+  const a = { id: 'app-1', kind: 'creator', status: 'pending', note: 'A study group for BIOL 1010.', organization: 'Pikes Peak State College', createdAt: 1_700_000_000_000 };
+  assert.equal(hc.creatorStatus({ applications: [a] }).status, 'pending');
+  // (An application of another kind is not School's.)
+  assert.deepEqual(hc.creatorStatus({ applications: [{ ...a, kind: 'hosting' }] }), { status: 'none' });
+  assert.deepEqual(hc.creatorStatus({ applications: [{ ...a, status: 'declined', decisionNote: 'Add more detail.' }] }), { status: 'rejected', note: 'Add more detail.', appliedAt: a.createdAt, organization: 'Pikes Peak State College' });
+  assert.deepEqual(hc.creatorStatus({ creator: true, applications: [] }), { status: 'approved' });
+});

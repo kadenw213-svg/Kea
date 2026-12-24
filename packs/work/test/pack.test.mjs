@@ -1,5 +1,5 @@
 // The Work pack as a pack: its manifest is whole, and its main entry takes back everything it added when the pack is
-// turned off (the page's calls, its dated items, organization links and Work event triggers).
+// turned off (the organizations on this PC, the page's calls, its tool and its dated items).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -30,21 +30,31 @@ test('pack.json is whole: Work’s own workspace, its place in it, and dated ite
   assert.deepEqual(m.screens, [{ id: 'work' }]);
 });
 
-test('turned on, Work adds its calls, dated items and hooks; turned off, all of it is taken back', async () => {
+test('turned on, Work opens its organizations, adds its calls, its one tool and dated items; turned off, all of it is taken back', async () => {
   const entry = require('../main/index.cjs');
-  const remote = require('../../../electron/core/account/pipelineRemote.cjs');
   const handlers = {};
   const providers = [];
   const unload = [];
-  const ORG_HOOK = `o${'abcdefghijklmnopqrstuvwxyz'}`;
-  const off = { available: false, state: 'off', text: 'This belongs to an organization. Turn on Work (Settings → Packs) to use it.' };
-  assert.deepEqual(await remote._test.info(ORG_HOOK), off, 'before Work is on, an organization’s link says Work is off');
-  entry.activate({ id: 'work', ipc: { handle: (n, f) => (handlers[n] = f) }, log() {}, dates: { provide: (fn) => providers.push(fn) }, onUnload: (fn) => unload.push(fn) });
-  for (const name of ['hubOrg:call', 'hubOrg:events']) assert.equal(typeof handlers[name], 'function', name);
-  assert.ok(Object.keys(handlers).some((n) => n.startsWith('orgPipelines:')), 'an organization’s pipelines');
+  const tools = [];
+  const offers = {};
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-work-pack-'));
+  after(() => fs.rmSync(data, { recursive: true, force: true }));
+  const started = await entry.activate({
+    id: 'work', ipc: { handle: (n, f) => (handlers[n] = f) }, log() {}, dates: { provide: (fn) => providers.push(fn) }, onUnload: (fn) => unload.push(fn),
+    dataDir: (...parts) => path.join(data, ...parts), tools: { add: (owner, records) => tools.push([owner, records.map((r) => [r.id, r.effect])]) }, provide: (name, fn) => (offers[name] = fn)
+  });
+  assert.ok(started, 'the org host started');
+  for (const name of ['hubOrg:call', 'hubOrg:events', 'work:host', 'work:payroll:open', 'work:org:export', 'work:org:import']) assert.equal(typeof handlers[name], 'function', name);
+  assert.ok(!Object.keys(handlers).some((n) => n.startsWith('orgPipelines:')), 'organizations have no pipelines');
+  assert.deepEqual(tools, [['work', [['work_payroll', 'read']]]]);
+  assert.ok(fs.existsSync(path.join(data, 'orgs')), 'organizations are kept in Work’s own data folder');
   assert.equal(providers.length, 1);
-  assert.deepEqual(await providers[0](), [], 'signed out: no dated items');
-  assert.notDeepEqual(await remote._test.info(ORG_HOOK).catch(() => null), off);
+  assert.deepEqual(await providers[0](), [], 'no organization yet: no dated items');
+  // With no organization on this PC, Work doesn't ask Kea to stay in the notification area.
+  assert.equal(offers['background.wanted'](), '');
+  // Payroll for an organization that isn't here is refused before anything opens.
+  const APP = { senderFrame: { url: 'app://kea/index.html', parent: null } };
+  assert.deepEqual([(await handlers['work:payroll:open'](APP, { orgId: 'nope' })).ok, (await handlers['work:host'](APP, {})).value.here], [false, []]);
   for (const fn of unload) fn();
-  assert.deepEqual(await remote._test.info(ORG_HOOK), off);
+  assert.equal((await handlers['hubOrg:call'](APP, { method: 'GET', path: '/v1/orgs' })).ok, false, 'off: nothing answers');
 });

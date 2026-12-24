@@ -337,12 +337,10 @@ Merge order: A, then B rebases and runs the full suite.
   - A pack says its items changed with `api.dates.changed('<id>')`; turning a pack on or off says it too.
   - School's calendar draws the other packs' items through `packs/school/main/datedItems.cjs` (the feed → the
     calendar's item shape). Personal events still reach the calendar from Personal's own file.
-- **Work** (`packs/work`): `main/index.cjs` registers the page's calls on `ctx.ipc`, provides its dated items, and
-  fills two core hooks while it is on: `pipelineTriggers.setWorkEvents` (the "Work event" trigger) and
-  `pipelineRemote.setOrgLinks` (an organization's webhook and form links). Off, those answer "Work is turned off".
-  The router to each organization's server is the core's (`core/account/orgs.cjs`), and what the account server can
-  do is `core/account/features.cjs`. Its window entry fills the slots `home.upnext` and `settings.runnerPcs`, and its
-  place takes `{ ask }` (an approval to open). A `kea://join` link turns Work on (`core/app/links.cjs`).
+- **Work** (`packs/work`; organizations in Kea since Stage 13: `stage13.md`): `main/index.cjs` opens the
+  organizations on this PC, starts their relay to the Kea account server, registers the page's calls on `ctx.ipc`,
+  adds its one tool and provides its dated items. Its window entry fills the slot `home.upnext` and adds a Settings
+  section. A `kea://join` link turns Work on (`core/app/links.cjs`).
 - **Pipelines** (`packs/pipelines`; what a pipeline is since Stage 12: `stage12.md`): a screen `studio`, the editor
   `flow`, its Settings section and the slot `settings.pipelines`. It has no place of its own: `studio` is one of the core's workspace tabs (section 2), shown
   while a loaded pack draws that screen. Its main entry un-pauses the trigger service and the runs sent between PCs

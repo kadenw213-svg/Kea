@@ -2,7 +2,7 @@
 import { openWork } from './nav';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { api, JoinedServer } from '../../../src/core/packs/api/api';
+import { api } from '../../../src/core/packs/api/api';
 import { toast } from '../../../src/core/packs/api/store';
 import type { Org } from './types';
 import { useHubStatus } from '../../../src/core/packs/api/hubStore';
@@ -12,7 +12,7 @@ export class WorkError extends Error {
     super(message);
   }
 }
-/** GET or POST an org route; throws WorkError with the Hub's message. */
+/** GET or POST an org route; throws WorkError with the organization's message. */
 export async function hub<T = any>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   const r = await api.hubOrg.call<T>(method, path, body);
   if (!r.ok) throw new WorkError(r.error, r.status, r.data);
@@ -24,7 +24,9 @@ export const post = <T = any>(path: string, body: unknown = {}) => hub<T>('POST'
 export async function act<T = any>(path: string, body: unknown = {}, done?: string): Promise<T | null> {
   try {
     const v = await post<T>(path, body);
-    if (done) toast(done);
+    // (Its owner's PC is off: a punch or a request was saved for it, and the answer says so.)
+    const saved = (v as any)?.queued ? (v as any).message : null;
+    if (saved || done) toast(saved || done);
     bump();
     return v;
   } catch (e: any) {
@@ -38,17 +40,15 @@ export type Tab = 'schedule' | 'time' | 'availability' | 'certs' | 'org' | 'form
 interface WorkState {
   version: number;
   orgs: Org[] | null;
-  /** KeaS servers this account joined (offline, or signed out: shown above the organizations). */
-  servers: JoinedServer[];
-  /** What the Kea account server does: hosts organizations (made by application), takes applications. */
-  account: { hostedOrgs: boolean; applications: boolean } | null;
+  /** Whether a Kea account is signed in here (setting up or joining an organization needs one). */
+  account: { signedIn: boolean } | null;
   /** A join link opened from outside Kea, waiting for the Join box. */
   joinLink: string | null;
   orgId: string | null;
   tab: Tab;
   /** What to open inside a tab (a form, a schedule, a swap...). */
   focus: { formId?: string; scheduleId?: string; swapId?: string; view?: string; shiftId?: string } | null;
-  setOrgs(o: Org[], servers?: JoinedServer[]): void;
+  setOrgs(o: Org[]): void;
   go(orgId: string | null, tab?: Tab, focus?: WorkState['focus']): void;
 }
 /**
@@ -62,7 +62,6 @@ export function setLeaveGuard(g: (() => Promise<boolean>) | null) {
 export const useWork = create<WorkState>((set) => ({
   version: 0,
   orgs: null,
-  servers: [],
   account: null,
   joinLink: null,
   orgId: (() => {
@@ -74,7 +73,7 @@ export const useWork = create<WorkState>((set) => ({
   })(),
   tab: 'schedule',
   focus: null,
-  setOrgs: (orgs, servers) => set((s) => ({ orgs, ...(servers ? { servers } : {}), orgId: s.orgId && orgs.some((o) => o.id === s.orgId) ? s.orgId : orgs[0]?.id ?? null })),
+  setOrgs: (orgs) => set((s) => ({ orgs, orgId: s.orgId && orgs.some((o) => o.id === s.orgId) ? s.orgId : orgs[0]?.id ?? null })),
   go: (orgId, tab, focus = null) => {
     const apply = () =>
       set((s) => {

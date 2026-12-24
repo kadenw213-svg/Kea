@@ -1,59 +1,182 @@
-// Work: organizations (join codes, availability, schedules, certs, roles, the time clock, pay codes, the to-do box),
-// on the Kea account server and on any organization servers this account joined. The Kea account server is an org
-// server like any other whose session is the account session itself, with no pass (protocol section 5, "Hosted
-// organizations"); one that lists 'hostedOrgs' in /v1/health hosts orgs only from an approved application
-// (POST /v1/apply), and an older one (Hub 0.5) makes them with POST /v1/orgs. The page calls org routes as if there
-// were one server: which server holds an organization, and sending a call to it, is the core's
-// (electron/core/account/orgs.cjs); the to-do box, the calendar of shifts and the routes the page may call are here.
-// Only org routes and applications pass; payroll (the pay feed, SSNs, pay runs) never goes through here.
+// Work: organizations (join codes, availability, schedules, certs, roles, the time clock, pay codes, the to-do box).
+// Since Stage 13 an organization lives in its owner's Kea (docs/contracts/stage13.md): on this PC when the person
+// here set it up (main/host/orgHost.cjs: the org engine on its own database in Work's data folder), and otherwise on
+// its owner's PC, reached through the Kea account server's relay (POST /v1/work/orgs/:id/call). The page calls org
+// routes as if there were one server; which organization is where, and sending each call there, is here.
+//
+// While an organization's PC is off, the account server answers with the saved copy and the plain words; a clock
+// punch, an availability answer and a time-off request are saved there and delivered when the PC is back.
+// Only org routes pass. Payroll (the pay feed, stubs, the vault) never goes through here (main/host/gate.cjs).
 const { app, dialog, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const api = require('../../../electron/core/packs/api.cjs');
-const { HUB, sources, send, all, noneAnswered, listOrgs, sourceOf } = api.orgs;
+const gate = require('./host/gate.cjs');
 const hub = api.hub;
 
-const todoSource = new Map(); // to-do key -> the server it came from
+// What index.cjs started: { host, relay, vaults, dir } (null until then, and when Work is off).
+let W = null;
+const setWork = (w) => void (W = w || null);
+const err = (message, status, data) => Object.assign(new Error(message), { status: status ?? null, data: data ?? null });
+const accountId = () => {
+  try {
+    return hub.cached?.()?.id ?? null;
+  } catch {
+    return null;
+  }
+};
+const signedIn = () => {
+  try {
+    return !!hub.signedIn?.();
+  } catch {
+    return false;
+  }
+};
+
+// ---------- the organizations this account joined on other people's PCs ----------
+// { account, orgs: [{ id, name, handle }] }: only where to ask. Nothing of the organization is kept here.
+const joinedFile = () => path.join(W.dir, 'joined.json');
+function joined() {
+  try {
+    const j = JSON.parse(fs.readFileSync(joinedFile(), 'utf8'));
+    return j.account === accountId() && Array.isArray(j.orgs) ? j.orgs : [];
+  } catch {
+    return [];
+  }
+}
+const saveJoined = (orgs) => fs.writeFileSync(joinedFile(), JSON.stringify({ account: accountId(), orgs }));
+const here = (orgId) => !!W?.host.has(orgId);
+const handleOf = (orgId) => (here(orgId) ? W.host.org(orgId).meta.get('handle') : joined().find((o) => o.id === orgId)?.handle) || null;
+
+/** One call to an organization on someone else's PC, through the Kea account server. */
+async function relayCall(orgId, m, p, body) {
+  if (!signedIn()) throw err('Sign in to your Kea account to reach your organization.', 401, { needsSignIn: true });
+  let r;
+  try {
+    r = await hub.req('POST', `/v1/work/orgs/${encodeURIComponent(orgId)}/call`, { method: m, path: p, ...(m === 'POST' ? { body: body ?? {} } : {}) }, { timeout: 40_000 });
+  } catch (e) {
+    // (An account server from before organizations moved into Kea.)
+    if (e.status === 404 && !e.data?.error?.includes?.('organization')) throw err('The Kea account server is being updated. Try again in a few minutes.', 503);
+    throw e;
+  }
+  if (r.online) {
+    const a = r.answer || {};
+    // (The organization's own refusal: never mistaken for the account's session ending.)
+    if (a.status >= 400) throw err(a.body?.error || 'The organization refused that.', a.status === 401 ? 403 : a.status, a.body);
+    return a.body ?? {};
+  }
+  if (r.queued) return { offline: true, queued: true, message: r.message, at: r.at };
+  throw err(r.message || 'Your manager’s computer is offline.', 503, { offline: true, standby: r.standby ?? null });
+}
+async function localCall(orgId, m, p, body) {
+  const r = await W.host.callLocal(orgId, m, p, body);
+  if (r.status >= 400) throw err(r.body?.error || 'That didn’t work.', r.status, r.body);
+  return r.body ?? {};
+}
+const callOrg = (orgId, m, p, body) => (here(orgId) ? localCall(orgId, m, p, body) : relayCall(orgId, m, p, body));
+/** The same call to every organization (to-dos, the calendar): [{ ok, value | error, orgId }]. */
+const each = (m, p) => Promise.all([...W.host.list().map((o) => o.id), ...joined().map((o) => o.id)].map((orgId) => callOrg(orgId, m, p).then((value) => ({ ok: true, value, orgId }), (error) => ({ ok: false, error, orgId }))));
+
+/** My organizations: the ones on this PC, then the ones I joined (as their PC says; the saved copy when it's off). */
+async function listOrgs() {
+  const orgs = [];
+  for (const o of W.host.list()) {
+    const r = await localCall(o.id, 'GET', '/v1/orgs').catch(() => ({ orgs: [] }));
+    orgs.push(...r.orgs.map((x) => ({ ...x, here: true, handle: o.handle })));
+  }
+  await Promise.all(joined().map(async (j) => {
+    try {
+      const d = await relayCall(j.id, 'GET', `/v1/orgs/${j.id}`);
+      orgs.push({ ...d.org, handle: j.handle, ...(d.me?.abilities ? { abilities: d.me.abilities, scopes: d.me.scopes ?? {}, roles: d.me.roles ?? [] } : {}), loaded: true });
+    } catch (e) {
+      const base = { id: j.id, name: j.name, handle: j.handle, kind: 'private', tz: null, state: null, workweekStart: 0, status: 'active', role: 'member', memberStatus: 'active', members: 0 };
+      if (e.data?.offline) orgs.push({ ...base, name: e.data.standby?.org?.name || j.name, tz: e.data.standby?.org?.tz ?? null, offline: true, standby: e.data.standby ?? null });
+      else if (e.status === 404 || e.status === 403) orgs.push({ ...base, removed: true });
+      else orgs.push({ ...base, offline: true, standby: null, unreachable: e.message });
+    }
+  }));
+  return { orgs, servers: [], account: { signedIn: signedIn() } };
+}
+
+const todoOrg = new Map(); // to-do key -> the organization it came from
 const sortTodo = (items) =>
   items.sort((a, b) => Number(!!b.overdue) - Number(!!a.overdue) || (b.urgency ?? 0) - (a.urgency ?? 0) || (a.dueAt ?? Infinity) - (b.dueAt ?? Infinity));
-
 async function todo() {
-  const res = await all('GET', '/v1/todo');
-  if (!res.some((r) => r.ok)) throw noneAnswered(res);
   const out = { now: Date.now(), items: [], snoozed: [] };
-  for (const r of res.filter((x) => x.ok)) {
-    for (const it of [...(r.value.items || []), ...(r.value.snoozed || [])]) todoSource.set(it.key, r.src);
+  for (const r of (await each('GET', '/v1/todo')).filter((x) => x.ok)) {
+    for (const it of [...(r.value.items || []), ...(r.value.snoozed || [])]) todoOrg.set(it.key, r.orgId);
     out.items.push(...(r.value.items || []));
     out.snoozed.push(...(r.value.snoozed || []));
-    out.now = r.value.now ?? out.now;
   }
   sortTodo(out.items);
   return out;
 }
-/** One org route, sent to the server that holds it. */
-async function route(m, p, body) {
-  const orgId = /^\/v1\/orgs\/([^/?]+)/.exec(p)?.[1];
-  if (m === 'GET' && /^\/v1\/orgs(\?|$)/.test(p)) return listOrgs();
-  if (m === 'GET' && /^\/v1\/todo(\?|$)/.test(p)) return todo();
-  if (m === 'POST' && p === '/v1/todo/snooze') return send(todoSource.get(body?.key) ?? HUB, m, p, body);
-  // Joining with a plain code, making an organization (an older account server) and applications (to host an
-  // organization or list classes): on the Kea account server. A join link goes through servers:join instead.
-  if (orgId && !['join'].includes(orgId)) return send(await sourceOf(decodeURIComponent(orgId)), m, p, body);
-  return send(HUB, m, p, body);
+
+/** Setting up an organization on this PC. Its owner is the Kea account signed in here: that is how staff reach it. */
+async function createOrg(body) {
+  const me = hub.cached?.();
+  if (!signedIn() || !me?.id) throw err('Sign in to your Kea account first. It’s free, and it is how your staff reach the organization on this computer.', 401, { needsSignIn: true });
+  let org;
+  try {
+    org = await W.host.createOrg({ id: me.id, name: me.name || me.displayName || me.email || 'Owner', email: me.email || null }, body || {});
+  } catch (e) {
+    throw err(e.message, e.status ?? 400);
+  }
+  W.relay.wake();
+  return { org: (await localCall(org.id, 'GET', `/v1/orgs/${org.id}`)).org };
+}
+/** A join code as people are given it: the organization's 8 letters, then its own code. */
+const splitCode = (code) => {
+  const c = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return c.length > 12 ? { handle: c.slice(0, 8), code: c.slice(8) } : { handle: null, code: c };
+};
+async function join(body) {
+  const { handle, code } = splitCode(body?.code);
+  if (!handle) throw err('That code is too short. Type the whole code your organization gave you.', 400);
+  if (!signedIn()) throw err('Sign in to your Kea account to join your organization.', 401, { needsSignIn: true });
+  const local = W.host.list().find((o) => o.handle === handle);
+  if (local) throw err(`${local.name} is on this computer, and you run it.`, 400);
+  const found = await hub.req('GET', `/v1/work/find?code=${encodeURIComponent(handle)}`, undefined, { timeout: 20_000 });
+  const r = await relayCall(found.org.id, 'POST', '/v1/orgs/join', { code });
+  if (r.offline) throw err('Your manager’s computer is offline, so Kea can’t add you yet. Try again when it’s on.', 503, { offline: true });
+  saveJoined([...joined().filter((o) => o.id !== found.org.id), { id: found.org.id, name: found.org.name, handle: found.org.handle }]);
+  return r;
+}
+/** Join codes carry the organization's letters in front (so Kea knows which PC to ask); the engine's own code after. */
+function withHandle(orgId, value) {
+  const hnd = handleOf(orgId);
+  if (!hnd || !value) return value;
+  const fix = (c) => (c && typeof c.code === 'string' && c.code.length <= 12 ? { ...c, code: hnd + c.code } : c);
+  if (Array.isArray(value.codes)) return { ...value, codes: value.codes.map(fix) };
+  if (value.code && typeof value.code === 'object') return { ...value, code: fix(value.code) };
+  return value;
 }
 
-// The routes the page may call, by method.
-const ALLOWED = [
-  /^\/v1\/orgs(\/|$|\?)/,
-  /^\/v1\/orgs-calendar(\?|$)/,
-  /^\/v1\/orgs-export$/,
-  /^\/v1\/todo(\/snooze)?(\?|$)/,
-  /^\/v1\/calendar(\?|$)/,
-  /^\/v1\/apply$/,
-];
-// (The pay feed is for the payroll vault, never for Kea.)
-const PAYROLL = /^\/v1\/orgs\/[^/?]+\/pay-feed(\?|$)/;
-const ok = (p) => typeof p === 'string' && p.length < 2000 && !p.includes('..') && ALLOWED.some((re) => re.test(p)) && !PAYROLL.test(p);
+/** One org route, sent to the organization that holds it. */
+async function route(m, p, body) {
+  if (!W) throw err('Work is starting. Try again in a moment.', 503);
+  if (m === 'GET' && /^\/v1\/orgs(\?|$)/.test(p)) return listOrgs();
+  if (m === 'GET' && /^\/v1\/todo(\?|$)/.test(p)) return todo();
+  if (m === 'POST' && p === '/v1/todo/snooze') {
+    const orgId = todoOrg.get(body?.key);
+    return orgId ? callOrg(orgId, m, p, body) : { ok: true };
+  }
+  if (m === 'POST' && p === '/v1/orgs') return createOrg(body);
+  if (m === 'POST' && p === '/v1/orgs/join') return join(body);
+  const orgId = decodeURIComponent(/^\/v1\/orgs\/([^/?]+)/.exec(p)?.[1] ?? '');
+  if (!orgId) throw refuse();
+  // (A code's letters in front come off before the organization sees it.)
+  const codes = /^(\/v1\/orgs\/[^/?]+\/codes)(\/([^/?]+)\/revoke)?$/.exec(p);
+  if (codes?.[3]) p = `${codes[1]}/${splitCode(codes[3]).code}/revoke`;
+  const leaving = m === 'POST' && /^\/v1\/orgs\/[^/?]+\/leave$/.test(p) && !here(orgId);
+  // (Leaving one that already dropped me, or is gone: it just comes off my list.)
+  const out = await callOrg(orgId, m, p, body).catch((e) => (leaving && [403, 404].includes(e.status) ? { ok: true } : Promise.reject(e)));
+  if (leaving && !out.offline) saveJoined(joined().filter((o) => o.id !== orgId));
+  return codes ? withHandle(orgId, out) : out;
+}
+
+// The routes the page may call: gate.cjs (org routes only, never payroll).
+const ok = (m, p) => !gate.checkWindow(m, p);
 
 const wrap = (fn) => async (_e, arg) => {
   try {
@@ -62,19 +185,12 @@ const wrap = (fn) => async (_e, arg) => {
     return { ok: false, error: String(e.message || e), status: e.status ?? null, data: e.data ?? null };
   }
 };
-const refuse = () => Object.assign(new Error('Kea can’t send that to an organization’s server.'), { status: 400 });
+const refuse = () => Object.assign(new Error('Kea can’t send that to an organization.'), { status: 400 });
 
-// Published shifts and org class sessions, kept on this PC so the calendar has them when the Hub is unreachable. The
-// copy belongs to the account that fetched it: anyone else signed in here never sees it (hub.cjs also deletes it on
+// Published shifts and org class sessions, kept on this PC so the calendar has them when an organization's PC is off.
+// The copy belongs to the account that fetched it: anyone else signed in here never sees it (hub.cjs also deletes it on
 // signing out and when another account signs in).
 const cacheFile = () => path.join(app.getPath('userData'), 'work-calendar.json');
-const accountId = () => {
-  try {
-    return hub.cached?.()?.id ?? null;
-  } catch {
-    return null;
-  }
-};
 function readCache() {
   try {
     const c = JSON.parse(fs.readFileSync(cacheFile(), 'utf8'));
@@ -84,25 +200,29 @@ function readCache() {
     return { events: [], at: 0 };
   }
 }
-/** Shifts and org class sessions between two times (ISO), from the Hub, or the copy on this PC when offline. */
+/** Shifts and org class sessions between two times (ISO), from each organization, or the copy on this PC. */
 async function events(from, to) {
-  try {
-    // (certs=1: my certifications' expiry dates too; servers too old for it just leave them out.)
-    const q = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}), certs: '1' }).toString();
-    const res = await all('GET', `/v1/orgs-calendar${q ? `?${q}` : ''}`);
-    if (!res.some((x) => x.ok)) throw noneAnswered(res);
-    const r = { events: res.filter((x) => x.ok).flatMap((x) => (x.value.events || []).map((e) => ({ ...e, source: x.src }))) };
-    // Keep what's known; replace the window just fetched (a server that didn't answer keeps its copy).
-    const missed = new Set(res.filter((x) => !x.ok).map((x) => x.src));
-    const old = readCache().events.filter((e) => (from && e.end < from) || (to && e.start > to) || missed.has(e.source ?? HUB));
-    const kept = old.filter((e) => missed.has(e.source ?? HUB) && (!from || e.end >= from) && (!to || e.start <= to));
-    fs.writeFileSync(cacheFile(), JSON.stringify({ account: accountId(), events: [...old, ...r.events].sort((a, b) => (a.start < b.start ? -1 : 1)), at: Date.now() }));
-    return { events: [...r.events, ...kept].sort((a, b) => (a.start < b.start ? -1 : 1)), offline: false, ...(kept.length || missed.size ? { partial: true } : {}) };
-  } catch (e) {
-    if (e.status !== 0) throw e;
+  const cached = () => {
     const c = readCache();
     return { events: c.events.filter((x) => (!from || x.end >= from) && (!to || x.start <= to)), offline: true, at: c.at };
+  };
+  if (!W) return cached();
+  const q = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}), certs: '1' }).toString();
+  const res = await each('GET', `/v1/orgs-calendar${q ? `?${q}` : ''}`);
+  if (res.length && !res.some((x) => x.ok)) {
+    // (No connection, or its PC is off: the copy. Anything else, such as being signed out, is said.)
+    const hard = res.find((x) => ![0, 503].includes(x.error?.status ?? 0));
+    if (hard) throw hard.error;
+    return cached();
   }
+  const fresh = res.filter((x) => x.ok).flatMap((x) => (x.value.events || []).map((e) => ({ ...e, source: x.orgId })));
+  // Keep what's known; replace the window just fetched (an organization that didn't answer keeps its copy).
+  const missed = new Set(res.filter((x) => !x.ok).map((x) => x.orgId));
+  const all = readCache().events;
+  const old = all.filter((e) => (from && e.end < from) || (to && e.start > to) || missed.has(e.source));
+  const kept = old.filter((e) => missed.has(e.source) && (!from || e.end >= from) && (!to || e.start <= to));
+  fs.writeFileSync(cacheFile(), JSON.stringify({ account: accountId(), events: [...old, ...fresh].sort((a, b) => (a.start < b.start ? -1 : 1)), at: Date.now() }));
+  return { events: [...fresh, ...kept].sort((a, b) => (a.start < b.start ? -1 : 1)), offline: false, ...(kept.length || missed.size ? { partial: true } : {}) };
 }
 
 // iCalendar text for "Add to my calendar" (Outlook, Google Calendar, Apple Calendar all open .ics files).
@@ -167,13 +287,13 @@ function register(ipc) {
   const handleApp = (name, fn) => api.ipcGuard.handleApp(ipc, name, fn);
   handleApp('hubOrg:call', wrap(async ({ method, path: p, body }) => {
     const m = String(method || 'GET').toUpperCase();
-    if (!['GET', 'POST'].includes(m) || !ok(p)) throw refuse();
+    if (!ok(m, p)) throw gate.isPayroll(p) ? Object.assign(new Error(gate.PAYROLL_REFUSED), { status: 403, data: { payroll: true } }) : refuse();
     return route(m, p, m === 'POST' ? body ?? {} : undefined);
   }));
   // An availability form's answers as CSV (the Google-Sheets shape, or one row per date).
   handleApp('hubOrg:saveCsv', wrap(async ({ orgId, formId, format }) => {
     if (!/^[\w-]{1,80}$/.test(String(orgId)) || !/^[\w-]{1,80}$/.test(String(formId))) throw refuse();
-    const r = await send(await sourceOf(orgId), 'GET', `/v1/orgs/${orgId}/forms/${formId}/export?as=json&format=${format === 'long' ? 'long' : 'sheets'}`);
+    const r = await callOrg(orgId, 'GET', `/v1/orgs/${orgId}/forms/${formId}/export?as=json&format=${format === 'long' ? 'long' : 'sheets'}`);
     return saveAs(r.filename, [{ name: 'CSV', extensions: ['csv'] }], '\ufeff' + r.csv);
   }));
   handleApp('hubOrg:events', wrap(({ from, to }) => events(from, to)));
@@ -187,11 +307,11 @@ function register(ipc) {
 let lastRefresh = 0;
 /**
  * Work's dated items for the core's feed (electron/core/dates): shifts, the organization's class sessions and
- * certifications about to expire. Read from the copy on this PC so nothing waits on a server; the copy is refreshed
+ * certifications about to expire. Read from the copy on this PC so nothing waits on anyone’s PC; the copy is refreshed
  * in the background (at most every 10 minutes), and the feed is told when it changed.
  */
 function datedItems() {
-  if (!sources().length) return [];
+  if (!W || (!W.host.list().length && !joined().length)) return [];
   if (Date.now() - lastRefresh > 10 * 60_000) {
     lastRefresh = Date.now();
     const a = new Date(Date.now() - 7 * 864e5).toISOString();
@@ -217,4 +337,4 @@ function datedItems() {
   });
 }
 
-module.exports = { register, events, toIcs, datedItems, route };
+module.exports = { register, setWork, events, toIcs, datedItems, route, saveAs, joined };
