@@ -290,6 +290,17 @@ test('cut off mid-turn at the limit, and the engine no longer has the conversati
   assert.match(said, /- Two of three read/);
   assert.match(said, /\[Your own note from before it stopped: Done: Buffer and Later compared/);
   assert.match(said, /\[What you were writing when it stopped: “Hootsuite’s Professional plan is \$99 a month for one user, which”\]/);
+
+  // Once it has worked on past that point, the old note and the cut-off words are behind it; a new note stays.
+  fresh.work(500);
+  assert.equal(s.jobs.status(j.id).handoff, null);
+  await tool('job_handoff').run({ note: 'Done: all three compared. Next: write the recommendation.' }, { chat: `job:${j.id}` });
+  fresh.work(500);
+  assert.equal(s.jobs.status(j.id).handoff.note, 'Done: all three compared. Next: write the recommendation.');
+  fresh.finish({ text: 'Compared: schedulers.md.' });
+  await settle();
+  assert.equal(s.jobs.get(j.id).state, 'done');
+  assert.equal(s.jobs.status(j.id).handoff, null, 'a finished job has nothing to carry on from');
 });
 
 test('the reading is kept fresh while background work depends on it: an old one is asked for again, at most every ten minutes, and never when it is new', async () => {

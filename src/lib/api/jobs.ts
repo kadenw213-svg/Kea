@@ -52,6 +52,8 @@ export interface JobStatus extends Job {
   /** Its last reports, oldest first. */
   lines: string[];
   checkpoint: { at: number; session: string | null; steps: number; line: string } | null;
+  /** The job's own note of where it is (job_handoff), given back to it when it carries on after a pause or a limit. */
+  handoff: { at: number; note: string } | null;
 }
 export type JobEventType = 'queued' | 'started' | 'resumed' | 'activity' | 'progress' | 'question' | 'answered' | 'paused' | 'done' | 'failed' | 'stopped';
 /** `text`: the line to show for it (a report, the question, the result, why it failed or paused). */

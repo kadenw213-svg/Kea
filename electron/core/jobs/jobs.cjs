@@ -754,6 +754,9 @@ function createJobs(o) {
     const n = clip(String(note || '').trim(), 1500);
     if (!j || !n) return false;
     j.handoff = { at: now(), note: n };
+    // (A new note, written after it carried on: kept past the next step.)
+    const L = live.get(j.id);
+    if (L) L.gave = false;
     saveNow();
     return true;
   }
