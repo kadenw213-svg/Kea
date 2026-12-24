@@ -35,7 +35,8 @@ function clean(r, d = {}) {
   if (!SOURCE.test(source)) throw new Error(`${id}: “${source}” isn’t a source (core, pack:<id>, connector:<id>, mcp:<id>, api:<id>, saved).`);
   const schema = r.input_schema || r.inputSchema;
   const input_schema = schema && typeof schema === 'object' && schema.type === 'object' ? schema : { type: 'object', properties: {} };
-  if (host === 'main' && typeof r.run !== 'function') throw new Error(`${id}: a tool that runs in the main process needs run().`);
+  // (A saved tool's run() is given by saved/index.cjs: it starts the sandbox for the call.)
+  if ((host === 'main' || host === 'sandbox') && typeof r.run !== 'function') throw new Error(`${id}: a tool that runs in ${host === 'main' ? 'the main process' : 'the sandbox'} needs run().`);
   const out = {
     id,
     title: text(r.title, 80) || id.replace(/[_-]+/g, ' '),
@@ -49,6 +50,8 @@ function clean(r, d = {}) {
   };
   if (r.undo) out.undo = text(r.undo, 80);
   if (r.pinned === true) out.pinned = true;
+  // (The most one call can cost, in dollars: the gate checks it against the connection's spending cap.)
+  if (Number(r.cost) > 0) out.cost = Number(r.cost);
   if (typeof r.run === 'function') out.run = r.run;
   return out;
 }
@@ -152,7 +155,8 @@ function createRegistry(o = {}) {
     }
     const seen = new Set();
     const connected = o.connected || (() => true);
-    const first = [...main, ...win].filter((r) => !seen.has(r.id) && seen.add(r.id) && r.needs.every((n) => connected(n)));
+    // (A tool the AI saved never takes the place of one of Kea's own with the same name, in any chat.)
+    const first = [...main.filter((r) => r.source !== 'saved'), ...win, ...main.filter((r) => r.source === 'saved')].filter((r) => !seen.has(r.id) && seen.add(r.id) && r.needs.every((n) => connected(n)));
     const after = (await mainRecords(scope, true, first)).filter((r) => !seen.has(r.id) && seen.add(r.id));
     return [...after, ...first];
   }

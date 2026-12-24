@@ -37,7 +37,9 @@ module.exports = {
         input_schema: { type: 'object', properties: { query: { type: 'string', description: 'What you want to do, in a few words; or a kind of tool from the list' }, ...ELSEWHERE }, required: ['query'] },
         async run({ query, file, project }, ctx) {
           const found = await ctx.find(String(query || ''), scopeFor(ctx.scope, { file, project }));
-          if (!found.length) return `No tool matches “${short(String(query || ''), 80)}”. Try other words${families ? `, or one of: ${families}` : ''}.`;
+          // (Nothing does it: the chat can write the tool itself and keep it, saved/tools.cjs.)
+          const build = !file && !project && soFar.some((r) => r.id === 'save_tool') ? ' If Kea has no tool for it, write one with save_tool: it is kept for every later chat.' : '';
+          if (!found.length) return `No tool matches “${short(String(query || ''), 80)}”. Try other words${families ? `, or one of: ${families}` : ''}.${build}`;
           return found.map((r) => `${r.id}: ${short(r.description.replace(/\s+/g, ' '), 400)}\n  input: ${JSON.stringify(r.input_schema)}`).join('\n');
         }
       },
