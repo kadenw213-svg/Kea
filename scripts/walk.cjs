@@ -73,6 +73,17 @@ const filesDir = path.join(work, 'files');
 for (const d of [profile, home, path.join(home, 'Documents'), spaces, filesDir]) fs.mkdirSync(d, { recursive: true });
 if (opt('profile')) fs.cpSync(path.resolve(opt('profile')), profile, { recursive: true });
 if (opt('spaces')) fs.cpSync(path.resolve(opt('spaces')), spaces, { recursive: true });
+// (A stored profile's trigger file names the folders it was made in by full path: point them at this copy, or a
+// converter or trigger following them would change the stored fixture itself.)
+if (opt('profile')) {
+  const trig = path.join(profile, 'pipeline-triggers.json');
+  if (fs.existsSync(trig)) {
+    const t = JSON.parse(fs.readFileSync(trig, 'utf8'));
+    const here = (x) => String(x).replace(/^.*?[\\/]spaces[\\/]/i, `${spaces}${path.sep}`);
+    if (t.pipelines) t.pipelines = Object.fromEntries(Object.values(t.pipelines).map((x) => [here(x.path).toLowerCase(), { ...x, path: here(x.path) }]));
+    fs.writeFileSync(trig, JSON.stringify(t));
+  }
+}
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
