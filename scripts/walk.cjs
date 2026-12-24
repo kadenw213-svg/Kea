@@ -26,6 +26,10 @@
 //                      gemini-cli or antigravity. (Claude Code has no stand-in a running Kea can be pointed at, and
 //                      the API and Kea-account engines need a server: test/engines covers those.)
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
+//   --account-server <KeaC folder>  run that folder's Kea account server in a scratch copy (scripts/walk/accountServer.mjs)
+//                      with one stand-in account that agreed to the terms before the folder's current ones. At its
+//                      end the walk signs in to it and shows the "terms have changed" screen, then agrees. Without
+//                      it the walk's Kea account address is one nothing answers on.
 //
 // What it writes: <out>\<nn>-<place>.png, <out>\walk.json (every screenshot in order with the page's warnings and
 // errors before it, and what couldn't be opened), <out>\electron.log. Exit code 1 when the app didn't finish the walk
@@ -309,6 +313,24 @@ pageSite.then((site) => {
   }
   const log = fs.createWriteStream(path.join(out, 'electron.log'));
   console.log(`Walking ${dist}\n  screenshots: ${out}\n  profile:     ${profile}`);
+  // (--account-server: the scratch account server is up, with its account made, before Kea starts.)
+  let accountServer = null;
+  if (opt('account-server')) {
+    accountServer = spawn(process.execPath, [path.join(__dirname, 'walk', 'accountServer.mjs'), path.resolve(opt('account-server')), work], { env: { ...env, NODE_OPTIONS: '' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    accountServer.stdout.on('data', (d) => (log.write(d), process.stdout.write(d)));
+    accountServer.stderr.on('data', (d) => log.write(d));
+    const file = path.join(work, 'account.json');
+    const until = Date.now() + 60_000;
+    while (!fs.existsSync(file) && accountServer.exitCode === null && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    if (!fs.existsSync(file)) {
+      console.error('The scratch account server did not start (see electron.log).');
+      accountServer.kill();
+      process.exit(1);
+    }
+    const acc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    Object.assign(env, { KEA_HUB_URL: acc.url, KEA_DEV_IDTOKEN_FILE: acc.idTokenFile });
+    fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify({ ...cfg, account: { email: acc.email, from: acc.from, to: acc.to } })};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
+  }
   const started = Date.now();
   const child = spawn(electron, ['.'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false });
   child.stdout.on('data', (d) => (log.write(d), /\[walk\]|\[eval/.test(String(d)) && process.stdout.write(d)));
@@ -320,6 +342,7 @@ pageSite.then((site) => {
 
   child.on('exit', (code) => {
     clearTimeout(timer);
+    accountServer?.kill();
     log.end();
     site?.close?.();
     let rec = null;

@@ -488,6 +488,32 @@ const FLOWS = {
       check(fs.existsSync(down) && fs.readFileSync(down, 'utf8') === 'from another device', `get: the other device's file didn't come down (${JSON.stringify(pc.hub.syncState())})`);
       return { listed: paths.length, counts: pc.hub.syncState().counts };
     });
+    // The terms change (as when a KeaC update ships a new terms file): every Kea, this one and the oldest one still
+    // served, is told to agree again (428 `termsRequired`), is shown only what changed, and agrees once.
+    await r.step('terms change: asked to agree again, shown what changed, agrees once', async () => {
+      const cur = (await pc.hub.req('GET', '/v1/terms', undefined, { auth: false })).terms;
+      const next = cur.sections.map((s, i) => (i === 0 ? { ...s, body: `${s.body}\nOne more line.` } : s)).concat({ id: 'compat-new', title: 'New in this version', body: 'A section nobody agreed to yet.' });
+      K.keac.h.run('INSERT INTO terms_versions (label,title,summary,sections,published_at) VALUES (?,?,?,?,?)', 'compat-next', cur.title, 'What changed, in a sentence.', JSON.stringify(next), Date.now());
+      let blocked = null;
+      try {
+        await pc.hub.req('POST', '/v1/pass', { serverId: randomServerId() });
+      } catch (e) {
+        blocked = e;
+      }
+      check(blocked?.status === 428 && blocked.data?.termsRequired === true, `a route that needs the terms: ${blocked?.status} ${JSON.stringify(blocked?.data || null).slice(0, 200)}`);
+      const s = await pc.A.status();
+      check(s.signedIn && s.me?.terms?.needsAgreement === true, `status while waiting: ${JSON.stringify({ signedIn: s.signedIn, terms: s.me?.terms })}`);
+      const ch = await pc.hub.req('GET', '/v1/terms/changes');
+      check(ch.to === cur.version + 1 && ch.from === cur.version, `changes ${ch.from} → ${ch.to}`);
+      check(ch.added.map((x) => x.id).join() === 'compat-new' && ch.changed.map((x) => x.id).join() === cur.sections[0].id && ch.removed.length === 0, `what changed: ${JSON.stringify({ added: ch.added.map((x) => x.id), changed: ch.changed.map((x) => x.id), removed: ch.removed })}`);
+      const now = (await pc.hub.req('GET', '/v1/terms', undefined, { auth: false })).terms;
+      await pc.hub.req('POST', '/v1/terms/accept', { termsVersion: ch.to, termsSections: now.sections.map((x) => x.id) });
+      const after = await pc.A.status();
+      check(after.me?.terms?.needsAgreement === false, `after agreeing: ${JSON.stringify(after.me?.terms)}`);
+      const pass = await pc.hub.req('POST', '/v1/pass', { serverId: randomServerId() });
+      check(typeof pass.pass === 'string', 'the account works again');
+      return { from: ch.from, to: ch.to };
+    });
     // Gap reports (Kea's Stage 7, KeaC 0.42 `gapReports`): a Kea that has them sends one only to a KeaC that lists
     // the feature; to an older KeaC nothing is sent (it would answer 400 to the category), and the gap stays on the PC.
     const gapsFile = path.join(world.spec.client.dir, 'electron', 'core', 'tools', 'gaps.cjs');

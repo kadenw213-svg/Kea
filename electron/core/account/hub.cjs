@@ -406,7 +406,7 @@ let background = true;
 
 const oauthClients = require('./oauthClients.cjs');
 const clientId = (provider) => (provider === 'microsoft' ? oauthClients.clients().microsoft.id : oauthClients.clients().google.id);
-const providers = () => ({ google: !!clientId('google'), microsoft: !!clientId('microsoft') });
+const providers = () => ({ google: !!clientId('google') || !!DEV_IDTOKEN, microsoft: !!clientId('microsoft') });
 
 /** The account signed in here, also for a sign-in from before Kea kept accounts on this computer (Kea 0.70). */
 function activeAccount() {
@@ -721,8 +721,10 @@ async function defaultSave(name, text) {
 // ---------- Google and Microsoft sign-in: an ID token from the desktop flow (loopback + PKCE; openid, email, profile) ----------
 const NOT_SET_UP = 'Sign-in isn’t available in this copy of Kea. Everything on this computer still works.';
 let pendingOauth = null;
-// (Tests answer with their own ID tokens instead of opening a browser.)
-let idTokenFn = null;
+// (Tests answer with their own ID tokens instead of opening a browser. So does a development copy's harness that
+// runs a scratch account server of its own, scripts/walk.cjs --account-server: never an installed Kea.)
+const DEV_IDTOKEN = !app.isPackaged && process.env.KEA_DEV_IDTOKEN_FILE ? () => fs.readFileSync(process.env.KEA_DEV_IDTOKEN_FILE, 'utf8').trim() : null;
+let idTokenFn = DEV_IDTOKEN;
 // (Every Google or Microsoft sign-in, fresh proofs and a parent's sign-off too, makes sure a build without its own
 // clients has the server's first: Kea 0.160.1.)
 const idTokenFor = async (provider, loginHint) => {
