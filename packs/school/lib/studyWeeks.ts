@@ -1,5 +1,5 @@
 // A real class is studied by week (owner, 2026-12-15): "Week 3 · Jan 20–26", with the chapters taught that week under
-// it. The rules for the Study page (StudyHub.tsx), with no React, so test/scholar/weeks.test.mjs checks them directly.
+// it. The rules for the Study page (StudyHub.tsx), with no React, so packs/school/test/scholar/weeks.test.mjs checks them directly.
 //
 //   - The weeks come from the class calendar (each week's reading names its chapters).
 //   - This week is first and open (between weeks, or before the class starts: the next week is the open one).

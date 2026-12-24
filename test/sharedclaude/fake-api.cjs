@@ -1,6 +1,6 @@
 // A stand-in for the Claude Messages API (never the real one), for a fetch passed to the Anthropic SDK: a streamed
 // lesson with usage (the same lesson as fake-claude.cjs writes), or an error answer. Each stand-in keeps the calls it
-// got ({ url, headers, body }). Used by test/sharedclaude/backend.test.mjs and the compat cells
+// got ({ url, headers, body }). Used by packs/school/test/sharedclaude/backend.test.mjs and the compat cells
 // (test/compat/shared-claude-cell.mjs, in Kea and KeaC).
 const PIECES = ['## Neutral water\n', 'Pure water has equal H+ and OH-, ', 'so its pH is 7.\n\n### Remember\nNeutral means 7 at 25 C.\n', '```check\n[{"q":"pH of 0.1 M HCl?","choices":["1","7","13"],"answer":0,"why":"Strong acid."}]\n```'];
 const USAGE = { input: 912, output: 433 };

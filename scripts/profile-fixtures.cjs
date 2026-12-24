@@ -9,7 +9,7 @@
 // --out   where the stored profiles go (default %LOCALAPPDATA%\KeaBuild\fixtures). Never inside the repo.
 //
 // The class database is written by the scan engine itself, so a Python with the engine's packages is needed
-// (KEA_ENGINE_PYTHON, or %LOCALAPPDATA%\KeaBuild\ownclass-engine\.venv as test/scholar/ownClass.test.mjs uses).
+// (KEA_ENGINE_PYTHON, or %LOCALAPPDATA%\KeaBuild\ownclass-engine\.venv as packs/school/test/scholar/ownClass.test.mjs uses).
 //
 // Each stored profile is a folder: `profile` (the profile folder), `spaces` (the workspaces folder), `fixture.json`
 // (what made it and what's in it) and `complete`. Paths saved inside a profile (a pipeline's triggers, a document's

@@ -41,10 +41,51 @@ function readSchool() {
   if (s && (!s.logins || typeof s.logins !== 'object')) s.logins = {};
   return s || {};
 }
-/** The saved login for a host, if any. */
-const loginFor = (s, host) => (host && s.logins && Object.prototype.hasOwnProperty.call(s.logins, host) ? s.logins[host] : null);
+// Passwords are in Kea's one password vault since Stage 9 (core/logins/vault.cjs, through the pack API): school.bin
+// keeps which hosts have a sign-in, the user name and which fields it goes in, marked `vault: true`, and no
+// password. A sign-in the vault can't take (Windows can't protect it right now, or the host isn't a site's name)
+// stays in school.bin as it always was, so signing in never stops working.
+const loginsVault = () => require('../../../electron/core/packs/api.cjs').loginsVault.main();
+/** A login with its password put in the vault: what school.bin keeps for it. The login as it is when the vault can't take it. */
+function toVault(entry) {
+  if (!entry || entry.vault || !entry.pass || !entry.user) return entry;
+  try {
+    loginsVault().save(entry.host, entry.user, entry.pass);
+    const { pass, ...rest } = entry;
+    return { ...rest, vault: true };
+  } catch {
+    return entry;
+  }
+}
+/** Whether a host has a saved login (without opening the vault: asked on every page load). */
+const hasLogin = (s, host) => !!(host && s.logins && Object.prototype.hasOwnProperty.call(s.logins, host) && s.logins[host]);
+/** The saved login for a host, if any (its password from the vault; none when it was removed there). */
+const loginFor = (s, host) => {
+  const e = host && s.logins && Object.prototype.hasOwnProperty.call(s.logins, host) ? s.logins[host] : null;
+  if (!e || !e.vault) return e;
+  try {
+    const hit = loginsVault().secretFor(host, e.user);
+    return hit ? { ...e, pass: hit.password } : null;
+  } catch {
+    return null;
+  }
+};
+/** Move this site's sign-ins that still carry their password into the vault. → how many moved. */
+function adoptLogins() {
+  const s = readSchool();
+  let moved = 0;
+  for (const [host, e] of Object.entries(s.logins || {})) {
+    const next = toVault(e);
+    if (next !== e) {
+      s.logins[host] = next;
+      moved++;
+    }
+  }
+  if (moved) writeSchool(s);
+  return moved;
+}
 /** The host of the school's own sign-in (the class site, or its single-sign-on page). */
-const schoolLoginHost = (s) => (s.schoolLoginHost && loginFor(s, s.schoolLoginHost) ? s.schoolLoginHost : s.home && loginFor(s, hostOf(s.home)) ? hostOf(s.home) : '');
+const schoolLoginHost = (s) => (s.schoolLoginHost && hasLogin(s, s.schoolLoginHost) ? s.schoolLoginHost : s.home && hasLogin(s, hostOf(s.home)) ? hostOf(s.home) : '');
 function writeSchool(s) {
   fs.mkdirSync(path.dirname(schoolFile()), { recursive: true });
   const json = JSON.stringify(s);
@@ -81,6 +122,12 @@ function setHome(home, platform) {
 }
 function forgetLogin() {
   const s = readSchool();
+  // (The ones in the password vault go from there too.)
+  for (const e of Object.values(s.logins || {})) {
+    try {
+      if (e?.vault) loginsVault().remove(e.host, e.user);
+    } catch {}
+  }
   delete s.login;
   s.logins = {};
   delete s.schoolLoginHost;
@@ -1403,7 +1450,7 @@ function loginSubmitted(e, form) {
   const old = loginFor(s, host);
   // The same login reported twice (a click, then the page moving on): nothing new to save.
   if (old && old.user === user.user && old.pass === String(form.pass)) return;
-  s.logins = { ...(s.logins || {}), [host]: { host, user: user.user, pass: String(form.pass), userField: user.userField, passField: String(form.passField || '') } };
+  s.logins = { ...(s.logins || {}), [host]: toVault({ host, user: user.user, pass: String(form.pass), userField: user.userField, passField: String(form.passField || '') }) };
   // The class site's own sign-in page is the school's login.
   if (s.home && host === hostOf(s.home) && !s.schoolLoginHost) s.schoolLoginHost = host;
   writeSchool(s);
@@ -1412,4 +1459,4 @@ function loginSubmitted(e, form) {
 
 const remembering = (e) => profiles.within(siteOf(e), () => (e.returnValue = !!(wantsRemember() && fromMainFrame(e) && mayRemember(e))));
 
-module.exports = { request, publicHttps, SCHOOL_PLATFORMS, open, click, platformsRead, show, reply, readMessage, readMailbox, sendMessage, handIn, isClassSite, fetchText, getJson, pageHtml, postForm, platformOf, download, status, signIn, schoolInfo, setHome, forgetLogin, onLoginSubmitted, remembering };
+module.exports = { request, publicHttps, SCHOOL_PLATFORMS, open, click, platformsRead, show, reply, readMessage, readMailbox, sendMessage, handIn, isClassSite, fetchText, getJson, pageHtml, postForm, platformOf, download, status, signIn, schoolInfo, setHome, forgetLogin, adoptLogins, onLoginSubmitted, remembering };

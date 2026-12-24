@@ -15,7 +15,7 @@ const DAY = 864e5;
 // (A break doesn't make the person busy.)
 const BREAKS_FREE = new Set(['break', 'no_class']);
 
-// ---------- Pure parts (tested in test/calendar/gcal.test.mjs) ----------
+// ---------- Pure parts (tested in packs/school/test/calendar/gcal.test.mjs) ----------
 /** Google's event id for a Kea event: stable, and only the characters Google allows (0-9, a-v). */
 const gid = (keaId) => `kea${crypto.createHash('sha1').update(String(keaId)).digest('hex')}`;
 const nextDay = (d) => {

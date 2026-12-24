@@ -1,5 +1,5 @@
 // "Teach me this" as a plain chat: what one of Kea's messages is, and what opens the next one. No screen code here,
-// so the rules can be tested alone (test/scholar/teachChat.test.mjs):
+// so the rules can be tested alone (packs/school/test/scholar/teachChat.test.mjs):
 //   - a lesson is the idea taught live, a short message at a time (Kea 0.179); a message is its reading (which starts
 //     with its own "## " title) and one multiple-choice question under it;
 //   - right on the question opens the next message at once (it is written then, never before);

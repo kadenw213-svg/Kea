@@ -13,7 +13,7 @@
 // - entries not seen for 6 runs are dropped, and the map stays small (150 pages, 40 shown to the AI);
 // - no secrets: only addresses on the class site (or the step's allowed sites), with sign-in tokens, signatures,
 //   session ids, codes, keys and anything that looks like a token taken out of the query.
-// Everything here except the scholar file is pure, so the rules are tested directly (test/addressmap).
+// Everything here except the scholar file is pure, so the rules are tested directly (packs/school/test/addressmap).
 'use strict';
 const crypto = require('crypto');
 

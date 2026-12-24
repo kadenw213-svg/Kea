@@ -13,7 +13,7 @@
 | Build **and publish** an update (PC and phone) | `npm run release` |
 | Scholar engine tests | `cd packs/school/resources/scholar/engine` then `.venv/Scripts/python -m pytest -q` |
 | Phone study code on real data | `node mobile/test/run.cjs <kea-data.json> <study folder>` |
-| Canvas reader, end to end (no Canvas school needed) | `node test/canvas/run.cjs` |
+| Canvas reader, end to end (no Canvas school needed) | `node packs/school/test/canvas/run.cjs` |
 | Tool calls and tokens an everyday edit takes (scripted, no AI) | `npx vite build`, then `node scripts/measure-steps.cjs --name <run>` → `%LOCALAPPDATA%\KeaBuild\stage2-measure\<run>`; `--app <another built checkout>` measures it; `--report <run> <run>` compares two |
 | What depends on what (core, editors, packs), by owner | `node scripts/boundaries.cjs` (`--list core` for one rule's list) |
 | Build the stored profiles the data moves are tested on | `node scripts/profile-fixtures.cjs --kea <checkout of v0.195.0>` → `%LOCALAPPDATA%\KeaBuild\fixtures` |
@@ -158,6 +158,16 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   older Kea is brought up to date. They run once each, in order, when Kea starts, before the settings are read. What
   ran is in the profile's `migrations.json`; a copy of what each move touches is saved first in the profile's
   `backups/<date>/<number-name>/`. A move that fails is undone from that copy and tried again at the next start.
+  A pack has its own, in `packs/<id>/main/moves/`, numbered within the pack: they run after the core's, are recorded
+  with the pack's id, and may touch only the pack's folder in the profile (`docs/contracts/stage9.md`).
+- **School on the core** (`docs/contracts/stage9.md`): the class sync reads each class site through a saved adapter
+  (D2L, Canvas, any other site) over the core's access order (`electron/core/logins/ladder.cjs`), and only what
+  changed is read again. Each class is a project in the School workspace with its work, rubrics, readings and pages
+  as linked notes. Linking a class site is a Connect, and its password is in the password vault. School's own AI
+  calls run on every engine; on Codex, Gemini CLI and Antigravity CLI each call is one adapter run
+  (`electron/core/engine/engineChat.cjs`). The Python scan engine still writes the class database the calendar
+  reads; `node scripts/school-sync-compare.cjs --profile <copy>` is the side-by-side check that decides when it
+  can go. School's tests are in `packs/school/test/`.
   Add a move as the next number; never renumber or change one that has shipped.
 - **Stored profiles** (`test/profileFixture.mjs`): profiles made by a released Kea with stand-in data, kept outside the
   repo in `KEA_FIXTURES_DIR` (`npm test` sets it to `%LOCALAPPDATA%\KeaBuild\fixtures` when that folder is there).

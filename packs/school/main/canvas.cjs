@@ -6,7 +6,10 @@
 // Canvas says outright whether each piece of work is submitted or graded (its submission's own state), so nothing here
 // guesses: work counts as handed in only when Canvas gives a submission time, and as graded only when it gives a score
 // or grade. Fields Kea adds that D2L doesn't have start with "Kea" (KeaUrl: the work's own Canvas page).
-const browser = require('./browser.cjs');
+// (The signed-in reader: Kea's class-site browser. The class sync's Canvas adapter hands in another one for a run,
+// recorded answers in the comparison harness, through withReader.)
+let reader = null;
+const browser = new Proxy({}, { get: (_t, k) => (reader || require('./browser.cjs'))[k] });
 
 const PER = 'per_page=100';
 const home = () => browser.schoolInfo().home;
@@ -410,4 +413,19 @@ async function sendMessage({ url = '', ou = '', subject = '', body = '', to = ''
   return r.status >= 200 && r.status < 300 ? { sent: true, how: 'canvas' } : showInbox(`Canvas didn’t take the message (it answered ${r.status}). Your message is below in Kea; paste it there.`);
 }
 
-module.exports = { area, enrollments, topicPosts, me, readMailbox, readMessage, sendMessage, kindOf, _test: { folder, quiz, topic, gradeValue, submissionOf, fileLinks } };
+/** Run `fn` reading through `r` ({ getJson, schoolInfo }) instead of the class-site browser; what was remembered is dropped. */
+async function withReader(r, fn) {
+  const was = reader;
+  reader = r;
+  myId = null;
+  memo.clear();
+  try {
+    return await fn();
+  } finally {
+    reader = was;
+    myId = null;
+    memo.clear();
+  }
+}
+
+module.exports = { withReader, area, enrollments, topicPosts, me, readMailbox, readMessage, sendMessage, kindOf, _test: { folder, quiz, topic, gradeValue, submissionOf, fileLinks } };

@@ -11,6 +11,8 @@
 //   3. otherwise the agentic run (connectAgent.cjs): the chosen engine works the service's own site in the window,
 //      Kea signs in or opens an account from the password vault, hands over only a code, a check or a consent, and
 //      saves the key encrypted.
+// Before those: a connector a pack brought that says the request is its own (School's class site) is linked by the
+// pack, in the same run (route 'pack'). The core asks each connector; it names no pack.
 // Whatever the route, the caller gets short lines as it goes ({ type: 'line' | 'waiting' }) and one result:
 //   { ok: true, route, connection, words, mcp? }   or   { ok: false, error, stopped?, needs? }
 // The agentic run works on every engine, Kea's included AI too (owner, 2026-12-24).
@@ -269,6 +271,22 @@ async function connect(input = {}, o = {}) {
     };
   };
   try {
+    // A connector a pack brought (School's class site): the pack links it its own way, as one more route of the
+    // same run, with the same lines and the same answer. The core names no pack: it asks each connector.
+    const packs = (o.packConnectors || (() => require('../packs/loader.cjs').connectors()))();
+    const brought = packs.find((k) => {
+      try {
+        return typeof k.connect === 'function' && !!k.matches?.(input);
+      } catch {
+        return false;
+      }
+    });
+    if (brought) {
+      const out = (await brought.connect(input, { emit, line, onStop: (fn) => ((state.stop = fn), state.stopped && fn()) })) || {};
+      const label = out.label || brought.label || 'It';
+      if (out.ok) return { ok: true, route: 'pack', connection: out.connection || label, words: out.words || `${label} is connected.` };
+      return { ok: false, error: out.error || `Kea couldn’t connect ${label}.`, ...(out.stopped || state.stopped ? { stopped: true } : {}) };
+    }
     const c = (o.ctx || ctx)();
     const p = plan(input, c);
     if (p.route === 'agent' && p.service.id && fakeSite()) p.service.start = `${fakeSite()}/site/${p.service.id}/`;

@@ -49,7 +49,8 @@ const OWNERS = [
   ['src/', 'core'],
 
   // ----- Tests -----
-  [/^test\/(scholar|study|canvas|guides|hubclasses|addressmap|worker|sharedclaude|calendar|dates)\//, 'school'],
+  // (School's tests are in packs/school/test since Stage 9. What is left in test/ is the core's, with the stand-ins
+  // every part's tests share: test/worker/electronStub.cjs, test/sharedclaude/fake-claude.cjs and fake-api.cjs.)
   ['test/', 'core']
 ];
 

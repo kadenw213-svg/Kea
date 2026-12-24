@@ -1,6 +1,6 @@
 // What an item offers, decided in one place for every screen (the PC's rows and panel in ScholarScreen.tsx, the phone's
 // list and item sheet in mobile/src/App.tsx). Plain TypeScript, no React, so the rules are tested on their own
-// (test/scholar/itemRules.test.mjs).
+// (packs/school/test/scholar/itemRules.test.mjs).
 //
 // The rules (each is a test):
 //  1. A button or link exists only when it fits the item. A place is matched to the KIND of work: a discussion is

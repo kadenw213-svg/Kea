@@ -103,7 +103,7 @@ test('who owns a file: by where it is, and by the plan’s map for what hasn’t
     ['src/lib/studyNotes.ts', 'core'],
     ['src/core/settings/sections/scholar.ts', 'core'],
     ['src/lib/api.ts', 'core'],
-    ['test/scholar/mastery.test.mjs', 'school'],
+    ['packs/school/test/scholar/mastery.test.mjs', 'school'],
     ['test/settings/search.test.mjs', 'core'],
     ['scripts/test.cjs', null],
     ['mobile/src/App.tsx', null]

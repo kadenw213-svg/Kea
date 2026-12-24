@@ -1,4 +1,4 @@
-// When Kea interrupts the student, decided in one place (pure functions, tested in test/scholar/alertRules.test.mjs).
+// When Kea interrupts the student, decided in one place (pure functions, tested in packs/school/test/scholar/alertRules.test.mjs).
 // The goal: every alert is worth reading, so nobody feels the need to mute them all.
 //   - A grade of 95% or more with no instructor comment arrives quietly (in Notifications, no pop-up).
 //   - A grade under 95%, any instructor comment, and missing or late work always pop up.

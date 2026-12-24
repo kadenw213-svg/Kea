@@ -20,7 +20,7 @@ const DAY = 86400_000;
 // Invite codes use these letters only (no 0/O/1/I/L), 10 of them; the Hub's /join/<code> page is the invite link.
 const CODE_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-// ---------- Pure helpers (tested in test/hubclasses) ----------
+// ---------- Pure helpers (tested in packs/school/test/hubclasses) ----------
 
 /** The invite code in what someone pasted: the code (any case, with dashes or spaces) or an invite link. */
 function parseInvite(text) {

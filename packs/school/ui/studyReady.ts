@@ -1,6 +1,6 @@
 // How ready you are for a test, and the practice test (ux review 2026-12-13, items 9-12): the plain rules behind the
 // Study page's readiness cards, its Weak spots row, the "study for this test" pre-ticks and the practice test's draw,
-// score and history. No React here, so test/study/studyReady.test.mjs checks the rules directly.
+// score and history. No React here, so packs/school/test/study/studyReady.test.mjs checks the rules directly.
 //
 // Ready, defined simply (and said so on screen): the share of the test's questions you have mastered, that is, got
 // right on your last counted try without help (study.cjs marksFrom 'm'). Missed, assisted and not-tried ones aren't.

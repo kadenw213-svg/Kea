@@ -97,9 +97,9 @@ function makeStore({ file, safe, older }) {
       if (left.length !== list.length) write(left);
       return list.length - left.length;
     },
-    /** The saved sign-in for a host (main process only). The newest one when there are several. */
-    secretFor(host) {
-      const hits = read().filter((x) => matches(x.site, host));
+    /** The saved sign-in for a host (main process only). The newest one when there are several; `username`: that one's. */
+    secretFor(host, username) {
+      const hits = read().filter((x) => matches(x.site, host) && (!username || x.username.toLowerCase() === String(username).toLowerCase()));
       return hits.length ? hits[hits.length - 1] : null;
     },
     generate

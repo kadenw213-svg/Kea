@@ -1,5 +1,5 @@
 // The phone lists made-by-you classes in Study with a plain note, instead of leaving them out without a word (M2,
-// audit 2026-12-11), and the phone copy no longer carries their mastery pools (D6: test/calendar/personalSync.test.mjs).
+// audit 2026-12-11), and the phone copy no longer carries their mastery pools (D6: packs/school/test/calendar/personalSync.test.mjs).
 // Run: node --test test/mobile/madeClasses.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

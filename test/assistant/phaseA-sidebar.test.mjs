@@ -128,7 +128,7 @@ test('the system prompt is built per editor: no essay or class rules outside doc
   const systemFor = new Function(...Object.keys(parts), `${js}; return systemFor;`)(...Object.values(parts));
   assert.equal(systemFor({ noun: 'image' }), 'CORE\n\nDESIGN\n\nMEMORY');
   // (The prompts of the packs that are on come last, in the order they are handed in; which ones is each pack's own
-  // condition: test/scholar/packPrompts.test.mjs for School's two.)
+  // condition: packs/school/test/scholar/packPrompts.test.mjs for School's two.)
   assert.equal(systemFor({ noun: 'spreadsheet', packs: ['CLASSES'] }), 'CORE\n\nDESIGN\n\nMEMORY\n\nCLASSES');
   assert.equal(systemFor({ noun: 'document', packs: ['ACADEMIC', 'CLASSES'] }), 'CORE\n\nDESIGN\n\nMEMORY\n\nWRITING\n\nDOCUMENTS\n\nACADEMIC\n\nCLASSES');
   // (Without them the core prompt holds only the core's rules.)

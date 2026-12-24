@@ -1,6 +1,6 @@
 // "Review your notes" (Kea 0.175) and the notes kept in the class notebook: the shapes the screens share with
 // packs/school/main/notes.cjs, and the rules that need no screen, so they can be tested alone
-// (test/scholar/phaseG.test.mjs):
+// (packs/school/test/scholar/phaseG.test.mjs):
 //   - reviewing notes is cover and recall: the idea's name, then "Show my note", then "Got it" or "Not quite";
 //   - "Review your notes" is offered on a test's card and its chapters when the test is at most 14 days away.
 export interface InkStroke {

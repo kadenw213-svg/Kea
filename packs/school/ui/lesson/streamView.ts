@@ -1,5 +1,5 @@
 // What the Study stream shows about an answer and a session, kept pure (no React, no imports) so it's tested
-// (test/study/streamView.test.mjs): the chips in the folded question header (your answer, the right one, each option of
+// (packs/school/test/study/streamView.test.mjs): the chips in the folded question header (your answer, the right one, each option of
 // a select-all, each pair of a matching question), the recap when you leave, the card at the end of a round, and whether
 // an AI lesson can be written; and which questions must keep their choices in the written order.
 

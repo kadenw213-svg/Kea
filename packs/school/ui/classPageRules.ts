@@ -1,6 +1,6 @@
 // The class page's lists (2026-12-13 usability review: Study sat ~3,270 px down a class page, below the feedback and
 // 34 missing rows). Long lists fold after a few rows ("Show all 34"), and a class with no weeks built shows what's
-// coming up in it instead of an empty panel. Plain TypeScript: test/scholar/classPage.test.mjs runs it directly.
+// coming up in it instead of an empty panel. Plain TypeScript: packs/school/test/scholar/classPage.test.mjs runs it directly.
 import type { ScholarItem } from '../../../src/core/packs/api/app';
 
 /** Rows shown before a list folds. */

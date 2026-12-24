@@ -30,6 +30,7 @@
   "settings": { "sections": ["scholar"], "keys": ["scholar.", "study."] },
   "jobs": [
     { "id": "class-check", "about": "Checks your class sites each day for new work, grades and messages." },
+    { "id": "class-sync", "about": "Reads your class sites into each class’s notes. Only what changed is read again." },
     { "id": "sync", "about": "Keeps your classes the same on your phone and your other computers." }
   ],
   "connectors": [{ "id": "class-site", "kind": "login", "label": "Your class site", "optional": false }],
