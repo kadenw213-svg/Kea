@@ -136,8 +136,8 @@ test('Kea runs the data moves at start before it reads its settings, and only in
 
 test('move 1 (removed features): the audit tab’s and the Encyclopedia’s settings and the audit folder go, the rest stays', () => {
   const dir = scratch({
-    'settings.json': { 'appearance.theme': 'dark', 'audit.enabled': true, 'lookup.lang': 'de', 'lookup.qPassages': 3, 'scholar.cloud': 'off' },
-    'settings.json.bak': { 'appearance.theme': 'light', 'lookup.lang': 'de' },
+    'settings.json': { 'general.spellcheck': true, 'audit.enabled': true, 'lookup.lang': 'de', 'lookup.qPassages': 3, 'scholar.cloud': 'off' },
+    'settings.json.bak': { 'general.spellcheck': false, 'lookup.lang': 'de' },
     'audit/spec.md': '# Specs',
     'audit/plans/p1.json': { id: 'p1' },
     'recent.json': []
@@ -145,8 +145,8 @@ test('move 1 (removed features): the audit tab’s and the Encyclopedia’s sett
   const r = M.run({ profile: dir, now: at('2027-01-05T10:00:00') });
   assert.equal(r.failed, null);
   assert.ok(r.ran.includes('0001-removed-features'));
-  assert.deepEqual(json(dir, 'settings.json'), { 'appearance.theme': 'dark', 'scholar.cloud': 'off' });
-  assert.deepEqual(json(dir, 'settings.json.bak'), { 'appearance.theme': 'light' });
+  assert.deepEqual(json(dir, 'settings.json'), { 'general.spellcheck': true, 'scholar.cloud': 'off' });
+  assert.deepEqual(json(dir, 'settings.json.bak'), { 'general.spellcheck': false });
   assert.equal(fs.existsSync(path.join(dir, 'audit')), false);
   assert.deepEqual(json(dir, 'migrations.json').moves[0].result, { settings: ['audit.enabled', 'lookup.lang', 'lookup.qPassages'], auditFolder: true });
   const kept = 'backups/2027-01-05/0001-removed-features/files';
@@ -159,13 +159,13 @@ test('move 1 (removed features): the audit tab’s and the Encyclopedia’s sett
 test('move 2 (one gate): the settings of the separate command and connection asks go; the connectors switch and the rest stay', () => {
   const dir = scratch({
     'settings.json': { 'assistant.shellTools': false, 'assistant.askBeforeCommands': true, 'assistant.connectorsAskFirst': true, 'assistant.shellAllow': { 'C:\\Space\\Media': ['ffmpeg'] }, 'assistant.connectors': false, 'assistant.connectorsOff': ['github'], 'scholar.cloud': 'off' },
-    'settings.json.bak': { 'assistant.askBeforeCommands': true, 'appearance.theme': 'light' }
+    'settings.json.bak': { 'assistant.askBeforeCommands': true, 'general.spellcheck': false }
   });
   const r = M.run({ profile: dir, now: at('2027-01-05T10:00:00') });
   assert.equal(r.failed, null);
   assert.ok(r.ran.includes('0002-one-gate'));
   assert.deepEqual(json(dir, 'settings.json'), { 'assistant.connectors': false, 'assistant.connectorsOff': ['github'], 'scholar.cloud': 'off' });
-  assert.deepEqual(json(dir, 'settings.json.bak'), { 'appearance.theme': 'light' });
+  assert.deepEqual(json(dir, 'settings.json.bak'), { 'general.spellcheck': false });
   assert.deepEqual(json(dir, 'migrations.json').moves[1].result, { settings: ['assistant.askBeforeCommands', 'assistant.connectorsAskFirst', 'assistant.shellAllow', 'assistant.shellTools'] });
   // What it removed is in its copy, as it was.
   assert.deepEqual(json(dir, 'backups/2027-01-05/0002-one-gate/files/settings.json')['assistant.shellAllow'], { 'C:\\Space\\Media': ['ffmpeg'] });
@@ -173,6 +173,22 @@ test('move 2 (one gate): the settings of the separate command and connection ask
   const sections = fs.readFileSync(new URL('../../src/core/settings/sections/assistant.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(sections, /assistant\.(shellTools|askBeforeCommands|connectorsAskFirst|shellAllow)/);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('move 6 (one look): light or dark is kept as picked, the older looks’ and Home’s settings go, the rest stays', () => {
+  const move = M.builtIn().find((m) => m.id === 6);
+  const run = (settings) => {
+    const dir = scratch({ 'settings.json': settings, 'settings.json.bak': { 'appearance.theme': 'sepia', 'home.layout': { v: 1 } } });
+    const r = M.run({ profile: dir, moves: [{ ...move, id: 1, file: undefined }], app: 'test', now: at('2027-01-05T10:00:00') });
+    assert.equal(r.failed, null, r.failed?.error);
+    return { dir, now: json(dir, 'settings.json') };
+  };
+  const a = run({ 'appearance.theme': 'dim', 'appearance.accent': 'pink', 'appearance.backdrop': 'photos', 'home.layout': { v: 1, widgets: [] }, 'home.layout:media': { v: 1 }, 'home.greeting': false, 'home.feeds': { sales: { name: 'Sales' } }, 'areas.setupDone': true, 'notes.autoCapture': false, 'appearance.scale': 1.1, 'home.previews': false });
+  assert.deepEqual(a.now, { 'appearance.theme': 'night', 'home.feeds': { sales: { name: 'Sales' } }, 'appearance.scale': 1.1, 'home.previews': false });
+  assert.deepEqual(json(a.dir, 'settings.json.bak'), { 'appearance.theme': 'paper' });
+  assert.equal(run({ 'appearance.theme': 'light' }).now['appearance.theme'], 'paper');
+  // Never picked: nothing is written, so the look follows Windows.
+  assert.deepEqual(run({ 'scholar.cloud': 'off' }).now, { 'scholar.cloud': 'off' });
 });
 
 // ---------- The stored profiles from Kea 0.195 ----------
@@ -205,13 +221,16 @@ for (const name of Object.keys(FIXTURES)) {
       }
       assert.ok(diff.changed.every((rel) => rel.startsWith('profile/')) && diff.removed.every((rel) => rel.startsWith('profile/')), 'the workspaces folder is untouched');
       // Nothing new appears but what was moved (and Kea's record and copies, left out above).
-      assert.deepEqual(diff.added.filter((rel) => !rel.startsWith('profile/packs/school/profiles/')), []);
+      assert.deepEqual(diff.added.filter((rel) => !rel.startsWith('profile/packs/school/profiles/') && !rel.startsWith('profile/core/chats/')), []);
       assert.equal(before.has('profile/profiles/profiles.json') ? after.has('profile/packs/school/profiles/profiles.json') : true, true, 'School’s class sites are in the pack’s folder');
       // The settings the removed features left are gone; the others are as they were.
       const was = JSON.parse(fs.readFileSync(path.join(p.profile, rec.moves[0].backup, 'files', 'settings.json'), 'utf8'));
       const now = json(p.profile, 'settings.json');
       assert.ok(Object.keys(was).some((k) => k === 'audit.enabled' || k.startsWith('lookup.')), 'the stored profile has settings of the removed features');
-      assert.deepEqual(now, Object.fromEntries(Object.entries(was).filter(([k]) => k !== 'audit.enabled' && !k.startsWith('lookup.'))));
+      // (Move 6, one look: the first-run switch goes with Home, and the dark theme picked in 0.195 is Dark.)
+      const kept = Object.fromEntries(Object.entries(was).filter(([k]) => k !== 'audit.enabled' && !k.startsWith('lookup.') && k !== 'areas.setupDone'));
+      assert.equal(was['appearance.theme'], 'dark');
+      assert.deepEqual(now, { ...kept, 'appearance.theme': 'night' });
 
       const settled = snapshot(p.dir);
       assert.deepEqual(M.run({ profile: p.profile, app: 'test' }), { ran: [], failed: null, newer: [] });
