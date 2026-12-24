@@ -102,6 +102,13 @@ app.whenReady().then(() => {
   require('./core/account/pipelineRemote.cjs').setPaused(true);
   // Packs (core/packs/loader.cjs, docs/contracts/stage4.md): every pack that is on starts here.
   const packs = require('./core/packs/loader.cjs');
+  // (A Kea installed for one pack, "Kea for School": that pack on and its setup first, once: core/app/firstRun.cjs.)
+  try {
+    const first = require('./core/app/firstRun.cjs').apply({ settings, has: (id) => !!packs.manifestOf(id) });
+    if (first) log('first run for', first);
+  } catch (e) {
+    log('first run', String(e?.message || e));
+  }
   packs.start({ getWindow, log, wakeWindow: () => win.create({ hidden: true }) });
   links.wakePacks();
   updates.register();

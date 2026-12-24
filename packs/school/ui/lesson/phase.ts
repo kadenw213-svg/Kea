@@ -1,7 +1,6 @@
-// The Study stream's rules for when a lesson starts by itself, kept pure so they're tested (test/study/lessonStage.test.mjs).
+// The Study stream's rules for when a lesson starts by itself, kept pure so they're tested (packs/school/test/study/lessonStage.test.mjs).
 // The owner's rule (2026-12-02): a right answer never opens a lesson and never starts AI, typed answers too; only "I
-// don't know" or a miss does, each as its setting says (both on by default). study.teachTypedRight (Advanced, off) is
-// the one way back to a lesson after a right typed answer.
+// don't know" or a miss does, each as its setting says (both on by default).
 
 export interface AnswerState {
   /** The question's kind ('mc', 'tf', 'short', ...). */
@@ -13,12 +12,11 @@ export interface AnswerState {
   result: boolean | null;
 }
 
-/** Settings → Study, read through `get` (study.teachOnWrong, study.teachOnDontKnow, study.teachTypedRight). */
+/** Settings → Study, read through `get` (study.teachOnWrong, study.teachOnDontKnow). */
 export function lessonWanted(a: AnswerState, get: (key: string) => unknown): boolean {
   if (!a.revealed) return false;
   if (a.dunno) return get('study.teachOnDontKnow') !== false;
   if (a.result === false) return get('study.teachOnWrong') !== false;
-  if (a.result === true) return a.type === 'short' && get('study.teachTypedRight') === true;
   return false;
 }
 

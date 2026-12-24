@@ -432,7 +432,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
 
   // Whether a lesson starts by itself here: "I don't know" (study.teachOnDontKnow) or a miss (study.teachOnWrong), both
   // on by default. A right answer never starts a lesson, typed or not (the owner, 2026-12-02: only "I don't know" or a
-  // miss); study.teachTypedRight (Advanced, off) is the way back to a lesson after a right typed answer. With no AI
+  // miss). With no AI
   // here (signed out of Kea's AI) nothing starts: the free explanation shows instead, with a calm Sign in line.
   const wantsLesson = !!card && lessonWanted({ type: card.shown.q.type, revealed: answered, dunno, result }, setting);
   // ("I don't know" with learn-first off shows the answer at once, and its lesson starts with it, as before 0.168.)

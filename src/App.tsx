@@ -1,7 +1,7 @@
 // The window: the shell (core/shell), the dialogs that sit over it, and the app-wide shortcuts and file drops.
 import { useEffect, useState } from 'react';
 import { Shell } from './core/shell/Shell';
-import { goPlace, placeForKey } from './core/shell/nav';
+import { goPlace, goWorkspace, placeForKey } from './core/shell/nav';
 import { Overlays } from './components/Overlays';
 import { AccountWatch, MovedNotice, ProfileWelcome, TermsGate } from './core/account/HubAccount';
 import { UpdateDialog, initUpdates } from './components/Updates';
@@ -9,7 +9,7 @@ import { toggleAssistant, askAboutSelection } from './core/chat/store';
 import { SettingsDialog } from './components/settings/SettingsDialog';
 import { NewCloudDialog } from './components/home/NewCloudFile';
 import { VersionHistoryDialog, openHistory } from './components/settings/VersionHistory';
-import { openSettings, setting } from './core/settings';
+import { openSettings, setting, useSettings } from './core/settings';
 import { initAutosave, restoreOnStart } from './lib/autosave';
 import { watchCloudChanges } from './lib/cloudChanges';
 import { startTools } from './core/tools/families';
@@ -42,6 +42,13 @@ export function App() {
     api.getPendingOpen().then(async (p) => {
       if (p.length) await openPaths(p);
       await restoreOnStart(p.length > 0);
+      // A Kea installed for one pack ("Kea for School", electron/core/app/firstRun.cjs): its workspace, so its setup,
+      // is the first thing shown, once.
+      const first = String(setting('firstRun.open') || '');
+      if (first) {
+        useSettings.getState().set({ 'firstRun.open': '' });
+        if (!p.length) void goWorkspace('', first);
+      }
     });
     const offOpen = api.onOpenPaths((p) => openPaths(p));
     const offClose = api.onBeforeClose(() => requestQuit());
