@@ -77,6 +77,8 @@ app.whenReady().then(async () => {
     const waited = [];
     let busy = Promise.resolve();
     let lastWait = '';
+    let heldAnswer = null;
+    const acted = new Set();
     const act = async (text) => {
       await sleep(900 + (does.delay || 0)); // (Kea's line and outline are drawn; the person reads them.)
       const line = win() ? await js(`(() => { const k = document.querySelector('kea-line'); return k ? { kind: k.getAttribute('data-kea-line'), text: k.innerText, button: (k.querySelector('[data-kea-choice]') || {}).innerText || '' } : null })()`).catch(() => null) : null;
@@ -106,12 +108,22 @@ app.whenReady().then(async () => {
     const emit = (ev) => {
       if (ev.type === 'ask') {
         lines.push(`ask: ${ev.question}`);
-        return setTimeout(() => flow.answer(id, ev.ask, does.email === undefined ? EMAIL : does.email), 200 + (does.delay || 0));
+        const answer = () => flow.answer(id, ev.ask, does.email === undefined ? EMAIL : does.email);
+        if (does.afterNotYet) return void (heldAnswer = answer);
+        return setTimeout(answer, 200 + (does.delay || 0));
       }
       lines.push(`${ev.type}: ${ev.text}`);
       if (process.env.CONNECT_DEBUG) process.stderr.write(`${ev.type}: ${ev.text}\n`);
       // (The same wait said again, after a wait that came back "not yet": the person is already on it.)
+      // (A person slower than one wait: they act only once the wait has come back "not yet", so every wait does, on any PC.)
+      if (does.afterNotYet && ev.type === 'waiting' && ev.text === lastWait && (!acted.has(ev.text) || !/which email/.test(ev.text))) {
+        acted.add(ev.text);
+        if (/which email/.test(ev.text)) return heldAnswer && (heldAnswer(), (heldAnswer = null));
+        busy = busy.then(() => act(ev.text)).catch((e) => lines.push(`person: ${e.message}`));
+        return;
+      }
       if (ev.type === 'waiting' && ev.text === lastWait) return;
+      if (does.afterNotYet && ev.type === 'waiting') return void (lastWait = ev.text);
       if (ev.type === 'waiting') lastWait = ev.text;
       if (ev.type === 'waiting' && !/which email/.test(ev.text)) busy = busy.then(() => act(ev.text)).catch((e) => lines.push(`person: ${e.message}`));
       else if (/Looking at|Saving the key|Making your/.test(ev.text)) busy = busy.then(() => shot(ev.text.replace(/[^a-z]+/gi, '-').toLowerCase().slice(0, 30)));
@@ -181,8 +193,8 @@ app.whenReady().then(async () => {
     if (on('slow')) {
       // A person who takes longer than one wait lasts: each wait comes back "not yet" and is asked again, and it
       // still ends connected (an engine ends a tool call that stays silent for five minutes).
-      agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }), waitMs: 1000 });
-      const r = await run({ service: 'elevenlabs' }, { signin: 'signup', delay: 4000 });
+      agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }), waitMs: 3000 });
+      const r = await run({ service: 'elevenlabs' }, { signin: 'signup', afterNotYet: true });
       const t = transcript().split('\n').filter(Boolean).map((l) => JSON.parse(l));
       out({ scenario: 'slow', result: r.result, waits: r.lines.filter((l) => l.startsWith('waiting:')).length, asks: r.lines.filter((l) => l.startsWith('ask:')).length, notYet: t.filter((l) => l.type === 'tool' && /hasn’t done it yet/.test(l.text)).map((l) => l.tool), failedCalls: t.filter((l) => l.type === 'tool' && !l.ok).length, windows: r.windows });
       agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }) });
