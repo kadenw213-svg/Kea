@@ -13,7 +13,13 @@ import { startProxy, send, costOf } from './relay.mjs';
 
 const require = createRequire(import.meta.url);
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
-const PROFILE = arg('profile', path.join(process.env.APPDATA || '', 'Kea', 'packs', 'school', 'profiles', 'school'));
+// No default: this runs real AI on whatever School profile it is given, so it must be named on purpose
+// (a copy of the profile, never %APPDATA%\Kea itself unless --real-profile says so).
+const PROFILE = arg('profile', '');
+if (!PROFILE) { console.error('Give --profile <a copy of a School profile>. This uses real AI.'); process.exit(2); }
+if (path.resolve(PROFILE).toLowerCase().startsWith(path.join(process.env.APPDATA || '\0', 'Kea').toLowerCase()) && !process.argv.includes('--real-profile')) {
+  console.error('That is the real Kea profile. Use a copy, or add --real-profile if you mean it.'); process.exit(2);
+}
 const WS = path.join(PROFILE, 'scholar');
 const MODEL = arg('model', 'claude-sonnet-5-5');
 const KIND = /opus/.test(MODEL) ? 'panel' : 'guides';
