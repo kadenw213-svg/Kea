@@ -4,6 +4,7 @@
 // model on this PC, Claude Code, Codex, Gemini CLI, Antigravity CLI): the engine answers, calls Kea's tools through
 // the one registry and gate, sees what they did, and carries on until it's done. The tools themselves live in
 // src/lib/editorTools.ts and electron/core/tools.
+import { goFromChat, noteSaid } from '../core/goto/go';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { uid } from './util';
@@ -159,6 +160,7 @@ const unseen = new Map<string, string[]>();
 const typed = new Map<string, string>();
 const noteTyped = (tabId: string, text: string, more = false) => {
   typed.set(tabId, more && typed.get(tabId) ? `${typed.get(tabId)}\n${text}` : text);
+  noteSaid(tabId, typed.get(tabId) || '');
   api.tools.said(tabId, typed.get(tabId) || '');
 };
 /** The person's answer to a question in the chat is their own message too. */
@@ -272,8 +274,11 @@ export async function ask(tabId: string, text: string, opts: AskOpts = {}) {
   } catch {}
   // (Where this turn starts in the chat: an automatic problem report looks at what came after, problemReports.ts.)
   const turnFrom = chatOf(tabId).items.length;
+  // (Typed by the person, in a chat they are in, with nothing attached: the only kind that can be "take me to …".)
+  const typedOnly = !opts.quiet && !opts.system && !opts.attachments?.length && !opts.look && !/^(pipeline|job|grade|brain):/.test(tabId);
   try {
-    await askRun(tabId, text, opts, run, live);
+    // A message that only asks to go somewhere goes there at once, with no engine run (core/goto/go.ts, Stage 18).
+    if (!(typedOnly && (await goFromChat(tabId, text)))) await askRun(tabId, text, opts, run, live);
   } catch (err: any) {
     if (live()) addItem(tabId, { kind: 'error', text: String(err?.message || err) });
   } finally {

@@ -139,4 +139,4 @@ handleApp(ipcMain, 'recent:clear', () => {
   return [];
 });
 
-module.exports = { recentMoved };
+module.exports = { recentMoved, recent: readRecent };

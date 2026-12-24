@@ -289,6 +289,68 @@
     }, 900);
   }
 
+  // ---------- "Take me to …": a sentence in the bar and in a chat lands on the exact place, with no AI ----------
+  // (docs/contracts/stage18.md. Each is timed from Enter to the place showing; the times are in the walk's summary.)
+  const goTimes = {};
+  {
+    const gn = num();
+    const barType = async (text) => {
+      if (!tid('bar')) need(tid('side-find'), 'Search or go to').click();
+      const box = need(await waitFor(() => q('[data-testid="bar"] textarea'), 5000), 'the bar');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, text);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      return box;
+    };
+    const enter = (box) => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const active = () => tabs().tabs.find((x) => x.id === tabs().activeId);
+    const firstRow = (re) => waitFor(() => (re.test(q('[data-testid="bar"] .bar-item')?.textContent || '') && q('[data-testid="bar"] .bar-item')?.dataset.testid === 'bar-go' ? q('[data-testid="bar"] .bar-item') : null), 6000);
+    const timed = async (name, go, there) => {
+      const t0 = performance.now();
+      go();
+      need(await waitFor(there, 10000), `${name}: the place`);
+      goTimes[name] = Math.round(performance.now() - t0);
+    };
+    const file = cfg.files.find((x) => x.as === 'pdf');
+    await step(`${gn}-go-bar-file`, async () => {
+      await barType('bring up the walk handbook');
+      need(await firstRow(/Walk handbook\.pdf/), '“Walk handbook.pdf” as the bar’s first row, under Take me to');
+    }, 400);
+    await step(`${gn}-go-bar-file-opened`, async () => {
+      const box = q('[data-testid="bar"] textarea');
+      await timed('bar: bring up the walk handbook', () => enter(box), () => active()?.path === file.path);
+    }, 1500);
+    await step(`${gn}-go-bar-several`, async () => {
+      // (Two files fit: both are listed, the person picks or Enter lets the AI pick. Not pressed here: no AI in the walk.)
+      await barType('open the walk schedule');
+      need(await waitFor(() => qa('[data-testid="bar-go"]').length >= 2, 6000), 'both “Walk schedule” files under Take me to');
+    }, 400);
+    await step(`${gn}-go-bar-date`, async () => {
+      // (Whatever is on the Calendar today or later: a stored School profile's work, or the event added above.)
+      await barType('take me to what is due this week');
+      await sleep(500);
+    }, 400);
+    await esc();
+    await step(`${gn}-go-bar-place`, async () => {
+      const box = await barType('take me to my alerts');
+      need(await firstRow(/Alerts/), '“Alerts” as the bar’s first row');
+      await timed('bar: take me to my alerts', () => enter(box), () => active()?.kind === 'alerts');
+    }, 900);
+    await step(`${gn}-go-chat`, async () => {
+      // (Typed in the chat: it goes straight there and says so in one line. No engine runs.)
+      need(tid('new-chat'), 'New chat').click();
+      await sleep(400);
+      const chat = tabs().activeId;
+      await timed('chat: take me to the calendar', () => void window.__keaAssistant.ask(chat, 'take me to the calendar'), () => active()?.kind === 'calendar');
+      const items = window.__keaAssistant.chatOf(chat).items.map((i) => [i.kind, i.text]);
+      if (JSON.stringify(items) !== JSON.stringify([['user', 'take me to the calendar'], ['added', 'Opened Calendar']])) throw new Error(`the chat shows ${JSON.stringify(items)}`);
+      tabs().setActive(chat);
+    }, 900);
+    for (const [name, ms] of Object.entries(goTimes)) {
+      console.debug(`[walk] take me to, ${name}: ${ms} ms`);
+      if (ms > 3000) failed.push(`take me to (${name}) took ${ms} ms: over 3 seconds`);
+    }
+  }
+
   // ---------- School's own views ----------
   if (window.__keaScholar) {
     const sn = num();
@@ -425,7 +487,41 @@
   if (advSwitch()?.getAttribute('aria-checked') === 'true') advSwitch().click();
   await esc();
 
-  const out = { shots: done.length, failed };
+  // ---------- The terms changed (scripts/walk.cjs --account-server): shown only what changed, agreed once ----------
+  if (cfg.account) {
+    const an = num();
+    await step(`${an}-terms-changed`, async () => {
+      // (Signing in as a person does, to the walk's own account on the walk's own account server: its stand-in
+      // Google answers, no browser opens.)
+      need(tid('account-menu'), 'the account menu').click();
+      const signIn = need(await waitFor(() => qa('.menu-item').find((x) => /Sign in with Google/.test(x.textContent)), 3000), 'Sign in with Google in the account menu');
+      if (signIn.disabled) throw new Error(`Sign in with Google is off: ${signIn.title}`);
+      signIn.click();
+      if (!(await waitFor(() => shown(q('.hub-gate')), 20000))) {
+        const s = await window.api.hub.status();
+        const again = s.value?.signedIn ? null : await window.api.hub.oauthSignIn({ provider: 'google' });
+        throw new Error(`the “terms have changed” screen did not open: ${JSON.stringify({ toast: q('.toast')?.textContent, again: again && { ok: again.ok, error: again.error, status: again.status }, ok: s.ok, error: s.error, signedIn: s.value?.signedIn, reachable: s.value?.reachable, providers: s.value?.providers, terms: s.value?.me?.terms })}`);
+      }
+      if (!/The Kea terms have changed/.test(q('.hub-gate').textContent)) throw new Error('its heading');
+      if (/KeaS|Kea Hub/.test(q('.hub-gate .hub-terms-list')?.textContent || '')) throw new Error('the new terms name KeaS or the Kea Hub');
+    }, 900);
+    await step(`${an}-terms-changed-acting`, async () => {
+      const sec = need(q('.hub-gate [data-section="acting"]'), 'the new section, “When Kea acts for you”');
+      sec.scrollIntoView({ block: 'start' });
+    }, 500);
+    await step(`${an}-terms-agreed`, async () => {
+      for (const box of qa('.hub-gate input[type=checkbox]')) if (!box.checked) box.click();
+      await sleep(300);
+      const agree = need(qa('.hub-gate .dialog-actions button').find((b) => /Agree to the updated terms/.test(b.textContent)), 'Agree to the updated terms');
+      if (agree.disabled) throw new Error('Agree is still off with every section ticked');
+      agree.click();
+      need(await waitFor(() => !q('.hub-gate'), 15000), 'the screen closing once agreed');
+      const s = await window.api.hub.status();
+      if (!s.ok || s.value.me?.terms?.needsAgreement !== false) throw new Error(`after agreeing: ${JSON.stringify(s.value?.me?.terms)}`);
+    }, 900);
+  }
+
+  const out = { shots: done.length, failed, goTimes };
   console.debug(`[walk:done] ${JSON.stringify(out)}`);
   await sleep(300);
   return out;

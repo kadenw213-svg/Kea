@@ -161,6 +161,8 @@ app.whenReady().then(() => {
   require('./core/jobs/index.cjs').register(ipcMain, { getWindow, log });
   // Research into the vault, the project brain, the daily briefing, playbooks and the outbox (docs/contracts/stage11.md).
   require('./core/brain/index.cjs').register(ipcMain, { getWindow, log });
+  // "Take me to …": the list of everything Kea can open, answered with no AI (docs/contracts/stage18.md).
+  require('./core/goto/index.cjs').register(ipcMain, { getWindow, log, recent: openSave.recent });
   // Stage 7 (docs/contracts/stage7.md): what each connection may do and spend, the tools the AI builds and saves
   // (tested and run in a sandbox), and the list of what Kea couldn't do.
   require('./core/connect/caps.cjs').register({ getWindow });

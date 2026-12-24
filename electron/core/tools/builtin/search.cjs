@@ -161,4 +161,4 @@ function register() {
   handleApp(ipcMain, 'search:content', (_e, query, roots) => search(query, roots && roots.length ? roots : defaultRoots()));
 }
 
-module.exports = { register };
+module.exports = { register, defaultRoots };

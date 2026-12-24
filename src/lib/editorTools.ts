@@ -3,6 +3,7 @@
 // files, the Kea browser, the project, notes, classes and sources). Each tool carries what the registry needs (its
 // effect, family tags, source); the window's tool host (src/core/tools/host.ts) lists and runs them for the one
 // registry in the main process, which is where every engine and the gate meet them. Nothing here touches the chat UI.
+import { goTool } from '../core/goto/go';
 import { browserTools } from './browserTools';
 import { askTool, connectTool, askApproval, type ConnectEnv } from './askPerson';
 import { credentials } from '../core/connect/credentials';
@@ -112,7 +113,9 @@ function sharedTools(hooks: AiHooks, tabId: string | undefined, o: ToolsFor): As
     ...(tabId ? family(browserTools(tabId), { tags: ['browser', 'web', 'website'], effect: 'write-external' }) : []),
     ...(tabId ? family(projectTools(tabId), { tags: ['project', 'files', 'folder'], effect: 'read' }) : []),
     ...family(problemReportTools(tabId), { tags: ['report'] }),
-    ...(tabId ? family(fileTools(tabId), { tags: ['files', 'create', 'open'] }) : [])
+    ...(tabId ? family(fileTools(tabId), { tags: ['files', 'create', 'open'] }) : []),
+    // ("Take me to …": for chats with a person in them. core/goto/go.ts)
+    ...(person ? family([goTool(tabId!)], { tags: ['go', 'open', 'navigate', 'show'] }) : [])
   ];
 }
 

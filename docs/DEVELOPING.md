@@ -159,6 +159,17 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   (read, change, public) and a spending cap the person sets once; the gate refuses a call past either. A request
   that ends in "couldn't" is kept as a gap, and shared with Kea's developer for the owner's account or when the
   person switched that on. The window's calls: `src/lib/api/savedTools.ts`.
+- **"Take me to …"** (`electron/core/goto/`, `src/core/goto/go.ts`, contract in `docs/contracts/stage18.md`): what the
+  person said is matched against a list of everything Kea can open (places, files, chats, dated items, notes, saved
+  links and sites, workspaces, Settings pages) with no AI, in a few milliseconds. Only when more than one thing fits
+  is the AI asked one small question (the candidates' names, nothing else; recorded under the feature `take-me-to`).
+  It is used by the bar, by a chat message that only asks to go somewhere, and by the chat AI's tool `take_me_to`.
+  A new kind of thing to go to is a new source in `goto/index.cjs`.
+- **The terms** people agree to are the Kea account server's (`server/terms/terms.json` in KeaC, numbered there
+  each time the file changes; Kea shows only what changed and the person agrees once). `site/terms/index.html` is the
+  same text for the web: change both together (`test/repo/terms.test.mjs` compares them when KeaC is beside this
+  repo). `node scripts/walk.cjs --account-server <KeaC folder>` shows the "terms have changed" screen on a scratch
+  account server.
 - **The vault** (`electron/core/vault/`, contract in `docs/contracts/stage6.md`): one memory as plain markdown. A
   workspace is a project; its `.kea-vault\` holds a brief that is always loaded, notes with sources and links, a
   generated index and the attached list (`vault.cjs`, `attached.cjs`). Above the projects: `_me\about-me.md`, and a

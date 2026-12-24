@@ -1,6 +1,8 @@
 // The bar (Ctrl+K; docs/contracts/stage5.md and stage6.md): one box that finds, goes and adds.
 //   Finding ("Search or go to"): chats, places, open files, recent files, notes in every project, words inside files,
-//   commands and settings; the last row asks Kea about what was typed.
+//   commands and settings; the last row asks Kea about what was typed. A sentence ("take me to my exam due
+//   tonight", "bring up the budget spreadsheet") is answered first, by the list of everything Kea can open
+//   (core/goto/go.ts): Enter goes to the exact place, with no AI unless more than one thing fits.
 //   Adding (the + in a chat's message box): attach things to the chat's project, so every chat in it can use them
 //   (`vault.attach`): files and folders on this PC, files open in Kea (cloud files too), a page by its address, an
 //   email or any text pasted in, class items and other dated items the packs know, another chat, a note from
@@ -33,6 +35,8 @@ import { NOT_A_FILE, patchChat } from '../chat/store';
 import { newChatTab, openChat, projectName, projectOf, useChatList, whenReady } from '../chat/keep';
 import { pickMessageFiles } from '../chat/Chat';
 import { goPlace, goPlaceOn, openNotes } from '../shell/nav';
+import { findPlace, openTarget } from '../goto/go';
+import type { GoAnswer, GoCandidate } from '../../lib/api/goto';
 import { closeBar, useBar } from './bar';
 import './vault.css';
 
@@ -137,6 +141,35 @@ function findItems(q: string, f: Found, close: () => void, max = 60): Item[] {
   return [...theirs, ...shown.slice(0, max), ...notes, ...content];
 }
 
+const GO_ICON: Record<GoCandidate['type'], (c: GoCandidate) => React.ReactNode> = {
+  place: () => <AppWindow size={16} />,
+  setting: () => <Settings size={16} />,
+  workspace: () => <Folders size={16} />,
+  file: (c) => <FileIcon name={c.title} size={16} />,
+  tab: (c) => <FileIcon name={c.title} size={16} />,
+  chat: () => <MessageSquare size={16} />,
+  date: () => <CalendarDays size={16} />,
+  note: () => <NotebookText size={16} />,
+  site: () => <Globe size={16} />,
+  link: () => <Globe size={16} />
+};
+/**
+ * Where a sentence leads, as rows: the place itself first. Enter on it goes there; when more than one thing fits
+ * what was asked, the AI's one small pick decides first (`pick`), and any other row is the person's own choice.
+ */
+function goItems(go: GoAnswer | null, pick: (c: GoCandidate) => Promise<void>): Item[] {
+  if (!go || !go.natural || !go.pick) return [];
+  const list = go.list.length ? go.list : [go.pick];
+  return list.slice(0, go.sure ? 1 : 5).map((c, i) => ({
+    id: `go-${c.id}`,
+    group: 'Take me to',
+    label: c.title,
+    hint: [c.label, c.hint].filter(Boolean).join(' · ').slice(0, 80),
+    icon: GO_ICON[c.type]?.(c) || <AppWindow size={16} />,
+    run: () => (i === 0 && !go.sure && go.go && list.length > 1 ? pick(c) : (closeBar(), void openTarget(c.target)))
+  }));
+}
+
 /** What can be added to a project for what was typed. Each row attaches one thing and says so in the chat. */
 function addItems(q: string, f: Found, project: string, chat: string | undefined, close: () => void): Item[] {
   const tabs = useTabs.getState().tabs;
@@ -234,6 +267,7 @@ export function AddBar() {
   const [notes, setNotes] = useState<VaultHit[]>([]);
   const [dates, setDates] = useState<DatedItem[]>([]);
   const [searching, setSearching] = useState(false);
+  const [go, setGo] = useState<GoAnswer | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const tabs = useTabs((s) => s.tabs);
   const chatList = useChatList((s) => s.list);
@@ -246,6 +280,7 @@ export function AddBar() {
     setSel(0);
     setHits(null);
     setNotes([]);
+    setGo(null);
     void api.getRecent().then(setRecent);
     void refreshCloudStatus().catch(() => {});
     if (adding) {
@@ -263,9 +298,13 @@ export function AddBar() {
     if (!open || text.length < 2 || isUrl(text) || text.length > 160) {
       setNotes([]);
       setHits(null);
+      setGo(null);
       return;
     }
     let alive = true;
+    // (Where a sentence leads: asked at every keystroke, answered from a list kept ready, with no AI.)
+    if (adding) setGo(null);
+    else void findPlace(text).then((r) => alive && setGo(r));
     void vault
       .search({ project: adding ? project : activeSpaceName(), query: text, whole: true, limit: 8 })
       .then((r) => alive && setNotes(r))
@@ -290,8 +329,21 @@ export function AddBar() {
     if (!open) return [];
     const found = { recent, hits, notes, dates };
     if (adding) return addItems(q, found, project, chat, closeBar);
-    const list = findItems(q, found, closeBar);
     const text = q.trim();
+    // (More than one thing fits and Enter was pressed on the first: the AI's one small pick, then go.)
+    const pick = async (first: GoCandidate) => {
+      setSearching(true);
+      const r = await findPlace(text, { ai: true });
+      setSearching(false);
+      closeBar();
+      void openTarget((r.sure && r.pick ? r.pick : first).target);
+    };
+    const there = goItems(go, pick);
+    const rest = findItems(q, found, closeBar);
+    // (Asked the way people ask to go somewhere: that row is first. Otherwise what the packs offer stays first, so
+    // Enter on "note buy milk" still saves the note.)
+    const packsFirst = there.length && !go?.go && text ? packFinds(q).length : 0;
+    const list = [...rest.slice(0, packsFirst), ...there, ...rest.slice(packsFirst)];
     if (text)
       list.push({
         id: 'ask',
@@ -306,7 +358,7 @@ export function AddBar() {
         }
       });
     return list;
-  }, [q, tabs, chatList, open, recent, hits, notes, dates, adding, project, chat]);
+  }, [q, tabs, chatList, open, recent, hits, notes, dates, adding, project, chat, go]);
 
   useEffect(() => setSel(0), [q]);
   useEffect(() => {
