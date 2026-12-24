@@ -35,7 +35,10 @@ test('no IPC handler is registered without the guard', () => {
   // (The one exception: Google's Drive picker window (Kea 0.115) is not Kea's page, so its handler checks for itself
   // that the caller is that window on Kea's picker web page: fromPage in drivePicker.cjs, tested in drivePicker.test.)
   const allowed = (s) => /^core[\\/]connect[\\/]drivePicker\.cjs:\d+$/.test(s) && /fromPage\(e\)/.test(fs.readFileSync(path.join(electronDir, 'core', 'connect', 'drivePicker.cjs'), 'utf8'));
-  assert.deepEqual(bare.filter((s) => !allowed(s)), [], 'use handleApp(ipcMain, name, fn) or appOnly');
+  // (And the saved tools' sandbox page (Stage 7), which is not Kea's page either: its one handler answers only the
+  // top frame of a page whose run is on, by the sender's id: saved/sandbox.cjs, tested in tools/saved.test.)
+  const sandbox = (s) => /^core[\\/]tools[\\/]saved[\\/]sandbox\.cjs:\d+$/.test(s) && /const run = runs\.get\(e\.sender\.id\);[\s\S]{0,120}if \(!run \|\| \(e\.senderFrame && e\.senderFrame\.parent\)\) return/.test(fs.readFileSync(path.join(electronDir, 'core', 'tools', 'saved', 'sandbox.cjs'), 'utf8'));
+  assert.deepEqual(bare.filter((s) => !allowed(s) && !sandbox(s)), [], 'use handleApp(ipcMain, name, fn) or appOnly');
 });
 
 test('a guarded handler answers Kea’s own page only', async () => {
