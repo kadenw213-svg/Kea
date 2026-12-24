@@ -113,6 +113,9 @@ async function createHost({ dir, now = () => Date.now(), log = () => {}, publicB
     const audit = (actor, action, target, detail) => { try { h.run('INSERT INTO host_audit (at, actor, action, target, detail) VALUES (?,?,?,?,?)', now(), actor ?? null, String(action), target ?? null, detail == null ? null : JSON.stringify(detail)); } catch {} };
     o.audit = audit;
     o.engine = E.mountOrg({ R: o.router.add, h, now: () => o.at ?? now(), audit, notify: () => {}, identity, dataKey });
+    // (Closing the database also stops the engine's own timers, which would otherwise keep asking a closed database.)
+    const closeDb = h.close;
+    h.close = () => { try { o.engine.pipelines?.close?.(); } catch {} closeDb(); };
     o.id = h.get('SELECT id FROM orgs LIMIT 1')?.id ?? null;
     o.row = () => h.get('SELECT * FROM orgs LIMIT 1');
     o.upsertPerson = (p) => {

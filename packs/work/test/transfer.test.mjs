@@ -109,3 +109,15 @@ test('a damaged or foreign file is refused whole', async () => {
   // The good one still comes in.
   assert.equal((await importOrg({ host: C }, good)).name, 'Pine Camp');
 });
+
+test('an organization that is closed (Kea quitting, or moved away) leaves no timer asking its database', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const errors = t.mock.method(console, 'error', () => {});
+  const d = tmp('kea-work-pcD-');
+  const D = await createHost({ dir: d, now: () => T });
+  await makeOrg(D, { id: 'acct-tess', name: 'Tess Owner' }, { name: 'Pine Camp', tz: 'America/Chicago', state: 'TX', position: 'Counselor', now: T });
+  await D.close();
+  t.mock.timers.tick(5 * 60_000);
+  assert.equal(errors.mock.callCount(), 0, String(errors.mock.calls[0]?.arguments[0]));
+  fs.rmSync(d, { recursive: true, force: true });
+});
