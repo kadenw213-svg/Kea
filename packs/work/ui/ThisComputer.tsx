@@ -40,10 +40,16 @@ function StaffAccess({ org }: { org: Org }) {
   const [made, setMade] = useState<{ name: string; link: string; pin: string } | null>(null);
   useEffect(() => {
     let on = true;
-    const load = () => api.work.host().then((r) => on && r.ok && setHost(r.value));
+    let t: ReturnType<typeof setTimeout> | undefined;
+    // (Asked again soon while it is still connecting, so "Connecting…" never stays up after it has.)
+    const load = async () => {
+      const r = await api.work.host();
+      if (!on) return;
+      if (r.ok) setHost(r.value);
+      t = setTimeout(load, r.ok && r.value.connected ? 15_000 : 2_000);
+    };
     load();
-    const t = setInterval(load, 15_000);
-    return () => ((on = false), clearInterval(t));
+    return () => ((on = false), clearTimeout(t));
   }, [org.id]);
   const add = async (personId?: string) => {
     const name = personId ? undefined : (await prompt('A link for someone without Kea', 'Their name', '', 'For example Ren Rivera'))?.trim();
