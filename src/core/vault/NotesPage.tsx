@@ -2,23 +2,24 @@
 // how Kea gets around the sites it has used here. A note opens beside the list: who wrote it, when, from how many
 // sources; its text, which the person can edit; its sources; the notes it links to and the ones that link to it.
 // Everything is a plain Markdown file in the project's folder (shown at the bottom), so nothing is locked in Kea.
+// The project's playbooks have their own part of the list, and the list ends with what Kea last tidied (Playbooks.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Globe, NotebookText, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import MarkdownIt from 'markdown-it';
 import { confirmDanger, prompt, toast, useTabs, type Tab } from '../../store';
 import { vault, type Memory, type Note, type VaultContext, type VaultHit } from '../../lib/api/vault';
-import { timeAgo } from '../../lib/util';
 import { projectName } from '../chat/keep';
 import { showHome } from '../shell/nav';
+import { AllPlaybooks, BrainLine, PlaybookView, playbookState, usePlaybooks } from './Playbooks';
+import { ago } from './ago';
 import './vault.css';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 const said = (e: any) => toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
-const ago = (iso: string) => (iso ? timeAgo(new Date(iso).getTime()) : '');
 /** [[Another note]] as a link the page follows. */
 const withLinks = (html: string) => html.replace(/\[\[([^\]\n]+)\]\]/g, (_m, t) => `<a href="#" data-note="${md.utils.escapeHtml(t)}">${md.utils.escapeHtml(t)}</a>`);
 
-type Sel = { kind: 'brief' } | { kind: 'note'; id: string } | { kind: 'site'; key: string } | null;
+type Sel = { kind: 'brief' } | { kind: 'note'; id: string } | { kind: 'site'; key: string } | { kind: 'playbook'; id: string } | null;
 
 /** Text that is read as rendered Markdown and edited as plain Markdown: click Edit (or the text) to change it. */
 function Editable({ text, onSave, empty, testid }: { text: string; onSave: (t: string) => Promise<void> | void; empty: string; testid?: string }) {
@@ -71,6 +72,13 @@ export function NotesPage({ tab }: { tab: Tab }) {
   const [site, setSite] = useState<Memory | null>(null);
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<VaultHit[] | null>(null);
+  const books = usePlaybooks(project);
+  // (A playbook is a note underneath: it is listed, and opened, as a playbook.)
+  const bookOf = (noteId: string) => books.find((b) => b.path.replace(/^notes\//, '').replace(/\.md$/, '') === noteId || b.path === noteId);
+  const pick = (id: string): Sel => {
+    const b = bookOf(id);
+    return b ? { kind: 'playbook', id: b.id } : { kind: 'note', id };
+  };
   const read = () =>
     vault
       .context({ project })
@@ -83,9 +91,9 @@ export function NotesPage({ tab }: { tab: Tab }) {
   // (Opened at a note: from the Context panel, the bar, or a link.)
   useEffect(() => {
     if (!tab.note) return;
-    setSel(tab.note === 'brief' ? { kind: 'brief' } : { kind: 'note', id: tab.note });
+    setSel(tab.note === 'brief' ? { kind: 'brief' } : pick(tab.note));
     useTabs.getState().updateTab(tab.id, { note: undefined });
-  }, [tab.note]);
+  }, [tab.note, books.length]);
   useEffect(() => {
     setNote(null);
     setSite(null);
@@ -133,7 +141,7 @@ export function NotesPage({ tab }: { tab: Tab }) {
     if (!a) return;
     e.preventDefault();
     const hit = ctx?.notes.find((n) => n.title.toLowerCase() === (a.dataset.note || '').toLowerCase() || n.id === a.dataset.note);
-    if (hit) setSel({ kind: 'note', id: hit.id });
+    if (hit) setSel(pick(hit.id));
   };
   const list = hits ? hits.filter((h) => h.kind === 'note' || h.kind === 'brief') : null;
   return (
@@ -155,7 +163,7 @@ export function NotesPage({ tab }: { tab: Tab }) {
           {list ? (
             <>
               {list.map((h) => (
-                <button key={`${h.kind}-${h.id}`} className="notes-row" onClick={() => setSel(h.kind === 'brief' ? { kind: 'brief' } : { kind: 'note', id: h.id })}>
+                <button key={`${h.kind}-${h.id}`} className="notes-row" onClick={() => setSel(h.kind === 'brief' ? { kind: 'brief' } : pick(h.id))}>
                   <span className="ctx-title">{h.title}</span>
                   <span className="ctx-sub">{h.snippet}</span>
                 </button>
@@ -168,13 +176,29 @@ export function NotesPage({ tab }: { tab: Tab }) {
                 <span className="ctx-title">Brief</span>
                 <span className="ctx-sub">Always loaded in every chat here</span>
               </button>
-              {ctx?.notes.map((n) => (
+              {ctx?.notes
+                .filter((n) => n.kind !== 'playbook')
+                .map((n) => (
                 <button key={n.id} className={`notes-row ${sel?.kind === 'note' && sel.id === n.id ? 'on' : ''}`} onClick={() => setSel({ kind: 'note', id: n.id })} data-testid="note-row">
                   <span className="ctx-title">{n.title}</span>
                   <span className="ctx-sub">
                     {n.by === 'kea' ? 'Kea' : 'You'} · {ago(n.updated)}
                     {n.kind === 'file' ? ' · about a file' : ''}
                     {n.stale ? ' · may be out of date' : ''}
+                  </span>
+                </button>
+              ))}
+              {books.length > 0 && (
+                <div className="notes-sec with-act">
+                  Playbooks
+                  <AllPlaybooks list={books} />
+                </div>
+              )}
+              {books.map((b) => (
+                <button key={b.id} className={`notes-row ${sel?.kind === 'playbook' && sel.id === b.id ? 'on' : ''}`} onClick={() => setSel({ kind: 'playbook', id: b.id })} data-testid="playbook-row">
+                  <span className="ctx-title">{b.title}</span>
+                  <span className="ctx-sub">
+                    {playbookState(b)} · {b.counts.day} of {b.perDay} today
                   </span>
                 </button>
               ))}
@@ -189,6 +213,7 @@ export function NotesPage({ tab }: { tab: Tab }) {
             </>
           )}
         </div>
+        <BrainLine project={project} />
       </div>
       <div className="notes-note" onClick={follow}>
         {sel && (
@@ -266,6 +291,7 @@ export function NotesPage({ tab }: { tab: Tab }) {
             <p className="note-file">Stored as a plain file: {note.path}</p>
           </article>
         )}
+        {sel?.kind === 'playbook' && books.find((b) => b.id === sel.id) && <PlaybookView p={books.find((b) => b.id === sel.id)!} />}
         {sel?.kind === 'site' && site && (
           <article data-testid="note-open">
             <h1>{site.title}: how Kea gets around</h1>

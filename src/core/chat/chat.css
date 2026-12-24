@@ -319,3 +319,79 @@
   background: var(--need-soft);
   color: var(--need-text);
 }
+
+/* Home's briefing (Briefing.tsx): text like a message of Kea's, under the greeting. */
+.briefing {
+  width: 100%;
+  max-width: 640px;
+  text-align: left;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-2);
+}
+.briefing p {
+  margin: 0 0 8px;
+}
+.briefing b {
+  font-weight: 600;
+  color: var(--text);
+}
+.briefing .link-btn {
+  padding: 0;
+  font: inherit;
+}
+.briefing-ran {
+  margin: 0 0 8px;
+}
+.briefing-run {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.briefing-what {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  color: var(--text);
+}
+.briefing .link-btn.briefing-what {
+  color: var(--text);
+}
+.briefing .link-btn.briefing-what:hover {
+  text-decoration: underline;
+}
+.briefing-tail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--text-3);
+}
+.briefing-run.undone .briefing-what {
+  color: var(--text-3);
+}
+.briefing-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.briefing-acts .btn {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.as-job-note-link {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+}

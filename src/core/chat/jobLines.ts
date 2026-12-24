@@ -10,7 +10,7 @@ import { useAssistant, patchChat, type ChatItem } from './store';
 import { uid } from '../../lib/util';
 
 /** What a job's line needs of the job. */
-export type JobLine = Pick<Job, 'id' | 'state' | 'waiting' | 'line' | 'result' | 'error'> & { activity?: string; question?: string; options?: string[]; why?: string; resumeAt?: number | null };
+export type JobLine = Pick<Job, 'id' | 'state' | 'waiting' | 'line' | 'result' | 'error'> & { activity?: string; question?: string; options?: string[]; why?: string; resumeAt?: number | null; /** A research run's job: the run ("research:<id>"), for the way to its note. */ ref?: string };
 
 const lineOf = (j: Job): JobLine => ({
   id: j.id,
@@ -21,6 +21,7 @@ const lineOf = (j: Job): JobLine => ({
   ...(j.result ? { result: j.result } : {}),
   ...(j.error ? { error: j.error } : {}),
   ...(j.question ? { question: j.question.text, options: j.question.options } : {}),
+  ...(j.ref && /^research:/.test(j.ref) ? { ref: j.ref } : {}),
   ...(j.pause ? { why: j.pause.why, resumeAt: j.pause.resumeAt } : j.wait ? { why: j.wait.why, resumeAt: j.wait.until } : {})
 });
 

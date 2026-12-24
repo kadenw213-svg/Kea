@@ -2,7 +2,7 @@
 // once), each platform's requests against fakes, the plain errors for quotas and audits, the stats roll-up into the
 // folder's notes, and the phone approval round trip. No real accounts, no real posting, no real keys.
 //   node --test test/social/social.test.mjs
-import { test } from 'node:test';
+import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

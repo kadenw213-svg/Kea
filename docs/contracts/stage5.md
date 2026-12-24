@@ -133,13 +133,17 @@ and the tour, `CommandPalette`, `ClaudePage`, `AssistantPanel`, the old `ChatPag
 `guidelines/memory.md` and `notes.md`, the accent, logo colour, backdrop, glass, contrast and corner settings, Home's
 settings and the first-run screen.
 
+After Stage 11: `src/lib/notesCore.ts`, `projectMemory.ts`, `projectBrief.ts` and `electron/sessions/spaceLog.cjs`.
+The project builder's notes tools, the pipelines step "Update the folder's notes" and the weekly social numbers write
+one-line notes to the vault (`vault.linesAdd`, `linesRead`, `linesForget`; `electron/core/vault/lines.cjs`), and a
+session's note is a vault note (`sessions/<id>`). Nothing writes `.kea-memory.md` any more, so the vault retires the
+older stores (`fold.retire`: a copy in the profile's `backups\<day>\vault-fold\`, then removed). The rules for
+screens that are gone were taken out of `home.css`, `global.css` and `redesign.css`.
+
 ## 7. Still to do
 
-- `src/lib/notesCore.ts` and `projectMemory.ts` are still read by the project builder (`projectTools.ts`,
-  `projectLive.ts`, `projectBrief.ts`, `projectTemplates.ts`) and by the pipelines step "Update the folder's notes":
-  they write `.kea-memory.md`, which the vault folds in at every start. So `fold.retire` is not called yet, and
-  `electron/core/vault/contextCards.cjs` with its preload and `electron/sessions/spaceLog.cjs` are still there. They go
-  when those tools write to the vault.
-- School's lesson chat (`packs/school/ui/TeachChat.tsx`) is still its own component (it wears the chat's classes).
+- School's lesson chat (`packs/school/ui/TeachChat.tsx`) stays its own component, a structured lesson (the owner's
+  rule for the teach panel); it wears the chat's classes, so it looks like the one chat.
 - `src/core/vault/handOver.ts` stays as the one-time move of notes older Keas kept in the window's storage.
-- Rules for screens that no longer exist are still in `src/styles/home.css` and `global.css`.
+- `public/backdrops/` and `scripts/make-backdrop.cjs`, `make-photo-backdrops.cjs`: nothing shows a backdrop any more.
+- The phone's notification icon is still the older logo (the phone's stage).

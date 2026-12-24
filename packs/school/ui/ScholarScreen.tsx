@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { WaitingList } from '../../../src/components/studio/WaitingList';
+import { NeedsYou, useNeeds } from '../../../src/core/packs/api/NeedsYou';
 import {
   CalendarDays,
   GraduationCap,
@@ -704,6 +705,7 @@ function AttentionBoxes({ ctx }: { ctx: Ctx }) {
 // ---------- Notifications ----------
 function InboxView({ ctx }: { ctx: Ctx }) {
   const version = useScholar((s) => s.version);
+  const needs = useNeeds();
   const [items, setItems] = useState<ScholarInboxItem[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState<string>('all');
@@ -825,8 +827,10 @@ function InboxView({ ctx }: { ctx: Ctx }) {
         )}
       </div>
       <p className="sch-sub">{school ? 'New messages, replies to your discussion posts, announcements, grades and feedback, as they happen, and anything that needs you.' : 'News from Kea and your account, and anything that needs you, such as a pipeline waiting for your answer.'}</p>
+      {/* (What waits for the person in the core: a background job's question, the outbox.) */}
+      <NeedsYou needs={needs} />
       <WaitingList title="Pipelines waiting for you" />
-      {!shown.length ? (
+      {!shown.length && filter === 'all' && (needs.waiting.length > 0 || needs.items.length > 0) ? null : !shown.length ? (
         <div className="sch-empty">
           <Bell size={26} />
           <div>{filter === 'unread' ? 'Nothing unread.' : 'Nothing here yet. New alerts show up here as they arrive.'}</div>

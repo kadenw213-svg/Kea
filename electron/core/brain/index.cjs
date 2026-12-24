@@ -88,7 +88,7 @@ function open(o) {
       allowed: (item) => (item.playbook ? playbooks.blocked(item.playbook) : ''),
       emit: (ev) => o.emit?.('outbox:event', ev)
     }));
-  const briefing = createBriefing({ dates: o.dates, runlog: o.runlog, jobs: () => J, research: () => research, brain: () => brain, outbox: () => outbox().list({ status: 'waiting' }), vault: V, file: path.join(dir, 'briefing.json'), now: o.now });
+  const briefing = createBriefing({ dates: o.dates, runlog: o.runlog, jobs: () => J, research: () => research, brain: () => brain, outbox: () => outboxList({ status: 'waiting' }, outbox()), vault: V, file: path.join(dir, 'briefing.json'), now: o.now });
 
   /** What the gate asks for a call that reaches other people (tools/index.cjs setRouting). */
   const route = (a) => playbooks.route(a, (item) => outbox().add(item));
@@ -104,8 +104,8 @@ function open(o) {
 }
 
 /** The outbox as the window sees it: its own items, each folder's post queue and other approvals that wait, in one list. */
-function outboxList(q = {}) {
-  const own = S.outbox().list(q).map((x) => ({ ...x, from: 'outbox' }));
+function outboxList(q = {}, box = S.outbox()) {
+  const own = box.list(q).map((x) => ({ ...x, from: 'outbox' }));
   const out = [...own];
   if (q.status && q.status !== 'waiting') return out;
   try {

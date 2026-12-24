@@ -648,3 +648,70 @@
     padding: 8px 16px 24px;
   }
 }
+
+/* The outbox, in Alerts (NeedsYou.tsx): who it goes to, the words (editable while it waits), Approve and Reject. */
+.ob {
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+}
+.ob:first-child {
+  border-top: 0;
+}
+.ob-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.ob-title {
+  font-weight: 500;
+}
+.ob-to,
+.ob-when,
+.ob-by {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.ob-when {
+  margin-left: auto;
+}
+.ob-text {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  outline: 0;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+textarea.ob-text:focus {
+  border-color: var(--accent);
+}
+.ob-text.read {
+  border-color: transparent;
+  padding-left: 0;
+  background: transparent;
+  color: var(--text-2);
+}
+.ob-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ob-foot .ob-by {
+  margin-left: auto;
+}
+.ob-why {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--need-text);
+}

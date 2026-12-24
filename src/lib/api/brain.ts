@@ -247,7 +247,11 @@ export const outbox = {
   /** Change the words before approving. */
   edit: (item: Pick<OutboxItem, 'id' | 'folder'>, text: string) =>
     item.id.startsWith('social:') ? take(window.api.social!.editCaption(item.folder || '', item.id.slice(7), text) as Answer<unknown>) : take(window.api.outbox!.edit(item.id, text)),
-  retry: (id: string) => take(window.api.outbox!.retry(id)),
+  /** A failed (or rejected) one waits for a yes again; a queued post is tried again by the post queue. */
+  retry: (item: string | Pick<OutboxItem, 'id' | 'folder'>) => {
+    const it = typeof item === 'string' ? { id: item, folder: '' } : item;
+    return it.id.startsWith('social:') ? take(window.api.social!.retry(it.folder || '', it.id.slice(7)) as Answer<unknown>) : take(window.api.outbox!.retry(it.id) as Answer<unknown>);
+  },
   remove: (id: string) => take(window.api.outbox!.remove(id)),
   onEvent: (cb: (ev: { type: 'outbox'; item: OutboxItem } | { type: 'changed' }) => void) => window.api.outbox?.onEvent(cb) || (() => {})
 };

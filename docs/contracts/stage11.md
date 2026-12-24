@@ -186,34 +186,36 @@ The chat's AI can read it (`outbox_list`), never decide.
 
 ## 9. What the window shows
 
-Stage 11 changed nothing in the window but types, settings and the prompt. Nothing here needs a screen of its own:
-each piece has a place in the Stage 5 shell (`docs/contracts/stage5.md`). In that shell: the briefing belongs on the
-home chat page (`src/core/chat/ChatPage.tsx`, tab `home`) above the message box; the outbox in Alerts
-(`src/core/shell/AlertsPlace.tsx`, which already lists jobs waiting for an answer) with its count on the left side;
-playbooks, stale notes and the brain's line in the notes page and the Context panel (`src/core/vault/`); research in
-the chat's job line (`src/core/chat/JobLine.tsx`).
+Each piece has a place in the Stage 5 shell (`docs/contracts/stage5.md`); none has a screen of its own.
 
-1. **Home: the briefing.** `briefing.get()` on opening Home, `briefing.seen()` once shown. Due (overdue, today,
-   soon), what ran (each with Undo through `runs.undo(run)` and a way to its run), what waits for the person
-   (questions, paused jobs, the outbox count). Empty parts are not shown.
-2. **The outbox.** One list from `outbox.list()`: who it goes to, the words (editable when `canEdit`), Approve and
-   Reject as real buttons (`outbox.decide`), the playbook it came by, and for `failed` the reason with Retry. A
-   count where the person will see it. This replaces the social queue screen (`SocialQueue.tsx`) and the approvals
-   cards as separate places; the phone's approvals screen keeps working as it is.
-3. **Playbooks**, in the project: each with its state (`Draft-only until <day>`, `Live`, `Off`), today's count
-   against its limits, an on/off switch, and its text (the note; `playbooks.save` for edits). An "everything off"
-   switch (`playbooks.switch({ all: true, on: false })`). Advanced: the limits and the draft-only days.
-4. **Research** in the chat is the Stage 10 job line; when it is done, a way to open its note (`run.note`). A stale
-   note (`stale` in `vault.note`) says so where notes are shown.
-5. **The brain:** in the project's notes, "Tidied <when>: <n> changes" from `brain.status`, leading to the run
-   (Undo there), and "Tidy now" (`brain.tidy`). Its four settings are already declared.
-6. Run lists: show kind `brain` runs as "Notes tidied", not as a chat.
+1. **Home: the briefing** (`src/core/chat/Briefing.tsx`, on the home chat page under the greeting, Home only).
+   `briefing.get()` when Home opens and when a job, the outbox or a run changes; `briefing.seen()` once it has shown
+   something. It is text: Overdue, Due today, Coming up (each item opens its place), "While you were away" (one
+   line a run, with Undo through `runs.undo(run)`), Paused, and at most three buttons for what needs the person
+   (a job's question, "Review N in the outbox"). A part with nothing isn't shown; with nothing at all, nothing is.
+2. **The outbox** (`src/core/shell/NeedsYou.tsx`), in Alerts under "Waiting for you": one list from `outbox.list()`
+   (its own items, queued posts, other approvals): who it goes to, the words (a text box while `canEdit`; kept on
+   leaving the box and before Approve), Approve and Reject as real buttons (`outbox.decide`), the playbook it came
+   by, and for `failed` the reason with Retry. The same part is at the top of School's inbox, which stands for
+   Alerts while School is on (pack API `NeedsYou`). The left side's Alerts row counts jobs with a question plus
+   outbox items that wait or failed, plus the pack's own count. Studio still has the post queue screen
+   (`SocialQueue.tsx`) with its extras (reschedule, approve a day, posting without asking).
+3. **Playbooks** (`src/core/vault/Playbooks.tsx`), in the project's notes under "Playbooks" (only when there are
+   any; a playbook's note is listed there, not among the notes): state (`Draft-only until <day>`, `Live`, `Off`),
+   today's and this hour's count against the limits, an on/off switch, its four answers and examples as text boxes
+   (`playbooks.save`), and under Advanced the limits, the draft-only days and who sees a reply. "Turn all off" on
+   the section (`playbooks.switch({ all: true, on: false })`), "Turn back on" while everything is off.
+4. **Research** in the chat is the Stage 10 job line; a research job's line has "Open the note" (`research.get` →
+   the notes page at `run.note`). A stale note says so in the notes list, on the note and in the Context panel.
+5. **The brain:** at the foot of the notes list, "Tidied <when>: <n> changes" (a click lists them) with Undo
+   (`runs.undo(last.run)`) and "Tidy now" (`brain.tidy`). Its four settings are in Settings.
+6. Run lists show kind `brain` as "Notes tidied" (the briefing, the Context panel's run log).
+
+The harness walk makes one of each without AI (`scripts/walk/eval.js`, "With something in them").
 
 ## 10. What waits
 
-- `social/notesRollup.cjs` still writes week notes into the old notes store; it goes with that store and the social
-  queue screen (Stage 5 and 12).
-- The social queue screen and the pipeline's research report viewer in the window (Stage 5).
+- The social queue screen in Studio and the pipeline's research report viewer (Stage 12, with the pipelines).
 - Old `.kearesearch` reports and the library's research export (Stage 12, with the data move).
 - A reply through an engine's own connector can't wait in the outbox: it is refused and sent through Kea's tools.
 - The brain compares lines by their words: two lines that say the same in different words are merged only when the

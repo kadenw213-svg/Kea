@@ -1,10 +1,24 @@
 // A background job's line in the chat (core/chat/jobLines.ts; docs/contracts/stage10.md): its title and where it
 // stands, what it is doing this second under it, its question with the choices as buttons (typing in the message box
 // answers it too), its result, and a small stop while it is going. A click on the title shows what it has reported.
+// A research run's line leads to the note its findings are in (docs/contracts/stage11.md).
 import { useState } from 'react';
 import { Check, AlertCircle, Square, Pause, ChevronRight } from 'lucide-react';
+import { toast } from '../../store';
+import { research } from '../../lib/api/brain';
+import { openNotes } from '../shell/nav';
 import type { ChatItem } from './store';
 import { answerJob, jobReports, stopJob } from './jobLines';
+
+/** Open the note a research run keeps its findings in. */
+async function openResearchNote(ref: string) {
+  try {
+    const run = await research.get(ref.replace(/^research:/, ''));
+    if (run) openNotes(run.project, run.note);
+  } catch (e: any) {
+    toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
+  }
+}
 
 const at = (ms?: number | null) => (ms ? new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '');
 
@@ -61,6 +75,12 @@ export function JobLine({ it }: { it: ChatItem }) {
         </div>
       )}
       {j.state === 'done' && j.result && <div className="as-job-say">{j.result}</div>}
+      {/* (A research run: what it found is a note of the project, with its sources.) */}
+      {j.ref && j.state !== 'queued' && (
+        <button className="link-btn as-job-note-link" onClick={() => void openResearchNote(j.ref!)} data-testid="job-note">
+          Open the note
+        </button>
+      )}
     </div>
   );
 }

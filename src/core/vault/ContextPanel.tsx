@@ -12,11 +12,11 @@ import { useAssistant } from '../chat/store';
 import { projectName, projectOf } from '../chat/keep';
 import { openNotes } from '../shell/nav';
 import { openBar } from './bar';
+import { ago } from './ago';
 import './vault.css';
 
 const said = (e: any) => toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
 const ICON: Record<string, typeof FileText> = { file: FileText, folder: Folder, cloud: Cloud, url: Globe, email: Mail, 'class-item': GraduationCap, chat: MessageSquare, note: NotebookText, pipeline: Workflow };
-const ago = (iso: string) => (iso ? timeAgo(new Date(iso).getTime()) : '');
 
 function whereOf(i: AttachedItem) {
   const parts = [i.where || (i.kind === 'url' ? 'Linked page' : i.kind === 'file' || i.kind === 'folder' ? 'This PC' : '')];
@@ -62,7 +62,7 @@ function RunLog({ chat }: { chat: string }) {
             <button className="ctx-main" onClick={async () => setOpen(open?.id === r.id ? null : await runs.get(r.id).catch(() => null))}>
               <ChevronRight size={13} className={`chev ${open?.id === r.id ? 'open' : ''}`} />
               <span className="ctx-text">
-                <span className="ctx-title">{r.title || 'A run'}</span>
+                <span className="ctx-title">{r.kind === 'brain' ? 'Notes tidied' : r.title || 'A run'}</span>
                 <span className="ctx-sub">
                   {timeAgo(r.startedAt)} · {r.steps} {r.steps === 1 ? 'step' : 'steps'}
                   {r.changed ? ` · ${r.changed} ${r.changed === 1 ? 'file' : 'files'} changed` : ''}

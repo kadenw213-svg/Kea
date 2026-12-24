@@ -151,6 +151,84 @@
     need(await waitFor(() => tid('about-me'), 5000), 'the about-me page');
   }, 900);
 
+  // ---------- With something in them: a job that asks, the outbox, the briefing, a playbook, tidied notes ----------
+  // (All of it made the way the app makes it, on stand-ins: no AI. Each part that can't be made is recorded.)
+  const dn = num();
+  const made = async (what, fn) => {
+    try {
+      return await fn();
+    } catch (e) {
+      failed.push(`${dn}-data ${what}: ${String(e?.message || e)}`);
+      return null;
+    }
+  };
+  const take = async (p) => {
+    const r = await p;
+    if (r && r.ok === false) throw new Error(r.error || 'refused');
+    return r && 'value' in r ? r.value : r;
+  };
+  need(tid('ws-everything'), 'Home').click();
+  need(tid('new-chat'), 'New chat').click();
+  await sleep(600);
+  const day = (add) => {
+    const d = new Date(Date.now() + add * 86_400_000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  await made('today’s events', async () => {
+    if (!window.api.personal) return;
+    await window.api.personal.save({ title: 'Lifeguard recertification', date: day(0), allDay: false, start: '16:00', end: '17:30', repeat: 'none', remind: [] });
+    await window.api.personal.save({ title: 'Pool chemicals order', date: day(2), allDay: true, repeat: 'none', remind: [] });
+  });
+  await made('a post in the outbox', () => take(window.api.social.add(cfg.postFolder, { platform: 'instagram', format: 'post', title: 'Opening day post', caption: 'The pool opens Saturday at 9. Lessons start Monday: sign up at the front desk.', madeBy: { kind: 'person', name: 'the walk' } })));
+  await made('a playbook', () => take(window.api.playbooks.save({ project: '', name: 'Instagram comments', channel: 'Instagram', replyWhen: 'Someone asks about opening hours, lessons or prices.', tone: 'Friendly and short, like the front desk.', never: 'Complaints, refunds, anything about a person’s health.', handOver: 'The same person writes twice, or anyone is upset.' })));
+  await made('two notes about the same thing', async () => {
+    const body = '- Lessons start on Monday morning.\n- The pool opens at 9 on Saturday.\n- Guards rotate every 30 minutes.';
+    await window.api.vault('notes:write', { project: '', title: 'Opening week', body, by: 'kea' });
+    await window.api.vault('notes:write', { project: '', title: 'Opening week plan', body: `${body}\n- Swim caps are at the front desk.`, by: 'kea' });
+  });
+  const chat = tabs().activeId;
+  // (No AI is called: both jobs run on the stand-in for Codex's engine.)
+  const job = await made('a background job', () => take(window.api.jobs.start({ goal: 'SCENARIO:job Build the January guard schedule.', title: 'Build the January guard schedule', engine: 'codex', plan: 'none' }, chat)));
+  await step(`${dn}-data-job-asks`, async () => {
+    need(job, 'the job');
+    need(await waitFor(() => q('.as-job-choices button'), 60000), 'the job’s question in the chat');
+  }, 900);
+  await step(`${dn}-data-job-answered`, async () => {
+    need(qa('.as-job-choices button').find((b) => /January/.test(b.textContent)), 'the answer “January” on the job’s line').click();
+    need(await waitFor(() => /Built for/.test(q('.as-job')?.textContent || ''), 60000), 'the job’s result');
+  }, 900);
+  // (A second job, of another chat: its question is what Alerts and the briefing show.)
+  await made('a second background job', async () => {
+    const j = await take(window.api.jobs.start({ goal: 'SCENARIO:job Draft the swim lesson flyer.', title: 'Draft the swim lesson flyer', engine: 'codex', plan: 'none' }, 'walk-elsewhere'));
+    const asks = async () => (await take(window.api.jobs.list({ all: true }))).some((x) => x.id === j.id && x.waiting);
+    for (let i = 0; i < 300 && !(await asks()); i++) await sleep(200);
+  });
+  await step(`${dn}-data-alerts`, async () => {
+    need(tids('place-').find((b) => /alerts|notifications/.test(b.dataset.testid)), 'Alerts').click();
+    need(await waitFor(() => tid('outbox-item') && tid('needs-jobs'), 8000), 'the job’s question and the post in the outbox');
+  }, 1200);
+  await step(`${dn}-data-briefing`, async () => {
+    need(tid('ws-everything'), 'Home').click();
+    need(tid('new-chat'), 'New chat').click();
+    need(await waitFor(() => tid('briefing-answer') && tid('briefing-outbox'), 15000), 'the briefing with its buttons (a question, the outbox)');
+  }, 1200);
+  await step(`${dn}-data-playbook`, async () => {
+    need(tid('ws-everything'), 'Home').click();
+    await sleep(300);
+    need(tid('open-notes'), 'Notes').click();
+    need(await waitFor(() => tid('playbook-row'), 8000), 'the playbook in the notes').click();
+    need(await waitFor(() => tid('playbook-open'), 5000), 'the playbook');
+  }, 900);
+  await step(`${dn}-data-notes-tidied`, async () => {
+    // (In a narrow window the list and the open note take turns.)
+    if (shown(q('.notes-back'))) q('.notes-back').click();
+    need(await waitFor(() => shown(tid('brain-tidy')) && tid('brain-tidy'), 5000), 'Tidy now').click();
+    need(await waitFor(() => tid('brain-undo'), 60000), 'what was tidied, with Undo');
+    q('button.brain-what')?.click();
+    await waitFor(() => !q('.toast'), 8000);
+  }, 900);
+  await esc();
+
   // ---------- School's own views ----------
   if (window.__keaScholar) {
     const sn = num();

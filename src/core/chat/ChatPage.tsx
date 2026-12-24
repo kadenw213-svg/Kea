@@ -12,6 +12,7 @@ import { PackHomeCards, PackSlot } from '../packs/PackSlot';
 import { useAssistant, chatOf, moveChat, setAssistantOpen } from './store';
 import { projectName, projectOf, refreshChats, spaceDirOf as folderOf } from './keep';
 import { Chat } from './Chat';
+import { Briefing } from './Briefing';
 
 /**
  * Hand the conversation to the file the AI made or opened: when a turn that made or opened a file ends, the chat
@@ -46,6 +47,8 @@ function Empty({ tab }: { tab: Tab }) {
     <div className="chat-welcome" data-testid="chat-welcome">
       <Logo size={36} />
       <h1>{project ? `What’s next in ${projectName(project)}?` : 'What are we working on?'}</h1>
+      {/* (Home's briefing: what's due, what ran in the background, what waits. Nothing when there is nothing.) */}
+      {!project && tab.id === 'home' && <Briefing />}
       {/* (The packs' own quiet cards: what to study next, the next shift. Home shows every pack's; a pack's workspace
           only its own; a workspace of the person's none, so School never shows in Work.) */}
       <div className="chat-cards">

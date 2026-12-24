@@ -229,12 +229,15 @@ note the person deleted in the vault doesn't come back.
 | The person's own notes (window storage `kea.personalNotes`) | `_me\about-me.md`, one line each under its category |
 | Notes about files outside any folder (window storage `kea.docFacts`) | Home: `notes\files\<file>.md`, `about: <the file's key>` |
 
-- **The older stores are left where they are**, because the window still reads and writes them (section 8). While
-  they exist the fold follows them: a new line there is folded in at the next run; a line changed there is changed
-  here if the person hasn't edited it here.
-- `fold.retire(project, { profile })` is the last step, for when nothing reads the older stores: it copies
-  `.kea-memory.md` and `.kea-context\` into the profile's `backups\<date>\vault-fold\…` and deletes them. Nothing
-  calls it yet.
+- **The older stores are retired once folded** (since Stage 5's last part: nothing reads or writes them any more).
+  `fold.retire(project, { profile })` copies `.kea-memory.md` and `.kea-context\` into the profile's
+  `backups\<date>\vault-fold\…` and deletes them. It runs after the fold: for every project a little after Kea
+  starts, and for a folder outside the workspaces the first time it is used as a project.
+- **One-line notes** (`lines.cjs`; ops `lines:add`, `lines:read`, `lines:forget`, each with `dir` or `project`): what
+  the project builder, the pipelines step "Update the folder's notes" and the weekly social numbers write. A line
+  goes into its category's note (people-and-availability, decisions, design, preferences, facts), a pinned one under
+  "Always" in the brief; one that says the same again is dropped, one that replaces another moves the older one
+  under "Earlier versions". `lines.at(dir)` is the nearest project at or above a folder, else Home.
 - Not folded now: School's scrape data (Stage 9), the cards' map caches (rebuilt from the material, never content).
 
 ## 8. What B builds, and what is left to delete
@@ -248,10 +251,9 @@ B (window):
 - Cloud, email and class-item probes come with their connectors (Stage 7, Stage 9): until then B passes `text` when it
   attaches one.
 
-Still in use by the window, so not deleted by A; they go when B's screens replace them (then call `fold.retire`):
-`src/lib/contextNotes.ts`, `notesCore.ts`, `projectMemory.ts`, `docNotes.ts`, `contextCards*.ts`,
-`src/components/**/DocNotesDialog`, `NotesList`, `FolderNotes`, `ContextFolder`, `guidelines/memory.md`, `notes.md`,
-`electron/core/vault/contextCards.cjs` with `contextCards.preload.cjs` and the `cards:*` channels,
-`src/core/vault/handOver.ts` (once `kea.personalNotes` and `kea.docFacts` are no longer written),
-`electron/sessions/spaceLog.cjs` (Stage 5: chats replace session notes), `packs/pipelines/lib/memory.ts` (Stage 12).
+Gone since (Stage 5): `src/lib/contextNotes.ts`, `notesCore.ts`, `projectMemory.ts`, `projectBrief.ts`,
+`docNotes.ts`, `contextCards*.ts`, `DocNotesDialog`, `NotesList`, `FolderNotes`, `ContextFolder`,
+`guidelines/memory.md`, `notes.md`, `electron/core/vault/contextCards.cjs` with its preload and the `cards:*`
+channels, `electron/sessions/spaceLog.cjs`. Still there: `src/core/vault/handOver.ts` (the one-time move of what
+older Keas kept in the window's storage) and `packs/pipelines/lib/memory.ts` (Stage 12).
 `spaces.cjs` and `spaces:op` stay until Stage 5's project list.

@@ -525,3 +525,104 @@ button.ctx-row.ctx-main:hover {
 .about-tell-row .about-text {
   flex: 1 1 260px;
 }
+
+/* Playbooks and the tidy line, in a project's notes (Playbooks.tsx). */
+.notes-sec.with-act {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.notes-sec .link-btn {
+  padding: 0;
+  font: inherit;
+}
+.pb-part,
+.pb-limit {
+  display: block;
+  margin: 0 0 14px;
+}
+.pb-part > span,
+.pb-limit > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.pb-part textarea,
+.pb-limit input,
+.pb-limit select {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  outline: 0;
+  resize: vertical;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  line-height: 22px;
+}
+.pb-limit input {
+  width: 120px;
+}
+.pb-limit select {
+  width: auto;
+  max-width: 100%;
+}
+.pb-part textarea:focus,
+.pb-limit input:focus,
+.pb-limit select:focus {
+  border-color: var(--accent);
+}
+.pb-adv {
+  margin: 4px 0 16px;
+}
+.pb-adv summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.pb-limits {
+  padding-top: 12px;
+}
+.brain-line {
+  flex: none;
+  padding: 8px 10px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--text-3);
+}
+.brain-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.brain-what {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.brain-what {
+  cursor: pointer;
+}
+button.brain-what:hover {
+  color: var(--text);
+}
+.brain-line .link-btn {
+  padding: 0;
+  font: inherit;
+}
+.brain-changes {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  max-height: 140px;
+  overflow-y: auto;
+  line-height: 18px;
+}

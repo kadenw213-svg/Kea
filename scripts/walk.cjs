@@ -26,6 +26,9 @@
 //
 // Nothing real is touched: its own profile, home folder and workspaces folder under %LOCALAPPDATA%\KeaBuild\walk\_work,
 // sync off, a Kea account address nothing answers on, and stand-ins for Claude Code and Codex, so no AI is called.
+// It also makes a little of what is otherwise empty, the way a person or Kea would (scripts/walk/eval.js, "With
+// something in them"): a background job that asks a question, a post waiting in the outbox, a playbook, two notes to
+// tidy, a tool Kea built and two things Kea couldn't do.
 'use strict';
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -89,6 +92,26 @@ const settings = {
 };
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings, null, 2));
 JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8'));
+
+// ---------- Things for the lists that are otherwise empty ----------
+// A tool Kea "built" (a folder in the workspaces folder, as save_tool leaves one; never run here) and two things Kea
+// couldn't do, so Settings → Connections shows both lists.
+const toolDir = path.join(spaces, '_tools', 'pool_temperature');
+fs.mkdirSync(toolDir, { recursive: true });
+fs.writeFileSync(
+  path.join(toolDir, 'tool.json'),
+  JSON.stringify({ id: 'pool_temperature', title: 'Pool temperature', description: 'Reads the water temperature of a pool from the pool sensor service. Use it when asked how warm a pool is.', input_schema: { type: 'object', properties: { pool: { type: 'string' } }, required: ['pool'] }, effect: 'read', hosts: ['sensors.example.invalid'], connections: [], tags: ['pool'], version: 1, savedAt: Date.now() - 3 * 86_400_000 }, null, 2)
+);
+fs.writeFileSync(path.join(toolDir, 'index.mjs'), "export default async function (input, kea) {\n  const r = await kea.fetch('https://sensors.example.invalid/pool?name=' + encodeURIComponent(input.pool));\n  return 'The water is ' + (await r.json()).celsius + ' °C.';\n}\n");
+fs.writeFileSync(path.join(toolDir, 'test.mjs'), "export default async function ({ run, assert, mock }) {\n  mock('/pool', { celsius: 27 });\n  assert.equal(await run({ pool: 'East' }), 'The water is 27 °C.');\n}\n");
+fs.mkdirSync(path.join(profile, 'core'), { recursive: true });
+fs.writeFileSync(
+  path.join(profile, 'core', 'gaps.json'),
+  JSON.stringify([
+    { id: 'gwalk0001', at: Date.now() - 26 * 3_600_000, chat: '', kind: 'chat', wanted: 'Put the guard rota on the staff room TV', missing: 'Kea has no way to show a file on a TV or cast to a screen.', need: 'tool', tools: [], engine: 'kea-account', model: '', auto: false, sent: false },
+    { id: 'gwalk0002', at: Date.now() - 2 * 3_600_000, chat: '', kind: 'job', wanted: 'Text the morning crew when the pool opens late', missing: 'No connection that can send a text message is set up.', need: 'connection', tools: [], engine: 'kea-account', model: '', auto: true, sent: false }
+  ])
+);
 
 // ---------- A small file of each kind ----------
 function png(w, h) {
@@ -167,7 +190,7 @@ const files = [
 // ---------- The page script, with its list ----------
 // (A pipeline file opens only while the Pipelines pack is on.)
 const noFlow = args.includes('--no-packs') || opt('off').split(',').some((id) => id.trim() === 'pipelines');
-const cfg = { chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files: files.filter((f) => !(noFlow && f.kind === 'flow')), schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
+const cfg = { postFolder: path.join(work, 'files'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files: files.filter((f) => !(noFlow && f.kind === 'flow')), schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
 const evalFile = path.join(work, 'eval.js');
 fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -189,9 +212,9 @@ Object.assign(env, {
   KEA_HUB_URL: 'http://127.0.0.1:9',
   KEA_SESSIONS_CLAUDE: fake(),
   KEA_SESSIONS_CODEX: fake('--as-codex'),
-  ...(args.includes('--chat-edit')
-    ? { KEA_ENGINE_CODEX: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeCodex.cjs')]), FAKE_ENGINE_STATE: (fs.mkdirSync(path.join(work, 'engine'), { recursive: true }), path.join(work, 'engine')) }
-    : {}),
+  // (A stand-in for Codex's engine: the walk's background job runs on it, and --chat-edit's message. No AI.)
+  KEA_ENGINE_CODEX: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeCodex.cjs')]),
+  FAKE_ENGINE_STATE: (fs.mkdirSync(path.join(work, 'engine'), { recursive: true }), path.join(work, 'engine')),
   FAKE_SIGNED_OUT: '1',
   USERPROFILE: home,
   HOME: home

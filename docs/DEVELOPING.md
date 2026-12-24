@@ -152,8 +152,8 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   generated index and the attached list (`vault.cjs`, `attached.cjs`). Above the projects: `_me\about-me.md`, and a
   note a site and an app (`_sites`, `_apps`). Filing with undo is `filing.cjs`; the AI's tools are the `vault` family
   (`tools.cjs`); the window calls `window.api.vault(op, args)`. Every file is written only when it changed. The notes
-  stores of older Keas are copied in by `fold.cjs`, which is safe to run again and leaves them where they are until
-  the window stops using them (`fold.retire`). Their data is outside the profile, so this is not a numbered data move.
+  stores of older Keas are copied in by `fold.cjs`, which is safe to run again; once folded they are retired
+  (`fold.retire`: a copy in the profile's `backups\`, then removed). One-line notes from tools are `lines.cjs`. Their data is outside the profile, so this is not a numbered data move.
 - **Data moves** (`electron/core/dataMoves.cjs`, one file per move in `electron/core/dataMoves/`): how a profile from an
   older Kea is brought up to date. They run once each, in order, when Kea starts, before the settings are read. What
   ran is in the profile's `migrations.json`; a copy of what each move touches is saved first in the profile's

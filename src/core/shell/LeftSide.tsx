@@ -28,6 +28,7 @@ import { showJob } from '../chat/jobLines';
 import { openBar } from '../vault/bar';
 import { goPlace, goWorkspace, openNotes, showHome, usePlace } from './nav';
 import { setFolded } from './shellStore';
+import { useNeeds } from './NeedsYou';
 
 const said = (e: any) => toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
 
@@ -49,6 +50,16 @@ function PackPlaceRow({ p, on }: { p: PackPlace; on: boolean }) {
   const n = useLive(p.badge, 0);
   const Icon = packIcon(p.icon);
   return <Row icon={<Icon size={17} />} label={p.label} on={on} n={n} title={`${p.title || p.label}${p.key ? ` (Ctrl+${p.key})` : ''}`} onClick={() => goPlace(p.id)} testid={`place-${p.id}`} />;
+}
+
+/**
+ * Alerts, with how many things need the person: a job's question, what waits in the outbox, and (while a pack's
+ * fuller inbox stands for the place) that pack's own count.
+ */
+function AlertsRow({ pack, on }: { pack?: PackPlace; on: boolean }) {
+  const own = useNeeds().count;
+  const theirs = useLive(pack?.badge, 0);
+  return <Row icon={<Bell size={17} />} label="Alerts" on={on} n={own + (theirs || 0)} title={pack?.title || 'Alerts: what needs you, what’s due soon and news from your Kea account'} onClick={() => goPlace(pack ? pack.id : 'alerts')} testid={pack ? `place-${pack.id}` : 'place-alerts'} />;
 }
 
 /** Background jobs that are going (docs/contracts/stage10.md): read once, then followed. */
@@ -311,7 +322,7 @@ export function LeftSide({ folded }: { folded: boolean }) {
       <div className="side-scroll">
         <Row icon={<Folders size={17} />} label="Files" on={place === 'files'} title="Files: everything, grouped by workspace (Ctrl+5)" onClick={() => goPlace('files')} testid="place-files" />
         <Row icon={<CalendarDays size={17} />} label="Calendar" on={place === 'calendar'} title="Calendar: what’s due, classes, shifts and your own events (Ctrl+2)" onClick={() => goPlace('calendar')} testid="place-calendar" />
-        {alerts ? <PackPlaceRow p={{ ...alerts, label: 'Alerts' }} on={place === 'alerts'} /> : <Row icon={<Bell size={17} />} label="Alerts" on={place === 'alerts'} onClick={() => goPlace('alerts')} testid="place-alerts" />}
+        <AlertsRow pack={alerts} on={place === 'alerts'} />
         {pipelines && <Row icon={<Workflow size={17} />} label="Pipelines" on={place === 'studio'} title="Pipelines: automations, what’s running and what’s waiting for you (Ctrl+6)" onClick={() => goPlace('studio')} testid="place-studio" />}
         {extra.map((p) => (
           <PackPlaceRow key={p.id} p={p} on={place === p.id} />
