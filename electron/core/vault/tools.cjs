@@ -69,7 +69,9 @@ function records(api) {
         const p = P(ctx, input);
         const src = String(input.source || '').trim();
         const f = filing.file({ project: p.id, chat: chatOf(ctx), text: input.text, note: input.note, title: input.title, source: src ? (/^https?:\/\//i.test(src) ? { title: src.replace(/^https?:\/\/(www\.)?/, '').slice(0, 80), url: src } : { title: src }) : undefined });
-        return f.same ? `Already in ${f.path}; nothing added.` : `${f.line}${f.created ? ' (a new note)' : ''}. Undo id: ${f.id}`;
+        if (f.same) return `Already in ${f.path}; nothing added.`;
+        // (`undo`: what vault_undo needs to take this back, for the run log; the AI gets the words only.)
+        return { text: `${f.line}${f.created ? ' (a new note)' : ''}. Undo id: ${f.id}`, undo: { id: f.id } };
       }
     },
     {
@@ -168,7 +170,7 @@ function records(api) {
         const item = attached.attach(p, { kind, ref, title: input.title, text: input.text });
         // (A page attached without its words: they are read now, so the next question can use them.)
         if (item.kind === 'url' && !item.text) await attached.refresh(p, { id: item.id, force: true }).catch(() => {});
-        return `Attached “${item.title}” to ${p.name} (attached:${item.id}).`;
+        return { text: `Attached “${item.title}” to ${p.name} (attached:${item.id}).`, undo: { id: item.id, project: p.id } };
       }
     },
     {

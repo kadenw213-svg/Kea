@@ -25,6 +25,34 @@ const engineOf = (id) => {
 
 const runs = new Map(); // run id -> { engine, listeners }
 
+// What watches every run, whoever started it (docs/contracts/stage10.md): the run log, the governor, a chat's news of
+// its background jobs. A hook is { before?(spec, id) → spec to run instead (or nothing), ready?(spec, id) → a promise
+// the engine's start waits for (the run log listing the run's folder), event?(id, spec, ev), after?(id, spec, outcome) }.
+// None of them may break a run: what one throws is dropped. `ready` is waited for a moment only in a chat with the
+// person (READY_MS), longer for a background job, where nobody is waiting.
+const hooks = new Set();
+const hook = (h) => (hooks.add(h), () => hooks.delete(h));
+const each = (fn) => {
+  for (const h of [...hooks]) {
+    try {
+      fn(h);
+    } catch {}
+  }
+};
+const READY_MS = 300;
+const READY_JOB_MS = 20000;
+async function whenReady(spec, id) {
+  const waits = [];
+  each((h) => {
+    const p = h.ready && h.ready(spec, id);
+    if (p && typeof p.then === 'function') waits.push(p.catch(() => {}));
+  });
+  if (!waits.length) return;
+  let timer;
+  await Promise.race([Promise.all(waits), new Promise((r) => (timer = setTimeout(r, spec.job ? READY_JOB_MS : READY_MS)))]);
+  clearTimeout(timer);
+}
+
 /** What an engine can do: { followUps, toolSearch, streamsText, subAgents, ownFileTools, usageWindows, perRunMcp, asksThroughKea, vision }. */
 const capabilities = (id) => ({ ...engineOf(id).capabilities });
 
@@ -35,7 +63,12 @@ const capabilities = (id) => ({ ...engineOf(id).capabilities });
 function start(spec, id = require('crypto').randomUUID()) {
   const engine = engineOf(spec && spec.engine);
   const listeners = new Set();
+  each((h) => {
+    const next = h.before && h.before(spec || {}, id);
+    if (next && typeof next === 'object') spec = next;
+  });
   const emit = (ev) => {
+    each((h) => h.event && h.event(id, spec || {}, ev));
     for (const l of [...listeners]) {
       try {
         l(ev);
@@ -49,6 +82,7 @@ function start(spec, id = require('crypto').randomUUID()) {
   const run = { engine, listeners, more: spec && spec.followUps === true && typeof engine.send !== 'function' ? [] : null };
   runs.set(id, run);
   const turns = async () => {
+    await whenReady(spec || {}, id);
     let out = await engine.start(id, spec || {}, emit);
     while (run.more && run.more.length && out && !out.error && !out.stopped && out.session) {
       const content = run.more.splice(0).flat();
@@ -64,7 +98,11 @@ function start(spec, id = require('crypto').randomUUID()) {
       emit({ type: 'error', kind: 'failed', message: error });
       return { error, errorKind: 'failed' };
     })
-    .finally(() => runs.delete(id));
+    .then((out) => {
+      runs.delete(id);
+      each((h) => h.after && h.after(id, spec || {}, out || {}));
+      return out;
+    });
   return { id, on: (l) => (listeners.add(l), () => listeners.delete(l)), stop: () => engine.stop(id), done };
 }
 /** Two answers of one run as its Outcome: the later one's words and ending, what both used. */
@@ -150,4 +188,4 @@ function register({ getWindow }) {
   });
 }
 
-module.exports = { register, capabilities, start, resume, stop, send, usage, engines, status, models, _test: { ENGINES } };
+module.exports = { register, capabilities, start, resume, stop, send, usage, engines, status, models, hook, _test: { ENGINES } };

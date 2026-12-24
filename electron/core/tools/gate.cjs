@@ -111,6 +111,8 @@ const SAID_NO = 'The person said no. Don’t do it another way; ask what they wo
  * o.granted(need)                       → true | false   whether a connection may change things (default true)
  * o.capLeft(need)                       → dollars left under the connection's cap, or null for no cap (default null)
  * o.now()                               → ms (tests)
+ * o.touch(chat, [file])                 → what the run log kept of files a tool is about to change (runlog.cjs)
+ * o.onForeign({ chat, tool, input, effect, ok, asked, files })   an engine's own tool was judged (the run log's step)
  */
 function createGate(o = {}) {
   const log = []; // newest last; kept short
@@ -178,9 +180,19 @@ function createGate(o = {}) {
     const allow = () => ({ behavior: 'allow', updatedInput: input });
     const deny = (message) => ({ behavior: 'deny', message });
     const started = now();
+    let files;
     const done = (answer, effect, asked) => {
       note({ chat: a.chat, tool, source: 'engine', host: 'engine', effect, ok: answer.behavior === 'allow', ms: now() - started, inBytes: JSON.stringify(input).length, outBytes: 0, asked });
+      try {
+        o.onForeign?.({ chat: a.chat, tool, input, effect, ok: answer.behavior === 'allow', asked, files });
+      } catch {}
       return answer;
+    };
+    /** A file about to be changed: the run log keeps what it holds now, so the step can be undone. */
+    const keep = (file) => {
+      try {
+        files = o.touch?.(a.chat, [a.cwd ? path.resolve(a.cwd, file) : file]);
+      } catch {}
     };
     const ask = async (effect, what, where) => {
       const yes = await askPerson(a.chat, effect, what, where);
@@ -209,7 +221,11 @@ function createGate(o = {}) {
     const file = input.file_path || input.path || input.notebook_path;
     if (typeof file === 'string' && file) {
       const writes = /Write|Edit/.test(tool);
-      if (a.cwd && inside(a.cwd, file)) return done(allow(), writes ? 'write-local' : 'read', false);
+      if (a.cwd && inside(a.cwd, file)) {
+        if (writes) keep(file);
+        return done(allow(), writes ? 'write-local' : 'read', false);
+      }
+      if (writes) keep(file);
       return ask(writes ? 'write-local' : 'read', `${writes ? 'change' : 'read'} a file outside this chat’s folder: ${file}`, a.cwd || '');
     }
     // Reading the web, when the chat was given the web tools at all.

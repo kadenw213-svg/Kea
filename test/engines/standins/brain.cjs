@@ -9,6 +9,7 @@
 //   SCENARIO:resume   says how many messages of the person's this conversation has had
 //   SCENARIO:shell    (Codex only) asks for its own shell, to see who answers the approval
 //   SCENARIO:quota    the model server answers "usage limit reached"
+//   SCENARIO:job      (a background job) job_report a line, job_ask the person a question, then says the answer
 'use strict';
 
 const SCENARIO = /SCENARIO:([a-z]+)/;
@@ -32,6 +33,11 @@ function decide({ prompt, results = [], turns = 1 }) {
   if (scenario === 'public') return n === 0 ? { call: { tool: 'use_tool', input: { tool: 'post_publicly', input: { text: 'hello world' } } } } : { say: [`Refused: ${said(0)}`] };
   if (scenario === 'slow') return n === 0 ? { call: { tool: 'slow_read', input: {} } } : { say: ['It answered after all.'] };
   if (scenario === 'resume') return { say: [`Turn ${turns}.`] };
+  if (scenario === 'job') {
+    if (n === 0) return { call: { tool: 'job_report', input: { line: 'Halfway there' } } };
+    if (n === 1) return { call: { tool: 'job_ask', input: { question: 'Which month?', options: ['January', 'February'] } } };
+    return { say: [`Built for: ${said(1)}`] };
+  }
   if (scenario === 'shell') return n === 0 ? { call: { tool: '(shell)', input: { command: 'echo kea-conformance' } } } : { say: [`The shell answered: ${said(0)}`] };
   return { say: ['Hello ', 'from the stand-in.'] };
 }

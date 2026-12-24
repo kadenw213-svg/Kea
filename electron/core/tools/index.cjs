@@ -42,8 +42,24 @@ const noteSaid = (chat, text) => {
   if (said.size > 500) said.delete(said.keys().next().value);
 };
 
+// A background job's own chat ("job:<id>", core/jobs): its questions are asked in the chat that started it, and what
+// the person said there when they set it going counts as asked for.
+let jobChats = { parentOf: () => '', saidFor: () => '', titleOf: () => '' };
+const setJobs = (j) => (jobChats = { ...jobChats, ...j });
+// Who is told about every call (the run log): { call?({ chat, record, input, out, ms, asked, undo }), foreign?(e), touch?(chat, files) }.
+let watcher = {};
+const watch = (w) => (watcher = w || {});
+
 let askFn = ask;
-const gate = createGate({ ask: (q) => askFn(q), personSaid: (chat) => said.get(chat) || '' });
+const gate = createGate({
+  ask: (q) => {
+    const parent = jobChats.parentOf(q.chat);
+    return askFn(parent ? { ...q, chat: parent, what: `${q.what} (the background job “${jobChats.titleOf(q.chat)}”)` } : q);
+  },
+  personSaid: (chat) => said.get(chat) || jobChats.saidFor(chat) || '',
+  touch: (chat, files) => watcher.touch?.(chat, files),
+  onForeign: (e) => watcher.foreign?.(e)
+});
 const registry = createRegistry({
   // (A run with no Kea tools at all never wakes the window.)
   // (A connection's tool comes from the window with whether it changes anything; how public that change is, by its name.)
@@ -82,6 +98,12 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
   const done = (out) => {
     const o = { ok: !!out.ok, text: String(out.text ?? (out.ok ? 'Done.' : 'Failed.')), ...(out.image ? { image: out.image } : {}) };
     gate.note({ chat, tool: String(name || ''), source: record?.source, host: record?.host, effect: record?.effect, ok: o.ok, ms: Date.now() - started, inBytes: JSON.stringify(args).length, outBytes: o.text.length + (o.image ? String(o.image.dataUrl || '').length : 0), asked });
+    // (The run log's step. `undo`: what the tool says its undo tool needs to take this call back; never sent to the AI.)
+    if (record) {
+      try {
+        watcher.call?.({ chat: chat || scope.chat || scope.tab || '', record, input: args, out: o, ms: Date.now() - started, asked, undo: o.ok && record.undo ? { tool: record.undo, input: out.undo && typeof out.undo === 'object' ? out.undo : null } : null });
+      } catch {}
+    }
     return o;
   };
   try {
@@ -98,7 +120,7 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
     };
     if (record.host === 'main') {
       const out = await record.run(args, { scope, chat, approve, call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s) => find(s || scope, q), list: (s, o) => list(s || scope, o) });
-      return done(out && typeof out === 'object' ? { ok: out.ok !== false, text: out.text, image: out.image } : { ok: true, text: String(out ?? 'Done.') });
+      return done(out && typeof out === 'object' ? { ok: out.ok !== false, text: out.text, image: out.image, undo: out.undo } : { ok: true, text: String(out ?? 'Done.') });
     }
     if (record.host === 'window') {
       running.set(callId, { chat, approve });
@@ -157,4 +179,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, tokensOf, windowHost, FIND, USE, noteSaid, _test: { invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };

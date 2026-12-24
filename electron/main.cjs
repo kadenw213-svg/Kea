@@ -149,6 +149,11 @@ app.whenReady().then(() => {
   });
   // The vault (docs/contracts/stage6.md): each project's brief, notes and attached context, about-me, site memory.
   require('./core/vault/index.cjs').register(ipcMain, { getWindow, log });
+  // The governor, the run log and background jobs (docs/contracts/stage10.md): limits and budgets for background
+  // work, what every run did with undo, and the jobs a chat hands off so it can keep talking.
+  require('./core/governor/index.cjs').register(ipcMain, { getWindow, log });
+  require('./core/runlog/index.cjs').register(ipcMain, { getWindow, log });
+  require('./core/jobs/index.cjs').register(ipcMain, { getWindow, log });
   // "Which AI does what" follows the person to their other PCs, in the pipelines folder (Kea 0.155: aiChoices.cjs).
   // (Not in a hidden worker copy of Kea.)
   if (!process.env.KEA_WORKER_JOB) {

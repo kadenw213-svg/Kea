@@ -86,6 +86,27 @@ const opened = [];
 const realOpenRun = control.openRun;
 control.openRun = (o) => (opened.push(o), realOpenRun(o));
 
+// Background jobs, the governor and the run log (docs/contracts/stage10.md), joined to the real adapter and tools as
+// in the app: only the vault is a stand-in (every chat is in one project with no folder).
+const governor = require('../../electron/core/governor/index.cjs');
+const runlog = require('../../electron/core/runlog/index.cjs');
+const jobsIndex = require('../../electron/core/jobs/index.cjs');
+const gov = governor.open({ file: path.join(dir, 'governor.json'), setting: (_k, d) => d, reading: () => null });
+const log = runlog.open({ dir: path.join(dir, 'runs') });
+runlog.follow();
+const jobEvents = [];
+const home = { id: '', name: 'Home', dir: '' };
+const jobs = jobsIndex.open({
+  file: path.join(dir, 'jobs.json'),
+  governor: gov,
+  vault: () => ({ vault: { project: () => home, brief: { read: () => ({ text: '' }) } }, projectFor: () => '', op: async () => true }),
+  choice: () => ({ engine: 'claude-code', model: '', effort: 'medium' }),
+  said: () => '',
+  emit: (ev) => jobEvents.push(ev),
+  connectors: false
+});
+jobsIndex.follow();
+
 // The person's own AI connections for the suite: a store on a scratch file, its keys "encrypted" by a stand-in.
 const ownAi = require('../../electron/core/engine/ownAi.cjs');
 const ownStore = ownAi._test.makeStore({ file: () => path.join(dir, 'ai-connections.bin'), safe: { isEncryptionAvailable: () => true, encryptString: (t) => Buffer.from(t, 'utf8'), decryptString: (b) => b.toString('utf8') } });
@@ -472,6 +493,64 @@ for (const v of variants) {
       // A program is given Kea's tool server for the run only; Kea's own loop needs none and has no tools but Kea's.
       assert.equal(caps.perRunMcp, !v.loop, 'Kea’s tool server is given for the run, nothing in the person’s own settings');
       if (v.loop) assert.deepEqual([caps.ownFileTools, caps.subAgents, caps.asksThroughKea], [false, false, true]);
+    });
+
+    // ---------- Background jobs (docs/contracts/stage10.md): the same on every engine ----------
+    const jobInput = (goal, title) => ({ goal, title, engine, ...(v.more || {}), plan: 'none' });
+    const typesOf = (id) => jobEvents.filter((e) => e.job.id === id).map((e) => e.type);
+
+    test('a background job: started from a chat as a run of its own, it reports and asks in that chat, gets the answer and finishes', async () => {
+      const j = jobs.start(jobInput('SCENARIO:job Build the response sheet.', 'Response sheet'), { chat: 'tab-jobs' });
+      assert.equal(j.state, 'running');
+      assert.equal(j.engine, engine);
+      await until('the job’s question', () => jobs.get(j.id).waiting);
+      assert.equal(jobs.get(j.id).line, 'Halfway there', 'its report is a line for the chat');
+      assert.equal(jobs.get(j.id).question.text, 'Which month?');
+      assert.deepEqual(jobs.get(j.id).question.options, ['January', 'February']);
+      // The chat that started it is told with the person's next message there (and can keep talking meanwhile).
+      const n = v.loop ? v.api.requests.length : 0;
+      const talk = await turn(engine, 'SCENARIO:plain Say hello.', { chat: 'tab-jobs' });
+      assert.equal(talk.outcome.error, undefined, talk.outcome.error);
+      assert.equal(talk.outcome.text.trim(), 'Hello from the stand-in.', 'the chat answers while the job waits');
+      if (v.loop) assert.match(JSON.stringify(v.api.requests.slice(n).map((r) => r.prompt)), /asks the person: “Which month\?”/, 'what the job asked went with the message');
+      assert.equal(jobs.get(j.id).state, 'running', 'the job is still going');
+      // The person's answer, passed on by the chat (job_send), goes back to the job.
+      assert.match(jobs.send(j.id, 'February'), /^Passed on as the answer/);
+      await until('the job’s result', () => jobs.get(j.id).state !== 'running');
+      const done = jobs.get(j.id);
+      assert.equal(done.state, 'done', done.error);
+      assert.match(done.result, /Built for: .*February/);
+      assert.ok(done.used > 0, 'what it used is counted');
+      assert.deepEqual(typesOf(j.id).filter((t) => t !== 'activity'), ['started', 'progress', 'question', 'answered', 'done']);
+      assert.match(jobs.takeNews('tab-jobs'), /“Response sheet”: finished\. Its result: Built for: /);
+      // Its run is in the run log under the job, with its steps.
+      await runlog.settled();
+      const runs = log.list({ job: j.id });
+      assert.equal(runs.length, 1);
+      assert.equal(runs[0].kind, 'job');
+      assert.equal(runs[0].state, 'done');
+      assert.deepEqual(log.get(runs[0].id).steps.map((s) => s.tool), ['job_report', 'job_ask']);
+    });
+
+    test('a background job takes a change of mind while it works (job_send), and can be stopped (job_stop)', async () => {
+      const j = jobs.start(jobInput('SCENARIO:slow Read slowly.', 'Slow read'), { chat: 'tab-jobs' });
+      await until('the job’s slow tool call', () => jobs.get(j.id).steps >= 1);
+      assert.match(jobs.send(j.id, 'SCENARIO:resume And how many is that?'), /^Sent into “Slow read”/);
+      await until('the slow tool running', () => slowRunning);
+      releaseSlow();
+      await until('the job’s result', () => jobs.get(j.id).state !== 'running');
+      assert.equal(jobs.get(j.id).state, 'done', jobs.get(j.id).error);
+      assert.match(jobs.get(j.id).result, /Turn 2\./, 'the change was answered in the same conversation');
+
+      const k = jobs.start(jobInput('SCENARIO:slow Read slowly.', 'To be stopped'), { chat: 'tab-jobs' });
+      await until('the job’s slow tool call', () => jobs.get(k.id).steps >= 1);
+      await until('the slow tool running', () => slowRunning);
+      assert.match(jobs.stop(k.id), /^Stopped “To be stopped”/);
+      await until('the job stopped', () => jobs.get(k.id).state !== 'running');
+      assert.equal(jobs.get(k.id).state, 'stopped');
+      releaseSlow();
+      assert.deepEqual(typesOf(k.id).filter((t) => t !== 'activity'), ['started', 'stopped']);
+      jobs.takeNews('tab-jobs');
     });
 
     if (v.loop) {

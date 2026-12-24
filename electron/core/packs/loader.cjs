@@ -22,12 +22,27 @@ const onKey = (id) => `packs.${id}.on`;
  *   settings      { get(key, fallback), set(patch), all() }
  *   ipcMain()     Electron's ipcMain (or a stand-in)
  *   tools()       the tool registry: { add(owner, records, defaults) → remove }
+ *   jobs()        background jobs (core/jobs): { start, list, stop }; governor(): the governor (core/governor).
+ *                 Both optional: left out, they are the app's own.
  *   getWindow()   Kea's window or null
  *   log(...parts)
  *   load(file)    require (tests)
  */
 function createLoader(deps) {
   const log = (...parts) => deps.log?.('packs', ...parts);
+  const coreJobs = () => (deps.jobs ? deps.jobs() : require('../jobs/index.cjs').get());
+  /** Why a pack's AI job doesn't run this time ('' when it does): its engine is at a limit, by the governor. */
+  function heldBack(job) {
+    try {
+      const g = deps.governor ? deps.governor() : require('../governor/index.cjs').get();
+      if (!g) return '';
+      const engine = typeof job.ai === 'string' ? job.ai : require('../engine/engineChoice.cjs').chosen().engine;
+      const a = g.admit({ engine, priority: job.priority || 'low', running: 0 });
+      return a.ok ? '' : a.why || 'The AI is at a limit.';
+    } catch {
+      return '';
+    }
+  }
   /** id -> { manifest, dir, error } for every folder with a pack.json, in name order. */
   let found = null;
   /** id -> what a loaded pack registered: { entry, undo: [fn], jobs, dates, connectors, contextKinds, offers, modes } */
@@ -152,13 +167,19 @@ function createLoader(deps) {
         }
       },
       jobs: {
-        /** { id, every (ms), run, about? }: run() every so often while the pack is loaded. */
+        /**
+         * { id, every (ms), run, about?, ai?, priority? }: run() every so often while the pack is loaded.
+         * `ai`: true (or an engine's id) for a job that uses AI. It then runs through the governor
+         * (docs/contracts/stage10.md): held back while that engine is at a limit, and run at the next tick after.
+         */
         add(job) {
           const l = mine();
           if (!l) return () => {};
           if (!job?.id || typeof job.run !== 'function' || !(job.every > 0)) throw new Error(`${id}: a job needs an id, "every" in milliseconds and run().`);
-          const rec = { id: job.id, pack: id, every: job.every, about: job.about || '', last: null, error: '' };
+          const rec = { id: job.id, pack: id, every: job.every, about: job.about || '', last: null, error: '', held: '' };
           const tick = async () => {
+            rec.held = job.ai ? heldBack(job) : '';
+            if (rec.held) return;
             rec.last = new Date().toISOString();
             try {
               await job.run();
@@ -178,7 +199,18 @@ function createLoader(deps) {
           };
           l.undo.push(undo);
           return undo;
-        }
+        },
+        /**
+         * Start a background AI job of this pack's (core/jobs): { goal, title?, project?, size?, priority?, chat? … }
+         * as job_start takes it. → the job. It is counted under "<pack>:job" unless `feature` says otherwise.
+         */
+        start(input = {}) {
+          if (!mine()) throw new Error(`${id} is switched off.`);
+          return coreJobs().start({ priority: 'low', ...input, pack: id, feature: input.feature || `${id}:job` }, { chat: String(input.chat || '') });
+        },
+        /** This pack's background AI jobs, the ended ones too. */
+        list: () => coreJobs().list({ pack: id, all: true }),
+        stop: (jobId) => (coreJobs().list({ pack: id, all: true }).some((j) => j.id === jobId) ? coreJobs().stop(jobId) : '')
       },
       dates: {
         /** fn({ from, to }) → dated items (or a promise of them): contract section 6. */
@@ -299,7 +331,7 @@ function createLoader(deps) {
         canRun: !reason,
         why: reason,
         hasData: fs.existsSync(path.join(deps.profile(), 'packs', id)),
-        jobs: (live.get(id)?.jobs || []).map((j) => ({ id: j.id, every: j.every, about: j.about, last: j.last, error: j.error })),
+        jobs: (live.get(id)?.jobs || []).map((j) => ({ id: j.id, every: j.every, about: j.about, last: j.last, error: j.error, ...(j.held ? { held: j.held } : {}) })),
         manifest: f.manifest
       };
     });

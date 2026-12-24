@@ -337,4 +337,4 @@ function register() {
   setTimeout(() => scheduleReport(0), 5 * 60_000).unref?.();
 }
 
-module.exports = { register, record, recordResult, addCall, summary, rows, report, cleanTool, _test: { cleanFeature, legacyRows, priceOf, reset: () => (data = { days: {} }), resetCalls: () => (calls = []), calls: () => loadCalls() } };
+module.exports = { register, record, recordResult, addCall, summary, rows, report, cleanTool, priceOf, _test: { cleanFeature, legacyRows, priceOf, reset: () => (data = { days: {} }), resetCalls: () => (calls = []), calls: () => loadCalls() } };
