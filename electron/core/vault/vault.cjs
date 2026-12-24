@@ -14,7 +14,7 @@ const L = require('./layout.cjs');
 const F = require('./facts.cjs');
 
 const NOTE_ID = /^[a-z0-9][a-z0-9-]{0,79}(\/[a-z0-9][a-z0-9-]{0,79})?$/;
-const KINDS = ['note', 'session', 'pipeline', 'card', 'file'];
+const KINDS = ['note', 'session', 'pipeline', 'card', 'file', 'playbook'];
 const BODY_MAX = 400_000;
 const BRIEF_MAX = 6000;
 const LIST_KEYS = new Set(['sources', 'urls', 'projects']);
@@ -395,7 +395,7 @@ function createVault(o) {
     const notes = all(p).sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title));
     const v = L.of(p.dir);
     if (!notes.length && !fs.existsSync(v.index)) return false;
-    const groups = { note: 'Notes', file: 'About files', card: 'Cards', pipeline: 'Pipelines', session: 'Sessions' };
+    const groups = { note: 'Notes', file: 'About files', playbook: 'Playbooks', card: 'Cards', pipeline: 'Pipelines', session: 'Sessions' };
     const parts = [INDEX_MARK, `# ${p.name}: notes`];
     for (const [k, head] of Object.entries(groups)) {
       const list = notes.filter((n) => n.kind === k);

@@ -146,7 +146,7 @@ Settings (Settings → AI → Advanced, "Background work"): `governor.maxJobs` (
 Every engine run that may change something (chats, jobs, pipeline steps; not runs with no tools) is a record in
 `userData/core/runs/`: `index.json` (headers, the last 500 or 30 days) and `<id>.json`.
 
-- A run: `{ id, chat, kind: chat|job|pipeline, job?, title, engine, model, feature, folder, startedAt, endedAt, state:
+- A run: `{ id, chat, kind: chat|job|pipeline|brain (brain: stage11.md), job?, title, engine, model, feature, folder, startedAt, endedAt, state:
   running|done|failed|stopped|interrupted, steps[], changes[], partial?, usage, cost, error?, undone? }`.
 - A step: one tool call. `{ id: s1…, at, tool, title, source, host, effect, ok, ms, summary, asked?, files?,
   undoable, how, why? }`. `how`: `tool` (the tool named its own undo tool and what it needs: undone through it),

@@ -167,9 +167,6 @@ export async function gatherBrief(p: { name: string; folder: string; description
   return buildBrief({ name: p.name, folder: p.folder, description, notes, pipelines, skills, queue, stats, trusted: !!p.trusted, log });
 }
 
-// ---------- The sidebar: building a project or a whole business ----------
-/** Words that mean the person is building something (the sidebar then uses the AI chosen for building). */
-export { BUILD_INTENT } from './buildIntent';
 
 async function defaultParent(): Promise<string> {
   const k = await api.knownFolders().catch(() => []);

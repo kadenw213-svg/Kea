@@ -28,6 +28,12 @@ export interface Job {
   model: string;
   priority: 'high' | 'normal' | 'low';
   pack?: string;
+  /** research: a research run (api/brain.ts); reply: a playbook's reply. */
+  role?: 'research' | 'reply';
+  /** What it belongs to: "research:<run id>", "playbook:<project>|<id>". */
+  ref?: string;
+  /** What its usage is recorded as: job, research, playbook, or a pack's own. */
+  feature: string;
   createdAt: number;
   startedAt: number | null;
   endedAt: number | null;
@@ -99,7 +105,8 @@ export interface GovernorState {
 export interface RunHeader {
   id: string;
   chat: string;
-  kind: 'chat' | 'job' | 'pipeline';
+  /** brain: a pass of the project brain over a project's notes (chat "brain:<project>"). */
+  kind: 'chat' | 'job' | 'pipeline' | 'brain';
   job?: string;
   title: string;
   engine: string;

@@ -56,6 +56,8 @@ How to work:
  * o.said(chat)                   → what the person typed last in a chat, themselves (for the gate, kept with the job)
  * o.emit(ev)                     to the window: { type, job, text? }
  * o.system                       the job's instructions (default: SYSTEM above)
+ * o.roles                        { name: { system(job, caps) → more instructions for a job of that role } }: a job
+ *                                started with a role (research, a playbook's reply) works by that role's rules too
  * o.askMs, o.graceMs             how long a question waits before the job is told to go on; how long a pause waits
  *                                for a checkpoint before it stops the run
  */
@@ -70,6 +72,8 @@ function createJobs(o) {
   const jobs = new Map(); // id -> job (kept)
   const live = new Map(); // id -> { run, off, pauseTimer, ask: { resolve, timer } | null, nudged, acted }
   const news = new Map(); // parent chat -> [line]
+  const roles = new Map(Object.entries(o.roles || {})); // name -> { system(job, caps) }
+  const watchers = new Set(); // told every event, like the window (research and playbooks follow their jobs)
   let saveTimer = null;
 
   // ---------- Kept on disk ----------
@@ -119,6 +123,9 @@ function createJobs(o) {
     model: j.model || '',
     priority: j.priority,
     ...(j.pack ? { pack: j.pack } : {}),
+    ...(j.role ? { role: j.role } : {}),
+    ...(j.ref ? { ref: j.ref } : {}),
+    feature: j.feature || 'job',
     createdAt: j.createdAt,
     startedAt: j.startedAt || null,
     endedAt: j.endedAt || null,
@@ -130,9 +137,15 @@ function createJobs(o) {
     runs: j.runs || []
   });
   function emit(type, j, more = {}) {
+    const ev = { type, job: view(j), ...more };
     try {
-      o.emit?.({ type, job: view(j), ...more });
+      o.emit?.(ev);
     } catch {}
+    for (const fn of [...watchers]) {
+      try {
+        fn(ev);
+      } catch {}
+    }
   }
   /** A line for the parent chat's AI, given with the person's next message there. */
   function tell(j, line) {
@@ -170,8 +183,10 @@ function createJobs(o) {
    * Start a job from a chat (or from a pack: no chat). → the job as the window sees it.
    *   input: { goal, title?, plan? ('brief' default | 'none' | a note id), engine?, model?, effort?, project?,
    *            priority? (high | normal | low), size? (small | medium | large), budget? (tokens), easy?, pack?, feature? }
+   *   role, ref: from Kea's own code only, never the AI's input. `role`: the job works by that role's rules too
+   *   (o.roles). `ref`: what the job belongs to ("playbook:<id>"), so its owner can find and stop its jobs.
    */
-  function start(input, { chat = '' } = {}) {
+  function start(input, { chat = '', role = '', ref = '' } = {}) {
     const goal = String(input?.goal || '').trim();
     if (!goal) throw new Error('A job needs a goal: what to do, in a sentence or a few.');
     const c = o.choice ? o.choice() : { engine: 'kea-account', model: '', effort: 'medium' };
@@ -202,6 +217,8 @@ function createJobs(o) {
       budget0: G.budgetFor({ size: input.size, tokens: input.budget }),
       ...(input.pack ? { pack: String(input.pack) } : {}),
       feature: String(input.feature || 'job'),
+      ...(role && roles.has(role) ? { role } : {}),
+      ...(ref ? { ref: String(ref).slice(0, 200) } : {}),
       said: String((o.said && chat ? o.said(chat) : '') || ''),
       state: 'queued',
       createdAt: now(),
@@ -221,6 +238,16 @@ function createJobs(o) {
     // (Held back by a limit or by the jobs already running: said once, with why.)
     if (j.state === 'queued') emit('queued', j, { text: j.wait?.why || '' });
     return view(j);
+  }
+
+  /** What a job's role adds to its instructions ('' for an ordinary job). */
+  function roleSystem(j, caps) {
+    try {
+      const more = j.role && roles.get(j.role)?.system ? String(roles.get(j.role).system(view(j), caps) || '').trim() : '';
+      return more ? `\n\n${more}` : '';
+    } catch {
+      return '';
+    }
   }
 
   const runningCount = () => [...jobs.values()].filter((j) => j.state === 'running').length;
@@ -277,7 +304,7 @@ function createJobs(o) {
       engine: j.engine,
       chat: chatOf(j.id),
       content: text(body),
-      system: (o.system || SYSTEM) + (j.dir && !caps.ownFileTools ? `\n\nThe project’s files: find_tools and use_tool with project “${j.dir}” list, read and change them.` : ''),
+      system: (o.system || SYSTEM) + roleSystem(j, caps) + (j.dir && !caps.ownFileTools ? `\n\nThe project’s files: find_tools and use_tool with project “${j.dir}” list, read and change them.` : ''),
       ...(j.model ? { model: j.model } : {}),
       effort: j.effort,
       ...(j.dir && caps.ownFileTools && fs.existsSync(j.dir) ? { cwd: j.dir } : {}),
@@ -550,11 +577,11 @@ function createJobs(o) {
 
   const status = (id) => ({ ...view(need(id)), lines: need(id).lines.slice(-12), checkpoint: need(id).checkpoint || null });
   /** The jobs of a chat (all of them without one), the live ones first, then the newest. `all`: the ended ones too. */
-  function list({ chat, all = false, pack } = {}) {
+  function list({ chat, all = false, pack, ref } = {}) {
     // (Newest first; two made in the same moment, the later one first.)
     return [...jobs.values()]
       .reverse()
-      .filter((j) => (chat === undefined || j.chat === chat) && (!pack || j.pack === pack) && (all || LIVE.includes(j.state) || now() - (j.endedAt || 0) < 86400000))
+      .filter((j) => (chat === undefined || j.chat === chat) && (!pack || j.pack === pack) && (!ref || j.ref === ref) && (all || LIVE.includes(j.state) || now() - (j.endedAt || 0) < 86400000))
       .sort((a, b) => Number(ENDED.includes(a.state)) - Number(ENDED.includes(b.state)) || b.createdAt - a.createdAt)
       .map(view);
   }
@@ -694,7 +721,12 @@ function createJobs(o) {
   /** Kea is closing: what is kept is written now. (The runs end with the app; they carry on at the next start.) */
   const flush = () => saveNow();
 
-  return { start, send, stop, status, list, ask, answer, report, adopt, takeNews, parentOf, saidFor, resumeAll, tick, flush, get: (id) => (jobs.has(id) ? view(jobs.get(id)) : null), _test: { jobs, live, load } };
+  /** A role's rules (research, a playbook's reply): { system(job, caps) }. */
+  const role = (name, def) => void roles.set(String(name), def || {});
+  /** Every event a job gives, as the window gets it: fn({ type, job, text? }). → stop listening. */
+  const on = (fn) => (watchers.add(fn), () => watchers.delete(fn));
+
+  return { start, send, stop, status, list, ask, answer, report, adopt, takeNews, parentOf, saidFor, resumeAll, tick, flush, role, on, get: (id) => (jobs.has(id) ? view(jobs.get(id)) : null), _test: { jobs, live, load } };
 }
 
 module.exports = { createJobs, chatOf, jobOfChat, SYSTEM, LIVE, ENDED };

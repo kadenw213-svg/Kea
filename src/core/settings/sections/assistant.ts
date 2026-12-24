@@ -49,6 +49,11 @@ export const assistant: Section = {
       help: 'Only jobs the AI marks as simple (sorting, renaming, collecting). Everything else stays on your model.'
     },
     { key: 'governor.spill', group: 'Background work', label: 'At a limit, move background work to another AI I connected', type: 'toggle', default: false, advanced: true, help: 'Off: jobs wait for the reset. On: a job that hasn’t started yet may start on another connected AI that has room.' },
+    // The project brain (electron/core/brain; docs/contracts/stage11.md): what keeps each project's notes in order by itself.
+    { key: 'brain.on', group: 'Notes', label: 'Keep each project’s notes in order by itself', type: 'toggle', default: true, advanced: true, help: 'In the background Kea merges notes that repeat, flags research that has gone old, keeps the brief short, and keeps what you said in a project’s chats that will matter later (a preference, an event, a decision). Every pass is in the run log with Undo. Off: notes change only when you or the chat change them.' },
+    { key: 'brain.everyHours', group: 'Notes', label: 'Look at a project’s notes at most every', type: 'number', default: 24, min: 1, max: 336, step: 1, unit: 'hours', advanced: true, when: (v) => v['brain.on'] !== false, help: 'Only projects whose notes or chats changed are looked at. One question to your AI a project a pass.' },
+    { key: 'brain.briefSize', group: 'Notes', label: 'A project’s brief stays under', type: 'number', default: 3000, min: 500, max: 6000, step: 100, unit: 'characters', advanced: true, when: (v) => v['brain.on'] !== false, help: 'The brief is read into every chat of the project, so it stays short. What doesn’t fit moves to a note, never away.' },
+    { key: 'brain.staleDays', group: 'Notes', label: 'Research counts as maybe out of date after', type: 'number', default: 90, min: 7, max: 730, step: 1, unit: 'days', advanced: true, when: (v) => v['brain.on'] !== false, help: 'A research note older than this is marked, and the AI checks it again before relying on it.' },
     {
       key: 'ai.codexConnectors',
       label: 'Let Codex chats use my own ChatGPT apps and plug-ins',

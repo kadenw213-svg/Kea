@@ -9,7 +9,7 @@ export interface VaultProject {
   dir: string;
   builtin?: string;
 }
-export type NoteKind = 'note' | 'session' | 'pipeline' | 'card' | 'file';
+export type NoteKind = 'note' | 'session' | 'pipeline' | 'card' | 'file' | 'playbook';
 export interface NoteSource {
   title: string;
   url?: string;

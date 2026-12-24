@@ -655,5 +655,8 @@ module.exports = {
     watch: (fn) => instance().queue.watch(fn)
   },
   stats: (folder) => instance().stats(folder),
-  platforms: () => instance().platforms()
+  platforms: () => instance().platforms(),
+  // (For the outbox, core/brain/index.cjs: every folder's queue in the one list. Approving stays on social:approve,
+  // from the window's own click.)
+  folders: () => instance().folders()
 };

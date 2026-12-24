@@ -115,6 +115,11 @@ const SAID_NO = 'The person said no. Don’t do it another way; ask what they wo
  * o.now()                               → ms (tests)
  * o.touch(chat, [file])                 → what the run log kept of files a tool is about to change (runlog.cjs)
  * o.onForeign({ chat, tool, input, effect, ok, asked, files })   an engine's own tool was judged (the run log's step)
+ * o.route({ chat, tool, input, effect, scope, foreign? })   → null, or { allow, text? }: a call that reaches other
+ *                                         people, made by a run with rules of its own for that (a playbook's reply
+ *                                         job: core/playbooks): they decide, and the person isn't asked here
+ * o.park({ chat, tool, input, effect, scope, what })  → null, or the words for the AI: no one was there to ask, and
+ *                                         the call now waits in the outbox for the person's yes (core/tools/outbox)
  */
 function createGate(o = {}) {
   const log = []; // newest last; kept short
@@ -144,9 +149,10 @@ function createGate(o = {}) {
 
   /**
    * Before a registry tool runs. → { allow: true, asked } or { allow: false, text, asked }.
-   * `chat`: the chat to ask in (none: an unattended run).
+   * `chat`: the chat to ask in (none: an unattended run). `approved`: the person already said yes to exactly this
+   * call in the outbox (only the outbox can say so: tools/index.cjs).
    */
-  async function check({ record, input, chat }) {
+  async function check({ record, input, chat, scope, approved = false }) {
     const effect = record.effect;
     if (effect === 'read' || effect === 'write-local') return { allow: true, asked: false };
     // (Where it happens: the connection, or the pack or server the tool is from. One of Kea's own tools: nowhere to name.)
@@ -172,10 +178,19 @@ function createGate(o = {}) {
         if (l) money = `; ${cost ? `up to ${dollars(cost)}, ` : ''}${dollars(left)} left of ${dollars(l.cap.usd)}${l.cap.per === 'total' ? '' : ` a ${l.cap.per}`}`;
       }
     }
+    if (approved) return { allow: true, asked: true };
+    if (o.route) {
+      const r = await o.route({ chat, tool: record.id, input, effect, scope });
+      if (r) return { allow: r.allow === true, asked: false, text: r.text };
+    }
     if (effect === 'public' && asked(chat, record.id)) return { allow: true, asked: false };
     const what = `${record.title}${summary(input) ? ` (${summary(input)}${money})` : money ? ` (${money.slice(2)})` : ''}`;
     const a = await askPerson(chat, effect, what, where);
     if (a === true) return { allow: true, asked: true };
+    if (a === null && o.park) {
+      const parked = await o.park({ chat, tool: record.id, input, effect, scope, what });
+      if (parked) return { allow: false, asked: false, text: parked };
+    }
     return { allow: false, asked: a !== null, text: a === null ? `Not done: “${record.title}” ${NO_ONE}` : SAID_NO };
   }
 
@@ -222,6 +237,10 @@ function createGate(o = {}) {
       const effect = classify(tool);
       if ((rules.allow || []).some((r) => ruleMatches(r, tool))) return done(allow(), effect, false);
       if (effect === 'read' || effect === 'write-external') return done(allow(), effect, false);
+      if (o.route && (effect === 'public' || effect === 'spends-money')) {
+        const r = await o.route({ chat: a.chat, tool, input, effect, foreign: true });
+        if (r) return done(r.allow === true ? allow() : deny(r.text), effect, false);
+      }
       if (effect === 'public' && asked(a.chat, tool)) return done(allow(), effect, false);
       const label = `${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${ownName(tool).replace(/[_-]+/g, ' ')}`;
       return ask(effect, `use ${label}${summary(input) ? ` (${summary(input)})` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));

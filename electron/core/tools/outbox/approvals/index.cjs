@@ -295,6 +295,9 @@ module.exports = {
   wait: (id) => instance().wait(id),
   onDecided: (fn) => instance().onDecided(fn),
   cancel: (id) => instance().cancel(id),
+  // (For the outbox's one list, core/brain/index.cjs. Still only with a real press on Kea's window just before it:
+  // decideFromPc checks, so nothing the AI or a pipeline can reach approves anything through it.)
+  decideFromPc: (id, d) => instance().decideFromPc(id, d),
   list: () => instance().list(),
   phones: () => instance().phones(),
   get: (id) => instance().get(id)

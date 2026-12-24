@@ -62,7 +62,7 @@ The vault root is where workspaces already are (`spaces.homeHere()`): Kea cloud 
 ```
 ---
 title: What worked in the fall
-kind: note                         note | session | pipeline | card | file   (file: about one file, `about` names it)
+kind: note                         note | session | pipeline | card | file | playbook   (file: about one file, `about` names it; playbook: stage11.md)
 by: kea                            kea | you
 created: 2026-12-01
 updated: 2026-12-18

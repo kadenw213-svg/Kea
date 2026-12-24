@@ -537,11 +537,11 @@ export default function FlowEditor({ tab, active }: { tab: Tab; active: boolean 
         name: () => flowRef.current.name || tab.name,
         memory: () => memRef.current,
         setMemory: saveMemory,
-        canResearch: () => aiProvider() === 'plan' || aiProvider() === 'own',
+        canResearch: () => true,
         // (H5: a research run starts only from the card's Start button.)
         confirmResearch: (p, isStopped) => {
           setAssistantOpen(true, tab.id);
-          return askToStart(tab.id, { kind: 'research', title: `Research “${p.topic}”?`, lines: p.angles.length ? p.angles : [p.brief.slice(0, 300)], note: 'Runs in the background on your own Claude plan for about 10 to 40 minutes and uses a large share of the plan’s limits.' }, isStopped);
+          return askToStart(tab.id, { kind: 'research', title: `Research “${p.topic}”?`, lines: p.angles.length ? p.angles : [p.brief.slice(0, 300)], note: 'Runs in the background on your AI, within the job budget in Settings. Its findings are kept in this project’s notes.' }, isStopped);
         },
         started: (slug) => void (researchSeen.current[slug] = 'running')
       })

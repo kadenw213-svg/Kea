@@ -73,7 +73,8 @@ test('planning chats: Extra high thinking, the whole conversation always continu
   const a = read('src/lib/assistant.ts');
   assert.match(a, /setting\('assistant\.buildEffort'\) \|\| 'xhigh'/);
   assert.match(a, /const keepWhole = hooks\?\.noun === 'pipeline' \|\| buildingChats\.has\(tabId\) \|\| !!projectOfTab\(tabId\)/);
-  assert.match(a, /PLAN_FIRST/);
+  // (Stage 11: planning first is in the core prompt for every chat, not a line added to building chats.)
+  assert.match(read('src/lib/guidelines/core.md'), /Big ideas: interview first:[\s\S]*Build only when they say so/);
   const s = read('src/core/settings/sections/assistant.ts');
   assert.match(s, /key: 'assistant\.planChatStart',[\s\S]{0,300}default: 'resume'/);
 });

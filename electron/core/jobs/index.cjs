@@ -61,7 +61,7 @@ const get = () => jobs;
 function follow() {
   const tools = require('../tools/index.cjs');
   tools.setJobs({ parentOf: (chat) => jobs.parentOf(chat), saidFor: (chat) => jobs.saidFor(chat), titleOf: (chat) => jobs.get(jobOfChat(chat))?.title || '' });
-  const T = jobTools.records(jobs);
+  const T = jobTools.records(jobs, { said: (chat) => tools.said(chat) });
   tools.registry.add('jobs', T.chat, { when: jobTools.forChats });
   tools.registry.add('job-self', T.self, { when: jobTools.forJobs });
   return adapter().hook({

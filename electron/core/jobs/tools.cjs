@@ -35,6 +35,9 @@ function line(j, now = Date.now()) {
   return `- ${j.id} “${j.title}”: ${what}`;
 }
 
+/** The person said to go: what a large job waits for (docs/contracts/stage11.md, "Interview mode"). */
+const GO = /\b(build|go|start|begin|do it|do that|make|create|run|yes|yep|yeah|ok|okay|sure|proceed|ship|write|set ?up|implement|let'?s|let’s|sounds good|approved?|continue|carry on|finish)\b/i;
+
 function records(jobs, o = {}) {
   const now = o.now || (() => Date.now());
   const chat = [
@@ -45,7 +48,7 @@ function records(jobs, o = {}) {
       effect: 'write-local',
       tags: ['jobs', 'background', 'build', 'agent'],
       description:
-        'Hand a piece of real work to a background job, so this chat stays free to talk and plan: building or changing files, research, a long edit, anything that takes more than a few steps. The job is an AI run of its own on the project; it shows in this chat when it starts, asks, and finishes, and you answer the person at once with what you started and what you are still unsure about. The job has not seen this conversation: put everything it needs in `goal` (what to make, where, what done looks like, what must not change). It also reads the project’s brief, so keep the plan there. It works in the project’s own folder: name files by their place in the project, never a folder of your own. Start several when the pieces are independent. Don’t start one for something you can answer or do in a step or two.',
+        'Hand a piece of real work to a background job, so this chat stays free to talk and plan: building or changing files, a long edit, anything that takes more than a few steps (research has its own: research_start). Before a long job, ask the person for what is still missing, once: a job that stops to ask midway wastes the work. The job is an AI run of its own on the project; it shows in this chat when it starts, asks, and finishes, and you answer the person at once with what you started and what you are still unsure about. The job has not seen this conversation: put everything it needs in `goal` (what to make, where, what done looks like, what must not change). It also reads the project’s brief, so keep the plan there. It works in the project’s own folder: name files by their place in the project, never a folder of your own. Start several when the pieces are independent. Don’t start one for something you can answer or do in a step or two.',
       input_schema: {
         type: 'object',
         properties: {
@@ -63,6 +66,10 @@ function records(jobs, o = {}) {
         required: ['goal']
       },
       run(input, ctx) {
+        // (Interview mode: a big build starts only when the person said so. What they typed last, themselves; a
+        // message Kea sent for them, a button, has none and passes.)
+        const typed = input.size === 'large' && o.said ? String(o.said(chatOf(ctx)) || '') : '';
+        if (typed && !GO.test(typed)) return { ok: false, text: 'Not started: this is a large job, and the person hasn’t said to build yet. Lay out the plan, ask what is still open, and start it when they say to go ahead.' };
         const j = jobs.start(input, { chat: chatOf(ctx) });
         if (j.state === 'queued') return `Job ${j.id} “${j.title}” is waiting to start: ${j.wait?.why || 'other jobs are running'} It starts by itself. Tell the person.`;
         return `Started job ${j.id} “${j.title}”. It reports in this chat. Answer the person now; don’t wait for it.`;

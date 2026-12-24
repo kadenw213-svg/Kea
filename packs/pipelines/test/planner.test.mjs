@@ -134,23 +134,14 @@ test('memory: the tail is taken out of the answer, and over the cap the settled 
   assert.match(N, /splitPlanTail\(t\.replace\(BLOCK, ''\)\)\.clean/);
 });
 
-test('research: only on the person’s own Claude subscription; Claude Code reads and writes only its own folder', () => {
+test('research: a run is the core’s research job on any engine; nothing is written beside the pipeline', () => {
   const R = require('../../../electron/core/tools/builtin/research.cjs');
-  const args = R._test.argsOf('brief', 'skill');
-  const allowed = args[args.indexOf('--allowedTools') + 1];
-  assert.match(allowed, /WebSearch/);
-  assert.match(allowed, /Task/);
-  assert.match(allowed, /Edit\(\.\/\*\*\)/);
-  assert.equal(args[args.indexOf('--model') + 1], 'opus', 'Opus: the owner’s choice');
-  assert.doesNotMatch(allowed, /Bash/);
-  assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk');
-  assert.match(R._test.promptOf({ topic: 'Video retention', angles: ['hooks', 'pacing'], brief: 'For TikTok ads' }), /Angles to cover[\s\S]*- hooks/);
+  assert.deepEqual(R.available(), { ok: true });
+  assert.equal(R.busy('C:\\x\\Shop.keaflow'), false, 'a pipeline can always be moved now');
   assert.equal(R._test.slugify('Human psychology: video retention!'), 'human-psychology-video-retention');
-  const skill = read('electron/core/tools/builtin/research-skill.md');
-  assert.match(skill, /Task tool/);
-  assert.match(skill, /digest\.md/);
-  assert.match(read('electron/core/tools/builtin/research.cjs'), /engine !== 'claude-code'/);
-  assert.match(read('electron/core/tools/builtin/research.cjs'), /recordResult\('pipeline:research'/);
+  const src = read('electron/core/tools/builtin/research.cjs');
+  assert.match(src, /research\(\)\.start\(\{ topic, angles, why:/);
+  assert.doesNotMatch(src, /spawn|writeFileSync|mkdirSync/);
 });
 
 test('research: reports are listed with their digest, and read one section at a time', () => {
@@ -340,58 +331,6 @@ test('library: report folders are never library folders; deleting a folder moves
     void file;
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('research runs against a stand-in Claude Code: done, failed with the real reason, didn’t start, usage counted', async () => {
-  const R = require('../../../electron/core/tools/builtin/research.cjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-res2-'));
-  const resolve = (rel) => require.resolve(path.join(repo, 'electron', rel));
-  const recorded = [];
-  let claude = null;
-  const stub = (rel, exports) => (require.cache[resolve(rel)] = { id: resolve(rel), filename: resolve(rel), loaded: true, exports });
-  stub('core/settings.cjs', { get: (k) => (k === 'ai.engine' ? 'claude-code' : 'plan') });
-  stub('core/engine/claudeCodeEngine.cjs', { findClaude: async () => claude, planEnv: () => ({ ...process.env }), explain: (t) => String(t).trim().slice(0, 400) });
-  stub('core/governor/usageTally.cjs', { recordResult: (...a) => recorded.push(a) });
-  const fake = path.join(dir, 'fake.cjs');
-  fs.writeFileSync(
-    fake,
-    `const fs=require('fs');const mode=process.env.FAKE_MODE||'ok';const out=(o)=>process.stdout.write(JSON.stringify(o)+'\\n');
-out({type:'system',subtype:'init',model:'claude-opus-5-5'});
-out({type:'assistant',message:{content:[{type:'tool_use',name:'WebSearch'}],usage:{input_tokens:100,output_tokens:50}}});
-if(mode==='ok'){fs.writeFileSync('report.md','# R\\n## Hooks\\nx');fs.writeFileSync('digest.md','- Hook in 2 s\\n- Cut every 2 s\\nSections: Hooks');out({type:'result',usage:{input_tokens:100,output_tokens:50},modelUsage:{}});process.exit(0)}
-process.stderr.write('Warning: no stdin data received in 3s, proceeding without it\\n');out({type:'result',is_error:true,result:'API Error: usage limit reached'});process.exit(1);`
-  );
-  const pipe = path.join(dir, 'Ads.keaflow');
-  fs.writeFileSync(pipe, '{}');
-  const until = async (fn) => {
-    for (let i = 0; i < 200 && !fn(); i++) await new Promise((r) => setTimeout(r, 50));
-  };
-  try {
-    claude = null;
-    await assert.rejects(R.start(pipe, { topic: 'Hooks' }), /isn’t installed/);
-    assert.equal(fs.existsSync(path.join(dir, 'Ads.kearesearch', 'hooks')), false, 'no empty folder left');
-    claude = [process.execPath, fake];
-    process.env.FAKE_MODE = 'ok';
-    const a = await R.start(pipe, { topic: 'Hooks' });
-    await until(() => R.list(pipe).find((r) => r.slug === a.slug)?.status === 'done');
-    assert.equal(R.list(pipe).find((r) => r.slug === a.slug).status, 'done');
-    process.env.FAKE_MODE = 'fail';
-    const b = await R.start(pipe, { topic: 'Pacing' });
-    await until(() => R.list(pipe).find((r) => r.slug === b.slug)?.status === 'failed');
-    const failed = R.list(pipe).find((r) => r.slug === b.slug);
-    assert.equal(failed.status, 'failed');
-    assert.match(failed.error, /usage limit/, 'the real reason, not the stdin warning');
-    claude = [path.join(dir, 'nope', 'claude.exe')];
-    const c = await R.start(pipe, { topic: 'Missing' }).catch((e) => e);
-    await until(() => R.list(pipe).find((r) => r.slug === 'missing')?.status !== 'running');
-    assert.equal(R.list(pipe).find((r) => r.slug === 'missing')?.status, 'failed', 'a program that can’t start is a failed run, not one running forever');
-    void c;
-    assert.ok(recorded.length >= 2 && recorded.every((r) => r[0] === 'pipeline:research'));
-  } finally {
-    for (const rel of ['core/settings.cjs', 'core/engine/claudeCodeEngine.cjs', 'core/governor/usageTally.cjs']) delete require.cache[resolve(rel)];
-    delete process.env.FAKE_MODE;
-    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

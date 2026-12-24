@@ -130,6 +130,14 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   budgets, priority); the run log records every run's steps and file changes and undoes a run or a step. All three
   join the engines through `adapter.hook`, so a new engine needs nothing for them. The window's calls:
   `src/lib/api/jobs.ts`.
+- **Research, the project brain, the briefing, playbooks and the outbox** (`electron/core/brain/`, `playbooks/`,
+  `tools/outbox/outbox.cjs`, contract in `docs/contracts/stage11.md`): research is a job with the role `research`
+  whose findings go into a note of the project with their sources; the brain is a background pass that merges
+  repeats, flags old research, keeps the brief within its size and files what the project's chats said, each pass a
+  run with Undo; `briefing.get` is what is due and what ran; a playbook is the person's rules for answering people
+  (draft-only at first, rate limits, a switch that stops it); what everyone can see waits in the outbox for a real
+  click. A new feature that learns something writes it to the vault; one that sends for the person goes through
+  the gate, never round it. The window's calls: `src/lib/api/brain.ts`.
 - **Tools the AI builds, connection limits, gap reports** (`electron/core/tools/saved/`, `connect/caps.cjs`,
   `tools/gaps.cjs`, contract in `docs/contracts/stage7.md`): with no tool for a request, the AI writes one
   (`save_tool`): a folder in the vault's `_tools` with a manifest, code and a test. Kea runs the test in a hidden

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { bundleWith } from './stubBundle.mjs';
 
 const M = await bundleWith(
-  "import './orgSpecs'; import './sendSpecs'; export * from '../../../src/lib/projectTools'; export { pipelineTools } from './aiTools'; export * from '../../../src/lib/projectBrief'; export * from '../../../src/lib/projectTemplates'; export * from '../../../src/lib/projectSkills'; export * from '../../../src/lib/projectBuild'; export * from '../../../src/lib/socialClient'; export { parseNotes } from '../../../src/lib/notesCore'; export { parseFlow } from './format'; export { isBuildRequest } from '../../../src/lib/buildIntent'; export { addPhoneFields } from './phoneApproval'; export { registerSpec, specOf } from './specs'; export { nextSlots, nextFreeSlot } from './socialPure'; export { queueCounts } from '../../../src/lib/socialClient';",
+  "import './orgSpecs'; import './sendSpecs'; export * from '../../../src/lib/projectTools'; export { pipelineTools } from './aiTools'; export * from '../../../src/lib/projectBrief'; export * from '../../../src/lib/projectTemplates'; export * from '../../../src/lib/projectSkills'; export * from '../../../src/lib/projectBuild'; export * from '../../../src/lib/socialClient'; export { parseNotes } from '../../../src/lib/notesCore'; export { parseFlow } from './format'; export { addPhoneFields } from './phoneApproval'; export { registerSpec, specOf } from './specs'; export { nextSlots, nextFreeSlot } from './socialPure'; export { queueCounts } from '../../../src/lib/socialClient';",
   { 'src/lib/api': 'export const api = globalThis.__keaApi || {};' }
 );
 
@@ -285,11 +285,6 @@ test('building a project writes its description, notes, skills and pipelines, al
   await assert.rejects(() => M.buildProject(env, plan), /already|exists/i, 'never overwrites');
   const bad = { ...plan, skills: [{ slug: 'x', text: 'too short' }] };
   await assert.rejects(() => M.buildProject(envOf(memFs()).env, bad));
-});
-
-test('the sidebar builds on the building AI when asked to build', () => {
-  for (const t of ['set up my cleaning business: bookings from my site, confirmations, invoices', 'Build a pipeline that posts my videos', 'Set up a social media project for me in Kea.', 'make me an automation for invoices']) assert.ok(M.isBuildRequest(t), t);
-  for (const t of ['what is 2+2?', 'summarise this page', 'Explain photosynthesis']) assert.ok(!M.isBuildRequest(t), t);
 });
 
 test('a session’s guessed shapes still work (seen in the real check): id/step for node, set for update, one note at the top', async () => {

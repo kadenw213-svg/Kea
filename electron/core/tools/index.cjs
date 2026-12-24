@@ -55,6 +55,17 @@ let watcher = {};
 const watch = (w) => (watcher = w || {});
 
 let askFn = ask;
+// Stage 11 (docs/contracts/stage11.md, section 6): a playbook's reply job has its own rules for what goes out
+// (`route`), and a public action nobody is there to approve waits in the outbox (`park`). Both are set by
+// core/brain/index.cjs; the outbox runs what the person approved with a pass only it can get (passFor).
+let routing = { route: null, park: null };
+const setRouting = (r) => (routing = { ...routing, ...r });
+const passes = new Set();
+const passFor = () => {
+  const p = crypto.randomUUID();
+  passes.add(p);
+  return p;
+};
 // The connections' limits (connect/caps.cjs main(), set in register(); tests hand one in with _test.setCaps).
 let caps = null;
 const limitsOf = (need) => (caps ? caps.get(need) : null);
@@ -67,7 +78,9 @@ const gate = createGate({
   // (What each connection may do and may spend: connect/caps.cjs.)
   limits: (need) => limitsOf(need),
   touch: (chat, files) => watcher.touch?.(chat, files),
-  onForeign: (e) => watcher.foreign?.(e)
+  onForeign: (e) => watcher.foreign?.(e),
+  route: (a) => (routing.route ? routing.route(a) : null),
+  park: (a) => (routing.park ? routing.park(a) : null)
 });
 const registry = createRegistry({
   // (A run with no Kea tools at all never wakes the window.)
@@ -99,7 +112,9 @@ const find = (scope = {}, query = '', opts = {}) => registry.find(scope, query, 
  * Run one tool for a scope, through the gate. Never throws: → { ok, text, image? }.
  * `chat`: the chat a question would be asked in (none: an unattended run). `callId`: to stop it with stop().
  */
-async function call(scope = {}, name, input, { chat = '', callId = crypto.randomUUID() } = {}) {
+async function call(scope = {}, name, input, { chat = '', callId = crypto.randomUUID(), pass = '' } = {}) {
+  // (A pass is used once, and only the outbox has one: never from the window or a tool.)
+  const approved = !!pass && passes.delete(pass);
   const started = Date.now();
   const args = input && typeof input === 'object' ? input : {};
   let record = null;
@@ -120,7 +135,7 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
     if (!record) return done({ ok: false, text: `There’s no tool called ${name} here.${(await registry.get(scope, FIND)) ? ` ${FIND} searches the tools there are.` : ''}` });
     const bad = invalid(record, args);
     if (bad) return done({ ok: false, text: `INVALID_INPUT: ${bad}` });
-    const verdict = await gate.check({ record, input: args, chat });
+    const verdict = await gate.check({ record, input: args, chat, scope, approved });
     asked = verdict.asked;
     if (!verdict.allow) return done({ ok: false, text: verdict.text });
     const approve = async (a) => {
@@ -222,4 +237,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };

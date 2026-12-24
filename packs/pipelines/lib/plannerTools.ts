@@ -1,5 +1,6 @@
 // The pipeline builder's own tools (Kea 0.167): the pipeline's hidden memory (memory.ts) and research runs with their
-// reports (electron/core/tools/builtin/research.cjs). Research is offered only on the person's own Claude subscription.
+// reports (electron/core/tools/builtin/research.cjs: since Stage 11 a run is the core's research job, on any AI, and
+// its findings are kept in the project's notes).
 import type { AssistantTool } from '../../../src/core/packs/api/store';
 import { biz } from './places';
 import { SECTIONS, applyLines, type Memory } from './memory';
@@ -29,7 +30,7 @@ export interface PlannerAccess {
   name(): string;
   memory(): Memory;
   setMemory(m: Memory): Promise<void>;
-  /** Research runs are on: Kea runs on the person's own Claude subscription. */
+  /** Research runs are on (since Stage 11: always; a run is a background job on the chosen AI). */
   canResearch(): boolean;
 }
 
@@ -128,7 +129,7 @@ export function plannerTools(acc: PlannerAccess): AssistantTool[] {
     {
       name: 'research_start',
       description:
-        'Proposes a research run: Kea shows the person a card with the topic and angles and a Start button, and the run starts only when they click it (you can\'t start it yourself). `topic`: what to research. `angles`: the questions it splits into. `brief`: what they want to learn and for what decision, with everything relevant they told you. It runs in the background on their own plan (about 10 to 40 minutes, a large share of the plan\'s limits) and leaves a cited report and a digest beside the pipeline. Returns whether it started.',
+        'Proposes a research run: Kea shows the person a card with the topic and angles and a Start button, and the run starts only when they click it (you can\'t start it yourself). `topic`: what to research. `angles`: the questions it splits into. `brief`: what they want to learn and for what decision, with everything relevant they told you. It runs in the background on their AI, within the job budget, and keeps its findings with their sources in the project\'s notes (research_read reads them). Returns whether it started.',
       input_schema: {
         type: 'object',
         properties: { topic: { type: 'string' }, angles: { type: 'array', items: { type: 'string' } }, brief: { type: 'string' } },
@@ -145,7 +146,7 @@ export function plannerTools(acc: PlannerAccess): AssistantTool[] {
         if (said !== 'start') return 'Not started: the person chose not to run this research. Don’t propose it again unless they ask; carry on without it.';
         const r = await biz<{ slug: string }>('research.start', { path: acc.path(), topic, angles: list, brief, pipeline: acc.name() });
         acc.started?.(r.slug);
-        return `Started research “${r.slug}”. It runs in the background (about 10 to 40 minutes); Kea tells the person when it's done and adds it to the memory. Tell the person it's running and carry on planning meanwhile.`;
+        return `Started research “${r.slug}”. It runs in the background; Kea tells the person when it's done and adds it to the memory. Tell the person it's running and carry on planning meanwhile.`;
       }
     },
     {

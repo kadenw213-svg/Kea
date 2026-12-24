@@ -154,6 +154,8 @@ app.whenReady().then(() => {
   require('./core/governor/index.cjs').register(ipcMain, { getWindow, log });
   require('./core/runlog/index.cjs').register(ipcMain, { getWindow, log });
   require('./core/jobs/index.cjs').register(ipcMain, { getWindow, log });
+  // Research into the vault, the project brain, the daily briefing, playbooks and the outbox (docs/contracts/stage11.md).
+  require('./core/brain/index.cjs').register(ipcMain, { getWindow, log });
   // Stage 7 (docs/contracts/stage7.md): what each connection may do and spend, the tools the AI builds and saves
   // (tested and run in a sandbox), and the list of what Kea couldn't do.
   require('./core/connect/caps.cjs').register({ getWindow });
@@ -197,10 +199,6 @@ app.on('before-quit', () => {
   global.keaQuitting = true;
   // Don't leave a voice talking after Kea closes.
   require('./editors/tts.cjs').stop();
-  // Nor a research run using the person's Claude plan with no one to see it (Kea 0.167.1).
-  try {
-    require('./core/tools/builtin/research.cjs').stopAll();
-  } catch {}
 });
 
 app.on('window-all-closed', () => {
