@@ -30,8 +30,9 @@ test('what counts as “couldn’t”: the sentence in the AI’s answer that sa
   assert.equal(cantSentence('I wasn’t able to connect Fresh Mart.'), 'I wasn’t able to connect Fresh Mart.');
   assert.match(cantSentence('Kea doesn’t have a way to record audio yet.'), /Kea doesn’t have/);
   assert.match(cantSentence('There’s no tool in Kea to print labels.'), /no tool in Kea to print/);
+  for (const t of ['I can’t add a voice-over to slides yet.', 'I cannot export to Keynote from here.', 'There’s no tool to record the screen in Kea.', 'Kea doesn’t support macros.', "I'm not able to send texts."]) assert.equal(cantSentence(t), t);
   // Ordinary answers, and "can't" that isn't about doing the task.
-  for (const fine of ['Done: 3 rows added.', 'I can do that. Which month?', 'You can’t divide by zero, so the formula shows an error.', 'She couldn’t attend, so the meeting moved.', 'I can’t wait to see it!', ''])
+  for (const fine of ['I can’t find any spelling mistakes: it reads well.', 'Done! You can’t go wrong with this layout.', 'Done: 3 rows added.', 'I can do that. Which month?', 'You can’t divide by zero, so the formula shows an error.', 'She couldn’t attend, so the meeting moved.', 'I can’t wait to see it!', ''])
     assert.equal(cantSentence(fine), '', fine);
 });
 

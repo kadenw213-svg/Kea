@@ -96,15 +96,14 @@ export function problemReportTools(tabId?: string): AssistantTool[] {
 
 // ---------- Automatic reports (Kea 0.137) ----------
 // Besides the notes the AI chooses to send, a turn that went wrong is reported by itself, in the background, with no
-// AI involved: the chat ended in an error, a tool kept failing (or failed and was never made to work), or the AI said
-// it can't do what was asked. Same privacy as above (scrubbed, no account, no file names). On the person's own Claude
+// AI involved: the chat ended in an error, or a tool kept failing (or failed and was never made to work). (The AI
+// saying it can't do what was asked is a gap since Stage 7: electron/core/tools/gaps.cjs keeps it.) Same privacy as above (scrubbed, no account, no file names). On the person's own Claude
 // plan only the kind of problem and the tools' names go (no words from the chat). Settings → AI, "Let the AI send
 // anonymous problem reports", turns these off too.
 type TurnItem = { kind: string; name?: string; ok?: boolean; text?: string; result?: string };
-const CANT = /\b(?:I|Kea)(?:\s+(?:can(?:no|['’])t|am not able to|am unable to|have no way to|don['’]t have (?:a|any) (?:tool|way))|['’]m (?:not able|unable) to)\s+(?:do|add|make|create|edit|change|open|access|read|run|insert|export|import|send|connect|draw|record|play|convert|move|delete|upload|download|post|schedule|set|turn|use|build|generate|attach|print|search|browse|that|this|it)\b|\bthere['’]s no (?:tool|way|feature|option) (?:in Kea |here )?(?:to|for)\b|\b(?:isn['’]t|is not|aren['’]t|are not) (?:supported|possible) (?:in|by|with) Kea\b|\bKea doesn['’]t (?:support|have|let)\b/i;
 
 export interface AutoFinding {
-  category: 'broken' | 'cant_do';
+  category: 'broken';
   /** What happened, in Kea's words (no chat text). */
   what: string;
   tools: { name: string; error: string }[];
@@ -132,8 +131,6 @@ export function autoFinding(turn: TurnItem[]): AutoFinding | null {
     const parts = [err ? 'The chat ended with an error' : '', bad.length ? `${bad.length === 1 ? 'a tool' : `${bad.length} tools`} kept failing (${bad.map((b) => b.name).join(', ')})` : ''].filter(Boolean);
     return { category: 'broken', what: `${parts.join('; ')}.`, tools: bad, ...(err ? { error: String(err.text || '') } : {}) };
   }
-  const final = [...turn].reverse().find((i) => i.kind === 'assistant' && i.text);
-  if (final && CANT.test(String(final.text))) return { category: 'cant_do', what: 'The AI said it can’t do what was asked.', tools: [] };
   return null;
 }
 

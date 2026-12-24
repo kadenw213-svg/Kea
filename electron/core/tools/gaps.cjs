@@ -20,7 +20,7 @@ const { scrub } = require('./scrub.cjs');
 const NEEDS = ['tool', 'connection', 'access', 'other'];
 const MAX_KEPT = 300;
 // The AI saying it can't do what was asked (the automatic problem reports used the same words before Stage 7).
-const CANT = /\b(?:I|Kea)(?:\s+(?:can(?:no|['’])t|could(?:\s+no|n['’])t|am not able to|am unable to|was(?:\s+no|n['’])t able to|was unable to|have no way to|don['’]t have (?:a|any) (?:tool|way))|['’]m (?:not able|unable) to)\s+(?:do|add|make|create|edit|change|open|access|read|run|insert|export|import|send|connect|draw|record|play|convert|move|delete|upload|download|post|schedule|set|turn|use|build|generate|attach|print|search|browse|get|find|fetch|reach|sign|log|finish|complete|check|look|that|this|it)\b|\bthere['’]s no (?:tool|way|feature|option) (?:in Kea |here )?(?:to|for)\b|\b(?:isn['’]t|is not|aren['’]t|are not) (?:supported|possible) (?:in|by|with) Kea\b|\bKea doesn['’]t (?:support|have|let)\b/i;
+const CANT = /\b(?:I|Kea)(?:\s+(?:can(?:no|['’])t|could(?:\s+no|n['’])t|am not able to|am unable to|was(?:\s+no|n['’])t able to|was unable to|have no way to|don['’]t have (?:a|any) (?:tool|way))|['’]m (?:not able|unable) to)\s+(?:do|add|make|create|edit|change|open|access|read|run|insert|export|import|send|connect|draw|record|play|convert|move|delete|upload|download|post|schedule|set|turn|use|build|generate|attach|print|search|browse|get|find (?:a|any) way|fetch|reach|sign|log|finish|complete|check|look|that|this|it)\b|\bthere['’]s no (?:tool|way|feature|option) (?:in Kea |here )?(?:to|for)\b|\b(?:isn['’]t|is not|aren['’]t|are not) (?:supported|possible) (?:in|by|with) Kea\b|\bKea doesn['’]t (?:support|have|let)\b/i;
 
 const one = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
 

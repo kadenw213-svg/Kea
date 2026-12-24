@@ -1,5 +1,6 @@
-// Automatic problem reports (Kea 0.137, src/lib/problemReports.ts): a turn that ended in an error, a tool that kept
-// failing, or "I can't do that" is reported by itself in the background; scrubbed; only metadata on the own plan.
+// Automatic problem reports (Kea 0.137, src/lib/problemReports.ts): a turn that ended in an error, or a tool that
+// kept failing, is reported by itself in the background; scrubbed; only metadata on the own plan. ("I can't do that"
+// is a gap since Stage 7: test/tools/gaps.test.mjs.)
 //   node --test test/assistant/autoReport.test.mjs
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,11 +31,8 @@ test('What counts: an error at the end, a tool that kept failing or never worked
   assert.equal(P.autoFinding([{ kind: 'tool', name: 'report_problem', ok: true }, { kind: 'error', text: 'x' }]), null);
 });
 
-test('"I can’t do that" is reported as something Kea can’t do; ordinary uses of "can’t" are not', () => {
-  for (const t of ['I can’t add a voice-over to slides yet.', "I cannot export to Keynote from here.", 'There’s no tool to record the screen in Kea.', 'Kea doesn’t support macros.', "I'm not able to send texts."])
-    assert.equal(P.autoFinding([{ kind: 'assistant', text: t }])?.category, 'cant_do', t);
-  for (const t of ['I can’t find any spelling mistakes: it reads well.', 'Done! You can’t go wrong with this layout.', 'Added the table.'])
-    assert.equal(P.autoFinding([{ kind: 'assistant', text: t }]), null, t);
+test('"I can’t do that" is not a problem report (it is kept as a gap, in the main process)', () => {
+  for (const t of ['I can’t add a voice-over to slides yet.', 'Kea doesn’t support macros.', 'Added the table.']) assert.equal(P.autoFinding([{ kind: 'assistant', text: t }]), null, t);
 });
 
 test('Sent in the background, scrubbed and without file names; at most 3 an hour per chat, never the same twice', async () => {
