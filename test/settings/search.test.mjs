@@ -55,8 +55,8 @@ test('a suggested change goes the way the words say, and only when they say it',
   const scale = field('appearance.scale');
   assert.match(S.suggestChange('the words are too small', scale, 1).label, /Set to 1[1-9]\d%/);
   assert.match(S.suggestChange('make everything smaller', scale, 1).label, /Set to [5-9]\d%/);
-  assert.equal(S.suggestChange('dark mode', field('appearance.theme'), 'light').value, 'dark');
-  assert.equal(S.suggestChange('dark mode', field('appearance.theme'), 'dark'), null, 'already dark');
+  assert.equal(S.suggestChange('dark mode', field('appearance.theme'), 'paper').value, 'night');
+  assert.equal(S.suggestChange('dark mode', field('appearance.theme'), 'night'), null, 'already dark');
   assert.equal(S.suggestChange('stop the message notifications', field('scholar.notifyMessages'), true).value, false);
   assert.equal(S.suggestChange('notifications', field('scholar.notifyMessages'), true), null, 'no direction, no suggestion');
   assert.equal(S.suggestChange('turn on autosave', field('files.autosave'), false).value, true);

@@ -10,7 +10,7 @@ let A;
 const chats = {};
 before(async () => {
   A = await bundleWith("export * from './askPerson';", {
-    'src/components/assistant/assistantStore': `const chats = globalThis.__chats; export const patchChat = (id, p) => { const c = chats[id] ||= { items: [] }; Object.assign(c, typeof p === 'function' ? p(c) : p); };`,
+    'src/core/chat/store': `const chats = globalThis.__chats; export const patchChat = (id, p) => { const c = chats[id] ||= { items: [] }; Object.assign(c, typeof p === 'function' ? p(c) : p); };`,
     'src/lib/util': `let n = 0; export const uid = () => 'q' + (++n);`
   }, path.join(root, 'src/lib'));
 });
@@ -63,7 +63,7 @@ test('Skipping says so; stopping the chat ends the wait', async () => {
 
 test('Every chat with a person gets ask_person; a pipeline step’s hidden chat doesn’t', async () => {
   const T = await bundleWith("export { toolsFor } from './editorTools';", {
-    'src/components/assistant/assistantStore': `export const patchChat = () => {}; export const chatOf = () => ({ items: [] }); export const useAssistant = { getState: () => ({}) };`
+    'src/core/chat/store': `export const patchChat = () => {}; export const chatOf = () => ({ items: [] }); export const useAssistant = { getState: () => ({}) };`
   }, path.join(root, 'src/lib')).catch((e) => ({ err: e }));
   if (T.err) return; // (editorTools pulls in the whole app; the wiring is also covered by tsc and the app check.)
   const hooks = { lean: true, tools: [] };

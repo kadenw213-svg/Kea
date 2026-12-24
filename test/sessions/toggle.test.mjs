@@ -42,7 +42,7 @@ test('settings: off by default, an Advanced setting in AI & tools, its options o
   const f = sec.fields.find((x) => x.key === 'sessions.enabled');
   assert.equal(f.advanced, true);
   assert.equal(f.label, 'Claude Code and Codex sessions');
-  for (const k of ['sessions.concurrent', 'sessions.defaultMode', 'sessions.notify', 'sessions.showKeaRuns']) {
+  for (const k of ['sessions.concurrent', 'sessions.defaultMode', 'sessions.notify']) {
     const x = sec.fields.find((y) => y.key === k);
     assert.ok(x.advanced && x.when({}) === false && x.when({ 'sessions.enabled': true }) === true, k);
   }

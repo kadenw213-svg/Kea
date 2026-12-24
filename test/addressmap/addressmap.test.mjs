@@ -298,7 +298,7 @@ test('pipelines: the Web agent passes the map from the step’s memory and keeps
   const W = await bundleWith(`export * from '${src('packs/pipelines/lib/pure.ts')}'; export * from '${src('packs/pipelines/lib/webSpecs.ts')}'; import '${src('packs/pipelines/lib/nodes/web.ts')}';`, {
     'src/store': `export const toast = () => {}; export const editorRegistry = { get: () => null }; export const useTabs = { getState: () => ({ tabs: [] }) };`,
     'src/lib/assistant': `export const onKea = () => false; export const onOwnPlan = () => false; export const capModel = (m) => m; export const ask = async () => {}; export const stop = () => {};`,
-    'src/components/assistant/assistantStore': `export const useAssistant = { getState: () => ({ chats: {} }) }; export const chatOf = () => null;`,
+    'src/core/chat/store': `export const useAssistant = { getState: () => ({ chats: {} }) }; export const chatOf = () => null;`,
     'src/core/settings': `export const setting = () => undefined; export const openSettings = () => {};`,
     'src/lib/api': `export const api = {
       pipelinesWeb: async (op, a) => (globalThis.__agent.push([op, a]), op === 'agent-start' ? { id: 'ag1', problems: [], addresses: 'Addresses this step learned on earlier runs: KNOWN-NOTE' } : op === 'agent-end' ? { log: [], refused: [], captcha: [], addressMap: { v: 1, created: 5, runs: 2, front: {}, pages: { 'https://shop.example.com/deals/tv': { title: 'TV' } } } } : op === 'agent-open' ? { url: a.url, title: 'Page', text: 'Hello', address_note: 'Something is new on this front-door page' } : true),

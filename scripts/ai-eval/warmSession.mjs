@@ -354,7 +354,7 @@ const M = await bundleWith(
     "export { toolsFor } from '../../../src/lib/editorTools';",
     "export { useSettings } from '../../../src/core/settings';",
     "export { ask } from '../../../src/lib/assistant';",
-    "export { chatOf } from '../../../src/components/assistant/assistantStore';",
+    "export { chatOf } from '../../../src/core/chat/store';",
     "export { storyboardRequest, jsonFrom } from './directorCore';"
   ].join('\n'),
   {

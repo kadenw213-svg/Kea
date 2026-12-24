@@ -3,7 +3,7 @@
 // - The pipeline builder: a short core (plan first, quiz on niche choices, no cheap pipelines, build only when the
 //   person is ready) plus Kea's know-how by topic (pipeline_howto); nothing of the old guide is lost.
 // - Planning chats think at Extra high and go on with the whole conversation; on routes other than the plan a long
-//   conversation is summarised (electron/core/engine/history.cjs) and kept across restarts (docChats).
+//   conversation is summarised (electron/core/engine/history.cjs) and kept across restarts (core/chats).
 // - On the plan, the chat works in its folder with Claude Code's file tools and shell; what they may do is the one
 //   gate's to say (electron/core/tools/gate.cjs; test/tools/registry.test.mjs).
 import { test } from 'node:test';
@@ -106,18 +106,18 @@ test('compaction: the older part becomes a summary, the newest two turns stay, t
 
 test('saved conversations keep the whole conversation on routes other than the plan (no pictures, cut to fit)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-dc-'));
-  const D = require(src('electron/core/chat/docChats.cjs'));
-  const dc = D.makeDocChats({ dir: () => dir });
+  const C = require(src('electron/core/chats/chats.cjs'));
+  const chats = C.createChats({ dir: () => dir });
   const messages = [
     { role: 'user', content: [{ type: 'text', text: 'hi' }, { type: 'image', source: { type: 'base64', data: 'AAAA' } }] },
     { role: 'assistant', content: [{ type: 'text', text: 'hello' }] }
   ];
-  dc.put('C:\\x\\a.keaflow', { items: [{ kind: 'user', text: 'hi' }], via: 'api', messages });
-  const back = dc.get('C:\\x\\a.keaflow');
+  const a = chats.put('', { items: [{ kind: 'user', text: 'hi' }], via: 'api', messages }, {});
+  const back = chats.get(a.id);
   assert.equal(back.messages.length, 2);
   assert.doesNotMatch(JSON.stringify(back.messages), /AAAA/);
   assert.match(JSON.stringify(back.messages), /A picture was here/);
-  dc.put('C:\\x\\b.keaflow', { items: [{ kind: 'user', text: 'hi' }], via: 'plan', messages });
-  assert.equal(dc.get('C:\\x\\b.keaflow').messages, undefined, 'the plan keeps its own (Claude Code)');
+  const b = chats.put('', { items: [{ kind: 'user', text: 'hi' }], via: 'plan', messages }, {});
+  assert.equal(chats.get(b.id).messages, undefined, 'the plan keeps its own (Claude Code)');
   fs.rmSync(dir, { recursive: true, force: true });
 });

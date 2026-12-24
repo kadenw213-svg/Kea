@@ -24,10 +24,8 @@ test('the new name keeps the extension; bad names get a plain message', async ()
   assert.throws(() => R.newFileName('a.md', 'a/b'), /can’t have any of/);
 });
 
-test('Rename is in the tab’s right-click menu, Kea’s ⋯ menu and every file’s menu in Files', () => {
-  const t = read('src/components/TitleBar.tsx');
-  assert.match(t, /data-testid="tab-rename"/);
-  assert.match(t, /data-testid="menu-rename"/);
+test('Rename is in the open file’s ⋯ menu, the editors’ File menus and every file’s menu in Files', () => {
+  assert.match(read('src/core/shell/Shell.tsx'), /void renameTab\(tab\.id\)\)\} data-testid="menu-rename"/);
   const f = read('src/components/home/FilesPage.tsx');
   assert.match(f, /cloudFile\(it\) \? renameCloud\(it\) : void renamePath\(it\.path\)/);
   for (const m of ['src/editors/doc/DocEditor.tsx', 'src/editors/sheet/SheetMenus.tsx', 'src/editors/photo/menus.tsx']) assert.match(read(m), /label="Rename…" onClick=\{\(\) => void renameTab\(useTabs\.getState\(\)\.activeId\)\}/, m);

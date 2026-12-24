@@ -17,6 +17,5 @@ import academic from '../../packs/school/prompts/academic.md?raw';
 import classes from '../../packs/school/prompts/classes.md?raw';
 import documents from '../../src/lib/guidelines/documents.md?raw';
 import design from '../../src/lib/guidelines/design.md?raw';
-import memory from '../../src/lib/guidelines/memory.md?raw';
-import notesGuide from '../../src/lib/guidelines/notes.md?raw';
-export const SYSTEM = [core, writing, academic, classes, documents, design, memory, notesGuide].map((t) => t.trim()).join('\n\n');
+import vault from '../../src/lib/guidelines/vault.md?raw';
+export const SYSTEM = [core, writing, academic, classes, documents, design, vault].map((t) => t.trim()).join('\n\n');

@@ -1,5 +1,6 @@
 // The harness walk's page script (scripts/walk.cjs runs it through KEA_EVAL, with window.__walkCfg set first).
-// It opens every rail place, every page inside each workspace, each School view, each editor and every Settings page,
+// It opens the chat home and the bar, every workspace and place on the left side, notes, each School view, each editor
+// (one with its chat and the Context panel) and every Settings page,
 // and asks the main process for a screenshot of each (electron/core/app/devWalk.cjs). It only clicks what a person can click
 // and uses the hooks the app already leaves for harnesses (window.__kea, window.__keaScholar), so it works on a built
 // copy. A place that can't be opened is recorded in `failed` and the walk goes on.
@@ -59,52 +60,78 @@
       await sleep(200);
     }
   };
-  const rail = (label) => qa('.rail-item').find((b) => (b.getAttribute('aria-label') || '').startsWith(label));
+  const tid = (id) => q(`[data-testid="${id}"]`);
+  const tids = (prefix) => qa(`[data-testid^="${prefix}"]`);
 
-  need(await waitFor(() => window.__kea && q('.rail'), 30000), 'the app (window.__kea and the rail)');
+  need(await waitFor(() => window.__kea && tid('left-side') && tid('chat'), 30000), 'the app (window.__kea, the left side and the chat home)');
 
-  // ---------- Workspaces: each one's Home and the pages on its bar ----------
   let n = 1;
   const num = () => String(n++).padStart(2, '0');
-  for (const b of qa('.rail-ws')) {
-    const key = (b.dataset.testid || '').replace(/^ws-/, '').replace(/^ws:/, '');
-    const id = `${num()}-${slug(key === 'everything' ? 'home' : key)}`;
-    await step(id, async () => {
-      b.click();
-      need(await waitFor(() => q('.ws-bar'), 8000), 'the workspace bar');
-    }, 1500);
-    // (Each open place has its own bar: only the one showing.)
-    const bar = () => qa('.ws-tab').filter(shown);
-    const pages = bar().map((t) => t.textContent.trim());
-    for (const label of pages.slice(1)) {
-      await step(`${id}-${slug(label)}`, async () => {
-        need(bar().find((t) => t.textContent.trim() === label), `the ${label} page`).click();
-      }, 1500);
+
+  // ---------- The chat home, and the bar in both of its uses ----------
+  const hn = num();
+  await step(`${hn}-home`, async () => need(tid('new-chat'), 'New chat').click(), 1500);
+  await step(`${hn}-home-bar-find`, async () => {
+    need(tid('side-find'), 'Search or go to').click();
+    need(await waitFor(() => tid('bar'), 5000), 'the bar');
+  }, 900);
+  await esc();
+  await step(`${hn}-home-bar-add`, async () => {
+    need(tid('chat-add'), 'the + in the message box').click();
+    need(await waitFor(() => tid('bar'), 5000), 'the bar');
+  }, 900);
+  await esc();
+  await step(`${hn}-home-context`, async () => {
+    need(tid('toggle-context'), 'the Context button').click();
+    need(await waitFor(() => tid('context-panel'), 5000), 'the Context panel');
+  }, 900);
+  tid('toggle-context')?.click();
+  await step(`${hn}-home-engine`, async () => {
+    need(tid('engine-picker'), 'the engine chip').click();
+    need(await waitFor(() => tid('engine-menu'), 5000), 'the engine menu');
+  }, 600);
+  await esc();
+  await step(`${hn}-home-folded`, async () => need(tid('side-fold'), 'the fold button').click(), 600);
+  tid('side-fold')?.click();
+  await sleep(200);
+
+  // ---------- Workspaces: each one, as it opens ----------
+  for (const key of tids('ws-').map((b) => b.dataset.testid).filter((t) => !/^ws-(new|menu)/.test(t))) {
+    await step(`${num()}-${slug(key.replace(/^ws-(ws:)?/, '') === 'everything' ? 'ws-home' : key)}`, async () => need(tid(key), key).click(), 1500);
+  }
+  tid('ws-everything')?.click();
+  await sleep(300);
+
+  // ---------- The places ----------
+  for (const place of tids('place-').map((b) => b.dataset.testid)) {
+    await step(`${num()}-${slug(place)}`, async () => need(tid(place), place).click(), 1500);
+    if (place === 'place-files' && tid('files-home-all')) {
+      await step(`${num()}-place-files-all`, async () => tid('files-home-all').click(), 1500);
+      tid('files-back')?.click();
     }
-    // (Back to the workspace's first page, so the next workspace starts from its Home.)
-    bar()[0]?.click();
-    await sleep(200);
   }
 
-  // ---------- The rest of the rail ----------
-  for (const label of ['Calendar', 'Alerts']) {
-    await step(`${num()}-${slug(label)}`, async () => need(rail(label), `${label} in the rail`).click(), 1500);
-  }
+  // ---------- Notes and what Kea knows about you ----------
+  await step(`${num()}-notes`, async () => {
+    need(tid('ws-everything'), 'Home').click();
+    await sleep(300);
+    need(tid('open-notes'), 'Notes').click();
+    need(await waitFor(() => tid('notes-page'), 5000), 'the notes page');
+  }, 900);
+  await step(`${num()}-about-me`, async () => {
+    need(tid('account-menu'), 'the account menu').click();
+    need(await waitFor(() => tid('menu-about-me'), 3000), 'What Kea knows about you').click();
+    need(await waitFor(() => tid('about-me'), 5000), 'the about-me page');
+  }, 900);
 
   // ---------- School's own views ----------
-  const sn = num();
-  for (const name of cfg.schoolViews || []) {
-    await step(`${sn}-school-view-${slug(name)}`, async () => need(window.__keaScholar, 'window.__keaScholar').openScholar({ name }), 1200);
+  if (window.__keaScholar) {
+    const sn = num();
+    for (const name of cfg.schoolViews || []) {
+      await step(`${sn}-school-view-${slug(name)}`, async () => window.__keaScholar.openScholar({ name }), 1200);
+    }
+    await esc();
   }
-  await esc();
-
-  // ---------- The full-page chat ----------
-  await step(`${num()}-chat-page`, async () => {
-    const id = tabs().addTab({ kind: 'claude', name: 'Chat', path: null, data: null });
-    await sleep(800);
-    window.__walkClaudeTab = id;
-  }, 1200);
-  if (window.__walkClaudeTab) tabs().closeTab(window.__walkClaudeTab);
 
   // ---------- Editors: a file of each kind, and a new one where Kea makes them ----------
   const en = num();
@@ -120,11 +147,29 @@
       need(await waitFor(() => window.__kea.editorRegistry.get(id), 30000), `the ${f.kind} editor`);
     }, f.settle || 2000);
     if (f.sidebar) {
-      // (The AI sidebar beside a file: Ctrl+Shift+J.)
-      await step(`${en}-editor-${f.as}-sidebar`, async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'J', ctrlKey: true, shiftKey: true, bubbles: true }));
+      // (The file's chat beside it: Ctrl+Shift+J; then the Context panel beside both.)
+      await step(`${en}-editor-${f.as}-chat`, async () => {
+        if (!q('.file-chat')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'J', ctrlKey: true, shiftKey: true, bubbles: true }));
+        need(await waitFor(() => q('.file-chat'), 5000), 'the chat beside the file');
       }, 1200);
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'J', ctrlKey: true, shiftKey: true, bubbles: true }));
+      if (cfg.chatEdit) {
+        // (A message in the file's chat, answered by the stand-in engine: it finds replace_text among Kea's tools and
+        // uses it on this document. No AI.)
+        await step(`${en}-editor-${f.as}-chat-edit`, async () => {
+          const id = opened[opened.length - 1];
+          const read = async () => (await window.__kea.editorRegistry.get(id).ai.getDocument()).full;
+          const before = await read();
+          void window.__keaAssistant.ask(id, 'SCENARIO:find Change the first a to b.');
+          await sleep(1500);
+          need(await waitFor(() => !window.__keaAssistant.chatOf(id).busy, 90000), 'the answer');
+          const after = await read();
+          const said = window.__keaAssistant.chatOf(id).items.filter((i) => i.kind === 'assistant' || i.kind === 'error').map((i) => i.text).join(' | ');
+          console.debug(`[walk] chat-edit: document ${before === after ? 'UNCHANGED' : 'changed'}; the chat said: ${said.slice(0, 300)}`);
+          if (before === after) throw new Error(`the document did not change (the chat said: ${said.slice(0, 200)})`);
+        }, 1200);
+      }
+      await step(`${en}-editor-${f.as}-context`, async () => need(tid('toggle-context'), 'the Context button').click(), 900);
+      tid('toggle-context')?.click();
       await sleep(300);
     }
   }
@@ -135,7 +180,8 @@
   // ---------- Settings: the first page, then every page of every category ----------
   const tn = num();
   await step(`${tn}-settings-start`, async () => {
-    need(rail('Settings'), 'Settings in the rail').click();
+    need(tid('account-menu'), 'the account menu').click();
+    need(await waitFor(() => tid('menu-settings'), 3000), 'Settings in the account menu').click();
     need(await waitFor(() => q('.snav-item'), 8000), 'the Settings window');
   }, 1000);
   const cats = qa('.snav-item').map((b) => b.textContent.trim()).slice(1);
@@ -166,14 +212,6 @@
     }
   }
   if (advSwitch()?.getAttribute('aria-checked') === 'true') advSwitch().click();
-  await esc();
-
-  // ---------- The command palette ----------
-  await step(`${num()}-command-palette`, async () => {
-    tabs().setActive('home');
-    await sleep(300);
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
-  }, 900);
   await esc();
 
   const out = { shots: done.length, failed };

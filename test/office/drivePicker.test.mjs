@@ -89,9 +89,6 @@ test('the picker window answers only Kea’s website page, through its own small
   assert.match(page, /This page is part of the Kea app/, 'opened anywhere else, it just says so');
 });
 
-test('a context folder adds from Google’s picker when Kea has it, otherwise from its own Drive browser', () => {
-  const cf = read('src/components/home/ContextFolder.tsx');
-  assert.match(cf, /pickForFolder\(\{ canLink: !p\.shared \}\)/);
-  assert.match(cf, /if \(!s\?\.picker \|\| !api\.google\.pickForFolder\) return setDrive\(true\)/);
+test('the window can reach Google’s picker for a folder', () => {
   assert.match(read('electron/preload.cjs'), /pickForFolder: \(a\) => ipcRenderer\.invoke\('google:pickForFolder', a\)/);
 });

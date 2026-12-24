@@ -143,6 +143,6 @@ test('the window can reach create and open-by-id, and the New menus offer the fo
   for (const k of ['Google Doc', 'Google Sheet', 'Google Slides', 'Google Form']) assert.ok(lib.includes(`'${k}'`), k);
   // (Kea 0.160: the New Google file dialog became the New cloud file dialog, with Google as one of its services.)
   assert.match(read('src/components/home/NewCloudFile.tsx'), /Forms open in Google’s form editor in your browser/);
-  for (const f of ['src/components/home/Create.tsx', 'src/components/TitleBar.tsx']) assert.match(read(f), /<CloudNewItems close=\{close\} \/>/, f);
-  assert.match(read('src/components/TitleBar.tsx'), /data-testid=\{`tab-\$\{t\.remote\.provider \|\| 'google'\}`\}/, 'a tab that saves to Drive shows it');
+  assert.match(read('src/core/vault/AddBar.tsx'), /run: act\(\(\) => newCloudFile\(p\.id, k\.kind\)\)/);
+  assert.match(read('src/core/shell/LeftSide.tsx'), /data-cloud=\{t\.remote \? t\.remote\.provider \|\| 'google' : undefined\}/, 'an open file that saves to Drive says so');
 });

@@ -52,7 +52,7 @@ const planEnv = () => {
 
 // The sidebar's system prompt, exactly as src/lib/assistant.ts SYSTEM joins it.
 const G = (f) => fs.readFileSync(path.join(root, 'src/lib/guidelines', f), 'utf8').trim();
-const SYSTEM = ['core', 'writing', 'academic', 'classes', 'documents', 'design', 'memory', 'notes'].map((f) => G(`${f}.md`)).join('\n\n');
+const SYSTEM = ['core', 'writing', 'academic', 'classes', 'documents', 'design', 'vault'].map((f) => G(`${f}.md`)).join('\n\n');
 const { bundleWith } = await import(pathToFileURL(path.join(root, 'packs/pipelines/test/stubBundle.mjs')).href);
 const C = await bundleWith("export * from '../../../src/lib/docChatCore';");
 

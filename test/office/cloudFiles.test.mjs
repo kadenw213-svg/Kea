@@ -295,8 +295,10 @@ test('the window reaches the cloud calls, and the menus, tab and save path go th
   for (const ch of ['status', 'create', 'open', 'save', 'folders']) assert.match(main, new RegExp(`handleApp\\(ipcMain, 'cloud:${ch}'`), ch);
   assert.match(read('electron/main.cjs'), /require\('\.\/core\/account\/cloudFiles\.cjs'\)\.register\(\{ log \}\)/);
   assert.doesNotMatch(main, /console\.(log|error)\([^)]*(token|value)/i, 'no token is logged');
-  for (const f of ['src/components/home/Create.tsx', 'src/components/TitleBar.tsx']) assert.match(read(f), /<CloudNewItems close=\{close\} \/>/, f);
-  assert.match(read('src/components/TitleBar.tsx'), /tabMark\(t\.remote\)/);
+  // (New files in a connected drive are in the bar, Ctrl+K; an open file says where it saves on hover.)
+  assert.match(read('src/core/vault/AddBar.tsx'), /menuGroups\(useCloudStatus\.getState\(\)\.states\)\.shown\.flatMap\(/);
+  assert.match(read('src/App.tsx'), /<NewCloudDialog \/>/);
+  assert.match(read('src/core/shell/LeftSide.tsx'), /tabMark\(t\.remote\)/);
   assert.match(read('src/lib/save.ts'), /await saveToCloud\(tabId, bytes\)/);
   // Microsoft's sign-in is the existing one (Settings → Connections), never a second.
   const lib = read('src/lib/cloudFiles.ts');

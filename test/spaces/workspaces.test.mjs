@@ -63,52 +63,21 @@ test('Everything: pipelines in no workspace only; a picked workspace its own', (
   assert.deepEqual(L.treeShown(k.pipelines, spaces, spaces[0]).pipelines.map((p) => p.name), ['Ads']);
 });
 
-test('each workspace’s Home: its own layout key and starting cards; no pipelines in School or Work', async () => {
-  const H = await bundleWith(`export * from '${src('src/lib/homeLayout.ts')}';`);
-  const types = (l) => l.widgets.map((w) => w.type);
-  assert.deepEqual(types(H.workspaceLayout('school')), ['greeting', 'upnext', 'study', 'continue', 'new']);
-  assert.deepEqual(types(H.workspaceLayout('work')), ['greeting', 'upnext', 'continue', 'new']);
-  assert.deepEqual(types(H.workspaceLayout('custom')), ['greeting', 'continue', 'new'], 'a new workspace starts empty: its files and New');
-  for (const t of ['pipeline', 'pipelines', 'result', 'stats', 'activity']) assert.ok(H.PIPELINE_WIDGETS.has(t));
-  const b = read('src/lib/homeBoard.ts');
-  assert.match(b, /space \? `home\.layout:\$\{space\.toLowerCase\(\)\}` : 'home\.layout'/, 'Everything keeps the Home people already have');
-  const board = read('src/components/home/Board.tsx');
-  assert.match(board, /\(ws\.kind === 'school' \|\| ws\.kind === 'work'\) && PIPELINE_WIDGETS\.has\(w\.type\)/);
-  assert.match(read('src/components/home/Create.tsx'), /\{!simple && pipelinesOn && \(/, 'no New pipeline in School or Work, or while Pipelines is turned off');
-  assert.match(board, /if \(!pipelinesOn && PIPELINE_WIDGETS\.has\(w\.type\)\) return true;/, 'Pipelines turned off: its Home cards wait for it');
+test('each workspace’s home is the chat home with the packs’ quiet cards; no pipelines in School or Work', () => {
+  // (docs/contracts/stage5.md: no board. A pack's card shows only when it has something to say.)
+  const page = read('src/core/chat/ChatPage.tsx');
+  assert.match(page, /const only = project \? space\?\.builtin \|\| '' : undefined;/, 'Home: every pack’s; a pack’s workspace: its own; the person’s own: none');
+  assert.match(page, /<PackHomeCards slot="study" only=\{only\} \/>/);
 });
 
-test('the rail lists workspaces (Everything, the packs’ own, the person’s own, +) then the packs’ places; the bar’s tabs', async () => {
-  const rail = read('src/components/NavRail.tsx');
-  assert.ok(!/SpacePicker/.test(rail), 'the old space picker is gone');
-  assert.match(rail, /label: 'Home'[\s\S]*\.\.\.packWs\.map[\s\S]*custom\.map/);
-  assert.ok(!/Briefcase|label: 'Work'|modes\.work/.test(rail), 'Work is a pack’s workspace like any other');
+test('the left side lists the core places, the packs’ places, then the workspaces (Home, the packs’ own, the person’s own, +)', () => {
+  const side = read('src/core/shell/LeftSide.tsx');
+  assert.match(side, /label: 'Home'[\s\S]*\.\.\.packWs\.map[\s\S]*custom\.map/);
+  assert.ok(!/Briefcase|label: 'Work'|modes\.work/.test(side), 'Work is a pack’s workspace like any other');
   // (+ offers the premade workspaces of packs that are off, beside an empty one.)
-  assert.match(rail, /templates = packs\.filter\(\(p\) => p\.canRun && !p\.on && p\.manifest\?\.workspace\)/);
-  assert.match(rail, /data-testid="ws-new-empty"[\s\S]*data-testid=\{`ws-new-\$\{t\.id\}`\}/);
-  assert.match(rail, /aria-label="New workspace"[\s\S]*railPlaces\.map[\s\S]*rail-fill[\s\S]*endPlaces\.map/);
-  assert.ok(!/packs\/school|GraduationCap|'calendar'|'notifications'/.test(rail), 'the rail names no pack: School, the Calendar and Alerts come from the packs that are on');
-  assert.ok(!/label: 'Pipelines'|label: 'Files'|label: 'Sessions'/.test(rail), 'Files, Pipelines and Sessions live inside a workspace');
-  const W = await bundleWith(`export { workspaceTabs } from '${src('src/components/WorkspaceBar.tsx')}';`, {
-    'src/components/NavRail': 'export const usePlace = () => null; export const goPlace = () => {};',
-    'src/core/packs/registry': 'export const setPackOn = async () => {}; export const usePackPlaces = () => []; export const usePackScreen = () => null; export const usePackWorkspaces = () => [];',
-    'src/core/settings': 'export const useSettings = { getState: () => ({ set() {} }) };',
-    'src/lib/spaces': 'export const pickSpace = async () => {}; export const deleteSpace = async () => {}; export const renameSpace = async () => {}; export const useWorkspace = () => ({ kind: "everything", space: null });',
-    'src/lib/sessions': 'export const useSessionsOn = () => false;',
-    'src/store': 'export const ask = async () => ""; export const prompt = async () => ""; export const toast = () => {};',
-    'src/components/home/homeNav': 'export const showHome = () => {};',
-    'src/components/Popover': 'export const MenuButton = () => null;'
-  });
-  const labels = (k, s, pack, places, pipelines) => W.workspaceTabs(k, s, pack, places, pipelines).map((t) => t.label);
-  // (A pack's workspace: the tabs its manifest lists, its own places by their labels.)
-  const school = { pack: 'school', name: 'School', icon: 'GraduationCap', title: '', tabs: ['home', 'school', 'files'], plain: true };
-  assert.deepEqual(labels('school', true, school, [{ pack: 'school', id: 'school', label: 'Classes' }]), ['Home', 'Classes', 'Files'], 'School: no pipelines or sessions');
-  assert.deepEqual(labels('school', true, { ...school, tabs: ['home', 'gone', 'sessions'] }, []), ['Home', 'Sessions'], 'a tab that is no place is left out');
-  const work = { pack: 'work', name: 'Work', icon: 'Briefcase', title: '', tabs: ['home', 'work', 'files'], plain: true };
-  assert.deepEqual(labels('work', true, work, [{ pack: 'work', id: 'work', label: 'Schedule' }]), ['Home', 'Schedule', 'Files']);
-  assert.deepEqual(labels('custom', false), ['Home', 'Files', 'Pipelines']);
-  assert.deepEqual(labels('everything', true), ['Home', 'Files', 'Pipelines', 'Sessions']);
-  assert.deepEqual(labels('everything', true, null, [], false), ['Home', 'Files', 'Sessions'], 'Pipelines turned off: no Pipelines tab');
+  assert.match(side, /templates = packs\.filter\(\(p\) => p\.canRun && !p\.on && p\.manifest\?\.workspace\)/);
+  assert.match(side, /data-testid="ws-new-empty"[\s\S]*data-testid=\{`ws-new-\$\{t\.id\}`\}/);
+  assert.ok(!/packs\/school|GraduationCap|label: 'Pipelines'|label: 'Sessions'/.test(side), 'the left side names no pack: School and Pipelines come from the packs that are on');
 });
 
 test('School and Work are lighter: no shell or file tools there (a file in them, or opened while in them)', () => {
@@ -135,12 +104,12 @@ test('pipelines open as a map (0.193): no ports, adding or settings; a click ope
   assert.match(read('packs/pipelines/lib/aiTools.ts'), /It shows as a map: the person changes it by asking you/);
 });
 
-test('a pack’s workspace turns off from its ⋯ (nothing deleted); the switches are in Settings → Packs, not Home', () => {
+test('a pack’s workspace turns off from its ⋯ (nothing deleted); the switches are in Settings → Packs', () => {
   const s = read('src/core/settings/sections/home.ts');
-  assert.ok(!/modes\.work|packs\.school\.on'|scholar\.enabled/.test(s), 'Settings → Home has no pack switches');
-  const w = read('src/components/WorkspaceBar.tsx');
+  assert.ok(!/modes\.work|packs\.school\.on'|scholar\.enabled/.test(s), 'Settings → Files has no pack switches');
+  const w = read('src/core/shell/LeftSide.tsx');
   assert.match(read('src/components/settings/PacksPanel.tsx'), /setPackOn\(p\.id, !p\.on\)/);
-  assert.match(w, /await setPackOn\(pack\.pack, false\)/, 'a pack’s workspace turns its pack off');
+  assert.match(w, /await setPackOn\(pack, false\)/, 'a pack’s workspace turns its pack off');
   assert.ok(!/modes\.work/.test(w));
   assert.match(w, /data-testid="ws-rename"/, 'and it can be renamed');
   assert.match(w, /data-testid="ws-turn-off"/);
@@ -165,11 +134,10 @@ test('a Kea cloud sync that changed no workspace re-renders nothing (stutter rep
   listed = { ...listed, spaces: [...listed.spaces, { name: 'Media', dir: 'H/Media' }] };
   await S.refreshSpaces();
   assert.equal(renders, 2, 'a real change still shows');
-  assert.match(read('src/styles/redesign.css'), /html\.bg-acrylic \.ws-bar \{\s+backdrop-filter: blur\(10px\);/);
 });
 
-test('the workspace bar does not repeat the workspace name (the rail already shows the selected one; owner 2026-12-23)', () => {
-  const bar = read('src/components/WorkspaceBar.tsx');
-  assert.doesNotMatch(bar, /className="ws-name"/);
+test('the header never repeats a name the left side already shows (owner 2026-12-23)', () => {
+  // (A name is in the header only while the left side is folded: docs/contracts/stage5.md.)
+  assert.match(read('src/core/shell/Shell.tsx'), /folded && /);
   assert.doesNotMatch(read('src/styles/redesign.css'), /\.ws-name\b/);
 });

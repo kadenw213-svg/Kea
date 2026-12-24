@@ -10,11 +10,12 @@
 //   --out <folder>     another folder for the screenshots (never inside this repo)
 //   --dist <folder>    a build other than this checkout's dist/
 //   --size 1400x900    the window's size
-//   --theme <id>       a theme from electron/themes.json (default: Kea's own default)
+//   --theme <id>       paper (light) or night (dark); default: what this PC's Windows is set to
 //   --profile <folder> start from a copy of this profile (a stored fixture profile) and not from an empty one
 //   --spaces <folder>  start from a copy of this workspaces folder (a stored fixture's spaces/) and not from an empty one
 //   --off <ids>       packs to turn off for the walk, by id with commas (work,pipelines)
 //   --no-packs         a copy of Kea with no packs at all (an empty packs folder)
+//   --chat-edit        the file's chat changes the document on a stand-in engine (no AI): one more screenshot
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
 //
 // What it writes: <out>\<nn>-<place>.png, <out>\walk.json (every screenshot in order with the page's warnings and
@@ -75,15 +76,12 @@ const settings = {
   ...stored,
   'scholar.cloud': 'off',
   'scholar.pcSync': false,
-  'areas.setupDone': true,
-  'areas.documents': true,
   'packs.school.on': true,
   'modes.asked': true,
   'packs.work.on': true,
-  'sessions.enabled': true,
-  // (One fixed backdrop photo, so two walks show the same picture.)
-  'appearance.photo': 1,
   ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {}),
+  // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
+  ...(args.includes('--chat-edit') ? { 'ai.engine': 'codex' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
 };
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings, null, 2));
@@ -164,7 +162,7 @@ const files = [
 ];
 
 // ---------- The page script, with its list ----------
-const cfg = { files, schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
+const cfg = { chatEdit: args.includes('--chat-edit'), files, schoolViews: ['school', 'library', 'add', 'scans', 'resources', 'messages', 'hub'] };
 const evalFile = path.join(work, 'eval.js');
 fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -186,6 +184,9 @@ Object.assign(env, {
   KEA_HUB_URL: 'http://127.0.0.1:9',
   KEA_SESSIONS_CLAUDE: fake(),
   KEA_SESSIONS_CODEX: fake('--as-codex'),
+  ...(args.includes('--chat-edit')
+    ? { KEA_ENGINE_CODEX: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeCodex.cjs')]), FAKE_ENGINE_STATE: (fs.mkdirSync(path.join(work, 'engine'), { recursive: true }), path.join(work, 'engine')) }
+    : {}),
   FAKE_SIGNED_OUT: '1',
   USERPROFILE: home,
   HOME: home

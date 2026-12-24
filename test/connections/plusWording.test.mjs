@@ -8,8 +8,8 @@ import path from 'node:path';
 
 const read = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', '..', f), 'utf8');
 
-test('the tour and the AI connection say "your own AI key or a local model", never a Claude plan through Kea Plus', () => {
-  for (const f of ['src/components/Welcome.tsx', 'src/components/connections/Connections.tsx']) {
+test('the AI connection says "your own AI key or a local model", never a Claude plan through Kea Plus', () => {
+  for (const f of ['src/components/connections/Connections.tsx']) {
     const s = read(f);
     assert.ok(!/pay for Claude/i.test(s), `${f}: "pay for Claude"`);
     assert.ok(!/Claude plan[^.]*Kea Plus/i.test(s.replace(/\/\*[\s\S]*?\*\//g, '')), `${f}: a Claude plan offered with Kea Plus`);

@@ -149,7 +149,7 @@ test('no Connect shows steps to follow, a link to open or a key box first (the w
   const quick = read('src/components/connections/QuickConnect.tsx');
   assert.doesNotMatch(quick, /GuideBox|Get a key|How to|ExternalLink|getKey|qc-guide/);
   assert.match(quick, /<ConnectRun input=\{\{ service: svc\.id/);
-  const card = read('src/components/assistant/ConnectCard.tsx');
+  const card = read('src/core/chat/ConnectCard.tsx');
   assert.doesNotMatch(card, /href=|ExternalLink|Sign in with|Get a key|keyPage|type="password"/);
   assert.match(card, /autoStart=\{auto\}/, 'the AI’s Connect card starts by itself');
   assert.equal(fs.existsSync(path.join(root, 'src/components/assistant/LoginCard.tsx')), false, 'no password card in the chat: the person signs in once in the window, and Kea keeps it');
