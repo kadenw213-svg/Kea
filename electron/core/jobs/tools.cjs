@@ -45,7 +45,7 @@ function records(jobs, o = {}) {
       effect: 'write-local',
       tags: ['jobs', 'background', 'build', 'agent'],
       description:
-        'Hand a piece of real work to a background job, so this chat stays free to talk and plan: building or changing files, research, a long edit, anything that takes more than a few steps. The job is an AI run of its own on the project; it shows in this chat when it starts, asks, and finishes, and you answer the person at once with what you started and what you are still unsure about. The job has not seen this conversation: put everything it needs in `goal` (what to make, where, what done looks like, what must not change). It also reads the project’s brief, so keep the plan there. Start several when the pieces are independent. Don’t start one for something you can answer or do in a step or two.',
+        'Hand a piece of real work to a background job, so this chat stays free to talk and plan: building or changing files, research, a long edit, anything that takes more than a few steps. The job is an AI run of its own on the project; it shows in this chat when it starts, asks, and finishes, and you answer the person at once with what you started and what you are still unsure about. The job has not seen this conversation: put everything it needs in `goal` (what to make, where, what done looks like, what must not change). It also reads the project’s brief, so keep the plan there. It works in the project’s own folder: name files by their place in the project, never a folder of your own. Start several when the pieces are independent. Don’t start one for something you can answer or do in a step or two.',
       input_schema: {
         type: 'object',
         properties: {
