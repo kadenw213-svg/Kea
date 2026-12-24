@@ -161,6 +161,10 @@ export const vault = {
   writeMemory: (a: { kind: 'site' | 'app'; key: string; body?: string; urls?: { title: string; url: string }[]; connect?: string; path?: string; title?: string; project?: ProjectId }) => call<Memory>('memory:write', a),
   removeMemory: (a: { kind: 'site' | 'app'; key: string }) => call<boolean>('memory:remove', a),
   chatProject: (chat: string, project: ProjectId) => call<boolean>('chat:project', { chat, project }),
+  /** One-line notes of the project a folder is in (electron/core/vault/lines.cjs): what the project builder and pipelines keep. */
+  linesAdd: (a: (P | { dir: string }) & { notes: { text: string; category?: string; until?: string; replaces?: string; pin?: boolean }[]; src?: string }) => call<string[]>('lines:add', a),
+  linesRead: (a: (P | { dir: string }) & { query?: string; cap?: number }) => call<{ lines: string[]; total: number }>('lines:read', a),
+  linesForget: (a: (P | { dir: string }) & { id: string }) => call<string>('lines:forget', a),
   fold: (a: { dirs?: string[]; local?: { me?: string; docs?: Record<string, string> } } = {}) => call<{ projects: number; notes: number; lines: number; skipped: number }>('fold', a),
   on: (cb: (ev: VaultEvent) => void) => window.api.onVault?.(cb) ?? (() => {})
 };

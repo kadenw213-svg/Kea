@@ -1,13 +1,30 @@
-// Project folders (2026-12-11): Kea's tools for a project's Claude Code session and the sidebar (projectTools.ts), the
-// brief a session starts with (projectBrief.ts), the social media template (projectTemplates.ts) and building a project
+// Project folders (2026-12-11): Kea's tools for a project's Claude Code session and the chat (projectTools.ts), the
+// social media template (projectTemplates.ts) and building a project
 // (projectBuild.ts). Everything runs against an in-memory folder: no app, no AI, no real accounts.
 //   node --test packs/pipelines/test/project-tools.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs0 from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
 import { bundleWith } from './stubBundle.mjs';
 
+const require = createRequire(import.meta.url);
+const V = require('../../../electron/core/vault/index.cjs');
+/** A project's notes as the app keeps them: lines in the vault of a real scratch project (electron/core/vault/lines.cjs). */
+function vaultNotes() {
+  const dir = fs0.mkdtempSync(path.join(os.tmpdir(), 'kea-projtools-'));
+  const project = path.join(dir, 'Cooking');
+  fs0.mkdirSync(project, { recursive: true });
+  fs0.writeFileSync(path.join(project, '.kea-project.json'), '{"name":"Cooking"}');
+  const v = V.open({ root: path.join(dir, 'spaces'), profile: path.join(dir, 'profile') });
+  const p = () => v.lines.at(project);
+  return { v, project, add: async (notes, src) => v.lines.add(p(), notes, src), read: async (query, cap) => v.lines.read(p(), { query, cap }), forget: async (id) => v.lines.forget(p(), id) };
+}
+
 const M = await bundleWith(
-  "import './orgSpecs'; import './sendSpecs'; export * from '../../../src/lib/projectTools'; export { pipelineTools } from './aiTools'; export * from '../../../src/lib/projectBrief'; export * from '../../../src/lib/projectTemplates'; export * from '../../../src/lib/projectSkills'; export * from '../../../src/lib/projectBuild'; export * from '../../../src/lib/socialClient'; export { parseNotes } from '../../../src/lib/notesCore'; export { parseFlow } from './format'; export { addPhoneFields } from './phoneApproval'; export { registerSpec, specOf } from './specs'; export { nextSlots, nextFreeSlot } from './socialPure'; export { queueCounts } from '../../../src/lib/socialClient';",
+  "import './orgSpecs'; import './sendSpecs'; export * from '../../../src/lib/projectTools'; export { pipelineTools } from './aiTools'; export * from '../../../src/lib/projectTemplates'; export * from '../../../src/lib/projectSkills'; export * from '../../../src/lib/projectBuild'; export * from '../../../src/lib/socialClient'; export { parseFlow } from './format'; export { addPhoneFields } from './phoneApproval'; export { registerSpec, specOf } from './specs'; export { nextSlots, nextFreeSlot } from './socialPure'; export { queueCounts } from '../../../src/lib/socialClient';",
   { 'src/lib/api': 'export const api = globalThis.__keaApi || {};' }
 );
 
@@ -48,6 +65,7 @@ function envOf(fs, extra = {}) {
       folder: ROOT,
       name: 'Cooking',
       fs,
+      notes: vaultNotes(),
       runs: async () => [],
       start: async (p, flow, inputs) => (started.push({ p, flow, inputs }), `Started “${flow.name}”.`),
       schedule: { status: async () => ({ active: false }), set: async (_p, on) => (on ? 'On.' : 'Off.') },
@@ -121,28 +139,39 @@ test('the queue tools can’t approve: no approve tool, and a post’s status or
   assert.ok(!('status' in calls[0][1]));
 });
 
-test('notes: written through the tool into the folder’s notes (categories, replace, private things refused)', async () => {
+test('notes: written through the tool into the project’s vault (categories, replace, private things refused), not a file in the folder', async () => {
   const fs = memFs();
   const { env } = envOf(fs);
+  const lines = () => env.notes.v.lines.all(env.notes.v.lines.at(env.notes.project));
   const w = tool(env, 'notes_write');
   let out = String(await w.run({ notes: [{ text: 'Hooks under 2 seconds keep viewers on TikTok.', category: 'facts' }, { text: 'The person prefers captions in sentence case.', category: 'preferences' }] }));
   assert.match(out, /Noted \[Facts\]/);
-  const file = fs.files.get(M.notesPath(ROOT).toLowerCase());
-  assert.ok(file, 'written to .kea-memory.md in the folder');
-  let nf = M.parseNotes(file.text);
-  assert.equal(nf.facts.length, 2);
-  const old = nf.facts.find((f) => /Hooks/.test(f.text));
+  assert.equal(fs.writes.length, 0, 'nothing is written into the folder');
+  assert.deepEqual(lines().map((l) => l.cat).sort(), ['Facts', 'Preferences']);
+  const vault = env.notes.v.vault;
+  assert.match(vault.notes.read(env.notes.project, 'facts').body, /^- Hooks under 2 seconds/m, 'a line in the Facts note');
+  const old = lines().find((f) => /Hooks/.test(f.text));
+  assert.match(String(await w.run({ notes: [{ text: 'Hooks under 2 seconds keep viewers on TikTok.', category: 'facts' }] })), /Already noted/);
   out = String(await w.run({ notes: [{ text: 'Hooks under 1.5 seconds keep viewers on TikTok (week 3 stats).', category: 'facts', replaces: old.id }] }));
-  nf = M.parseNotes(fs.files.get(M.notesPath(ROOT).toLowerCase()).text);
-  assert.ok(nf.facts.some((f) => /1\.5 seconds/.test(f.text)));
   assert.match(out, /Replaced/);
-  assert.ok(nf.facts.some((f) => f.text === old.text && f.old), 'the old note is kept as history');
-  assert.ok(!nf.facts.some((f) => f.text === old.text && !f.old), 'and no longer current');
+  assert.ok(lines().some((f) => /1\.5 seconds/.test(f.text)));
+  assert.ok(!lines().some((f) => f.text === old.text), 'the old note is no longer current');
+  assert.match(vault.notes.read(env.notes.project, 'facts').body, /## Earlier versions\n- Hooks under 2 seconds/, 'and is kept as history');
   out = String(await w.run({ notes: [{ text: 'The account password is hunter2', category: 'facts' }] }));
-  assert.match(out, /private|password|not saved|skipped/i);
-  assert.ok(!fs.files.get(M.notesPath(ROOT).toLowerCase()).text.includes('hunter2'));
+  assert.match(out, /Not kept/);
+  assert.ok(!vault.notes.read(env.notes.project, 'facts').body.includes('hunter2'));
+  // A pinned note is always loaded: it goes to the brief.
+  await w.run({ notes: [{ text: 'Voice: warm, quick, practical.', category: 'preferences', pin: true }] });
+  assert.match(vault.brief.read(env.notes.project).text, /## Always\n- Voice: warm/);
   const read = String(await tool(env, 'notes_read').run({ query: 'tiktok hooks' }));
   assert.match(read, /1\.5 seconds/);
+  assert.match(read, /Voice: warm.*pinned/);
+  assert.doesNotMatch(read, /sentence case/);
+  assert.match(String(await tool(env, 'notes_read').run({})), /sentence case/);
+  const id = /\(id (\w+)\)/.exec(String(await tool(env, 'notes_read').run({ query: 'sentence case captions' })))[1];
+  assert.match(String(await tool(env, 'notes_forget').run({ id })), /Forgot: The person prefers/);
+  assert.doesNotMatch(String(await tool(env, 'notes_read').run({})), /sentence case/);
+  await assert.rejects(() => tool(env, 'notes_forget').run({ id: 'nope' }), /No note with id/);
 });
 
 test('skills: a generic skill is refused with what to add; a revision keeps the earlier version', async () => {
@@ -222,23 +251,6 @@ test('a run over the folder’s daily limit asks the person first', async () => 
   assert.equal(asked, 1);
   assert.equal(started.length, 0);
   assert.match(out, /limit|didn’t|not/i);
-});
-
-test('the brief stays under its cap, with the notes that matter (size logged)', () => {
-  const notes = [];
-  for (let i = 0; i < 200; i++) notes.push({ id: `n${i}`, text: `Fact number ${i}: viewers in the budget cooking niche respond to recipe ${i} with a long explanation that goes on and on about ingredients and prices.`, cat: 'facts', at: '2026-12-01', src: 'test' });
-  notes.push({ id: 'pin', text: 'Voice: warm, quick, practical; never preachy.', cat: 'preferences', at: '2026-12-01', src: 'test', pin: true });
-  const pipelines = Array.from({ length: 30 }, (_, i) => ({ name: `Pipeline ${i}`, trigger: i % 2 ? 'on' : 'off', last: 'Finished 2 hours ago, 3 items' }));
-  const b = M.buildBrief({ name: 'Cooking', folder: ROOT, description: 'Short videos about budget home cooking for TikTok, Reels and Shorts, 3 a week.', notes, pipelines, skills: [{ slug: 'daily-trend-scout', description: 'Finds trends' }], queue: { waiting: 3, approved: 1, posted: 9, failed: 0 }, stats: 'tiktok: 1200 followers', trusted: true, query: 'voice' });
-  const t = M.briefTokens(b);
-  console.log(`  brief: ${t} tokens (cap ${M.BRIEF_CAP}), ${b.length} characters`);
-  assert.ok(t <= M.BRIEF_CAP, `${t} > ${M.BRIEF_CAP}`);
-  assert.match(b, /Voice: warm/, 'the pinned note is in');
-  assert.match(b, /notes_write/, 'it says how to keep learnings');
-  assert.match(b, /Pipeline 0/);
-  const small = M.buildBrief({ name: 'Cooking', folder: ROOT, description: 'x', notes: [], pipelines: [] });
-  console.log(`  brief for an empty project: ${M.briefTokens(small)} tokens`);
-  assert.ok(M.briefTokens(small) < 400);
 });
 
 test('the social media template: asks for what’s missing, writes specific skills and steps', () => {
@@ -329,6 +341,4 @@ test('approvals in a built project also go to the phone; posting times skip the 
   assert.deepEqual([a1.getDay(), a1.getHours(), a2.getDay(), a3.getDay()], [1, 18, 3, 5]);
   assert.equal(M.nextFreeSlot('Mon, Wed, Fri 18:00', [a1.toISOString()], from), a2.toISOString());
   assert.deepEqual(M.queueCounts([{ status: 'waiting' }, { status: 'waiting' }, { status: 'approved' }, { status: 'posting' }, { status: 'posted' }, { status: 'failed' }, { status: 'rejected' }, { status: 'odd' }]), { waiting: 2, approved: 1, posting: 1, posted: 1, failed: 1, rejected: 1 });
-  const brief = M.buildBrief({ name: 'x', folder: ROOT, notes: [], pipelines: [], queue: M.queueCounts([{ status: 'posting' }, { status: 'rejected' }]) });
-  assert.match(brief, /0 waiting for approval, 0 approved .*1 posting, 0 posted, 0 failed, 1 rejected/);
 });

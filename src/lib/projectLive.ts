@@ -1,25 +1,21 @@
 // Project folders in the app (2026-12-11): the window's side of a project's tools (projectTools.ts), for
 //   - a Claude Code session opened from Sessions → Projects: Kea's tool server hands each call here (the "project"
 //     family, src/core/tools/families.ts) with the folder its one-time token was opened for, never one the session names;
-//   - the sidebar (Home's Ask, a document's sidebar): project_build ("set up my cleaning business…"), the social media
-//     template, the step-type reference, and an existing project's tools through use_tool with `project`;
-//   - the brief a project session starts with (projectBrief.ts).
+//   - the chat (Home's Ask, a document's sidebar): project_build ("set up my cleaning business…"), the social media
+//     template, the step-type reference, and an existing project's tools through use_tool with `project`.
 // Files go through Kea's own file calls; runs through the pipeline runner; schedules through the trigger service; the
 // post queue through electron/social (socialClient.ts).
-import { api, type DirEntry } from './api';
-import { spaceOfPath } from './spaces';
+import { api } from './api';
+import { vault } from './api/vault';
 import { ask as dialog, type AssistantTool } from '../store';
 import { setting } from '../core/settings';
-import { parseNotes } from './notesCore';
 import { runFile, runHistory, usePipelineRuns } from '../../packs/pipelines/lib/runner';
 import { publish } from '../../packs/pipelines/lib/versions';
 import { triggers } from '../../packs/pipelines/lib/triggerApi';
 import { must, credentials } from '../core/connect/credentials';
 import { isTrigger } from '../../packs/pipelines/lib/specs';
-import { socialApi, queueCounts, type QueueCounts } from './socialClient';
-import { projectToolDefs, listPipelines, runLine, notesPath, insideFolder, type ProjectEnv } from './projectTools';
-import { buildBrief } from './projectBrief';
-import { skillInfo, SKILLS_DIR, SKILL_FILE } from './projectSkills';
+import { socialApi } from './socialClient';
+import { projectToolDefs, insideFolder, type ProjectEnv } from './projectTools';
 import { buildProject } from './projectBuild';
 import { socialPlan, socialQuestions, type ProjectPlan, type SocialAnswers } from './projectTemplates';
 import { PLATFORMS, type Platform } from '../../packs/pipelines/lib/stepSkills';
@@ -57,6 +53,12 @@ export function envFor(folder: string, o: { name?: string; dailyLimit?: number }
         if (!insideFolder(folder, p)) throw new Error('Outside the project folder.');
         await api.writeFile(p, new TextEncoder().encode(text));
       }
+    },
+    // (The notes of the project this folder is in, kept in its vault.)
+    notes: {
+      add: (notes, src) => vault.linesAdd({ dir: folder, notes, src }),
+      read: (query, cap) => vault.linesRead({ dir: folder, query, cap }),
+      forget: (id) => vault.linesForget({ dir: folder, id })
     },
     runs: (p) => runHistory(p),
     live: (p) => usePipelineRuns.getState().runs[`bg:${p.toLowerCase()}`]?.exec || null,
@@ -117,56 +119,6 @@ export function projectFolderTools(folder: string, info?: { name?: string; daily
     run: async (input: any) => String((await t.run(input || {})) ?? '')
   }));
 }
-
-/** The brief for a project session (projectBrief.ts), gathered from the folder. */
-export async function gatherBrief(p: { name: string; folder: string; description?: string; trusted?: boolean }): Promise<string> {
-  const env = envFor(p.folder, { name: p.name });
-  let description = p.description || '';
-  try {
-    description = description || JSON.parse((await env.fs.read(join(p.folder, '.kea-project.json'))) || '{}').description || '';
-  } catch {}
-  const notes = parseNotes((await env.fs.read(notesPath(p.folder))) || '').facts.filter((f) => !f.doc);
-  const list = await listPipelines(env).catch(() => []);
-  const pipelines = await Promise.all(
-    list.slice(0, 20).map(async (x) => {
-      const runs = await env.runs(x.path).catch(() => []);
-      const s = await env.schedule!.status(x.path).catch(() => null);
-      return { name: x.name, trigger: s ? (s.active ? 'on' : 'off') : '', last: runLine(runs[0]) };
-    })
-  );
-  const skillFiles = await env.fs.list(join(p.folder, SKILLS_DIR)).catch(() => []);
-  const skills: { slug: string; description?: string }[] = [];
-  for (const d of skillFiles.filter((e) => e.dir).slice(0, 12)) {
-    const t = await env.fs.read(join(d.path, SKILL_FILE));
-    if (t !== null) skills.push(skillInfo(d.name, d.path, t));
-  }
-  let queue: QueueCounts | null = null;
-  let stats: string | null = null;
-  const s = socialApi();
-  if (s) {
-    const q = await s.queueList({ folder: p.folder }).catch(() => null);
-    if (q) queue = queueCounts(q);
-    const st = await s.stats(p.folder).catch(() => null);
-    if (st?.platforms) stats = Object.entries(st.platforms).map(([k, v]) => `${k}: ${v.followers ?? '?'} followers, ${v.views ?? 0} views, ${v.likes ?? 0} likes (${st.period || 'recent'})`).join('; ');
-  }
-  // (In a space: its latest session notes, so this session picks up where the last ones left off. Kea 0.184.)
-  let log: { dir: string; notes: { id: string; title: string; day: string }[] } | null = null;
-  const space = spaceOfPath(p.folder);
-  if (space) {
-    const dir = join(join(space.dir, '.kea'), 'log');
-    const files = (await api.listDir(dir, { allTypes: true, hidden: true }).catch((): DirEntry[] => [])).filter((e) => !e.dir && /^[0-9a-f-]{36}\.md$/i.test(e.name));
-    files.sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
-    const notes: { id: string; title: string; day: string }[] = [];
-    for (const f of files.slice(0, 5)) {
-      const text = await api.readFile(f.path).then((r) => new TextDecoder().decode(r.data.slice(0, 400)), () => '');
-      const title = String(text || '').split('\n')[0].replace(/^#\s*/, '').trim() || 'Session';
-      notes.push({ id: f.name.slice(0, -3), title, day: f.mtime ? new Date(f.mtime).toISOString().slice(0, 10) : '' });
-    }
-    if (notes.length) log = { dir, notes };
-  }
-  return buildBrief({ name: p.name, folder: p.folder, description, notes, pipelines, skills, queue, stats, trusted: !!p.trusted, log });
-}
-
 
 async function defaultParent(): Promise<string> {
   const k = await api.knownFolders().catch(() => []);

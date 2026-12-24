@@ -606,4 +606,43 @@ function isKeaRun(s, profileDir = '') {
   return /[\\/]appdata[\\/]roaming[\\/]kea[^\\/]*[\\/]/.test(`${f}\\`) || /[\\/]temp[\\/]kea-/.test(f);
 }
 
-module.exports = { claudeRoot, codexRoot, claudeFiles, codexFiles, summarizeClaude, summarizeCodex, readClaude, readCodex, codexTitles, refreshIndex, search, isKeaRun, filesOfPatch, filesOfCodexItem, folderFromProject, claudeUserText, toolSummary, EDIT_TOOLS };
+// ---------- A session's note ----------
+// When a Claude Code session in a workspace's folder finishes a message, Kea keeps a short note about it in that
+// workspace's vault (a note of kind "session", sessions/<session id>; electron/sessions/index.cjs). No AI call: what
+// was asked, how it ended and the files it changed. A pipeline's "Ask Claude Code" step gets a note without the
+// model's words (its prompt can carry outside text, which must never reach later sessions: live.cjs).
+const NOTE_MAX = 4000;
+const noteClip = (s, n) => {
+  const t = String(s || '').replace(/\r/g, '').trim();
+  return t.length > n ? `${t.slice(0, n).trimEnd()}…` : t;
+};
+const noteLine = (s, n) => noteClip(String(s || '').replace(/\s+/g, ' '), n);
+
+/**
+ * The note for one session. `t` is transcripts.readClaude's result ({ title, messages, files }). `kind`: 'chat',
+ * 'background' or 'pipeline'. `folder`: where it worked (file paths are shown relative to the space).
+ */
+function noteOf({ id, name, kind = 'chat', pc = '', when = new Date(), space, t }) {
+  const msgs = (t && t.messages) || [];
+  const asks = msgs.filter((m) => m.role === 'user' && m.text);
+  const answers = msgs.filter((m) => m.role === 'assistant' && m.text);
+  const title = noteLine(name || (t && t.title) || (asks[0] && asks[0].text) || 'Session', 90);
+  const day = new Date(when).toISOString().slice(0, 16).replace('T', ' ');
+  const rel = (p) => {
+    const r = space ? path.relative(space, path.resolve(space, p)) : p;
+    return r && !r.startsWith('..') ? r.replace(/\\/g, '/') : p;
+  };
+  const files = ((t && t.files) || []).slice(0, 20).map((f) => `- ${rel(f.path)}`);
+  const lines = [`# ${title}`, `${day} · ${kind === 'pipeline' ? 'pipeline step' : kind === 'background' ? 'background agent' : 'chat'}${pc ? ` · ${noteLine(pc, 40)}` : ''} · session ${id}`, ''];
+  if (kind === 'pipeline') lines.push('A pipeline’s step ran Claude Code here. (What it said isn’t kept, by design.)');
+  else {
+    if (asks[0]) lines.push('## Asked first', noteClip(asks[0].text, 700), '');
+    if (asks.length > 1) lines.push('## Asked last', noteClip(asks[asks.length - 1].text, 500), '');
+    if (answers.length) lines.push('## Where it ended', noteClip(answers[answers.length - 1].text, 1600), '');
+    lines.push(`(${asks.length} message${asks.length === 1 ? '' : 's'} from the person.)`);
+  }
+  if (files.length) lines.push('', '## Files changed', ...files);
+  return noteClip(lines.join('\n'), NOTE_MAX) + '\n';
+}
+
+module.exports = { claudeRoot, codexRoot, claudeFiles, codexFiles, summarizeClaude, summarizeCodex, readClaude, readCodex, codexTitles, refreshIndex, search, isKeaRun, filesOfPatch, filesOfCodexItem, folderFromProject, claudeUserText, toolSummary, EDIT_TOOLS, noteOf, NOTE_MAX };

@@ -133,14 +133,15 @@ function syncSoon(folder) {
     }
 }
 
-// (A space's session log, Kea 0.184: a short note per session in the space, so the next one picks up from it.)
+// (A workspace's session notes: a short note per session in the workspace's vault, so later work picks up from it.)
 const logTimers = new Map();
+const SESSION_NOTES = 200;
 function logSoon(r) {
-  let space = '';
+  let space = null;
   try {
     const sp = require('../core/vault/spaces.cjs');
     const name = sp.spaceOf(sp.homeHere(), r.folder);
-    space = name ? sp.find(sp.homeHere(), name).dir : '';
+    space = name ? sp.find(sp.homeHere(), name) : null;
   } catch {}
   if (!space) return;
   clearTimeout(logTimers.get(r.sessionId));
@@ -150,12 +151,16 @@ function logSoon(r) {
       logTimers.delete(r.sessionId);
       try {
         const file = localTranscript(r.sessionId);
-        if (!file) return;
-        const L = require('./spaceLog.cjs');
-        const note = L.noteOf({ id: r.sessionId, name: r.name, kind: r.kind, pc: require('os').hostname(), space, t: T.readClaude(file, 400) });
-        L.write(space, r.sessionId, note);
+        if (!file || !/^[0-9a-f-]{36}$/i.test(String(r.sessionId))) return;
+        const body = T.noteOf({ id: r.sessionId, name: r.name, kind: r.kind, pc: require('os').hostname(), space: space.dir, t: T.readClaude(file, 400) });
+        const { vault } = require('../core/vault/index.cjs').get();
+        const p = vault.project(space.name);
+        vault.notes.write(p, { note: `sessions/${String(r.sessionId).toLowerCase()}`, title: (/^#\s+(.+)$/m.exec(body) || [])[1] || 'Session', body, kind: 'session' });
+        // (The newest SESSION_NOTES are kept.)
+        const all = vault.notes.list(p, { kind: 'session' }).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+        for (const old of all.slice(SESSION_NOTES)) vault.notes.remove(p, old.id);
       } catch (e) {
-        console.warn('Space session log:', e?.message || e);
+        console.warn('Session note:', e?.message || e);
       }
     }, 5000)
   );

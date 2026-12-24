@@ -192,13 +192,19 @@ test('a project folder outside the root folds in the first time it is used; reti
     assert.deepEqual(c.notes.map((n) => n.id), ['facts']);
     assert.equal(c.noteCount, 2);
 
-    const r = s.v.fold.retire(outside, { now: () => new Date('2026-12-23T09:00:00') });
-    assert.deepEqual(r.removed, ['.kea-memory.md', '.kea-context']);
+    // (Using it retired the older stores: a copy in the profile's backups, gone from the folder.)
     assert.equal(fs.existsSync(path.join(outside, '.kea-memory.md')), false);
     assert.equal(fs.existsSync(path.join(outside, '.kea-context')), false);
-    assert.ok(r.backup.startsWith(path.join(s.profile, 'backups', '2026-12-23', 'vault-fold')));
-    assert.equal(text(r.backup, '.kea-memory.md'), '## Facts\n- The safe code changes on the 1st.\n');
-    assert.equal(text(r.backup, '.kea-context', 'k-hours.md'), '# Hours\nOpen 6 to 9.\n');
+    const kept = path.join(s.profile, 'backups', '2026-12-23', 'vault-fold');
+    const backup = path.join(kept, fs.readdirSync(kept)[0]);
+    assert.equal(text(backup, '.kea-memory.md'), '## Facts\n- The safe code changes on the 1st.\n');
+    assert.equal(text(backup, '.kea-context', 'k-hours.md'), '# Hours\nOpen 6 to 9.\n');
+    // (retire by itself, for a folder whose older stores came back from another PC.)
+    put(path.join(outside, '.kea-memory.md'), '## Facts\n- The safe code changes on the 1st.\n- Keys are in the top drawer.\n');
+    const r = s.v.fold.retire(outside, { now: () => new Date('2026-12-24T09:00:00') });
+    assert.deepEqual(r.removed, ['.kea-memory.md']);
+    assert.ok(r.backup.startsWith(path.join(s.profile, 'backups', '2026-12-24', 'vault-fold')));
+    assert.match(s.v.vault.notes.read(outside, 'facts').body, /Keys are in the top drawer/, 'folded in before it went');
     assert.deepEqual(s.v.vault.notes.list(outside).map((n) => n.id).sort(), ['cards/k-hours', 'facts'], 'the vault keeps everything');
     assert.deepEqual(s.v.fold.retire(outside).removed, [], 'nothing left to retire');
   } finally {

@@ -109,8 +109,8 @@ test('the pipelines library: every space as a ":Name" folder when none is picked
   assert.equal(to, path.join(media.pipelines, 'Ads', 'Loose.keaflow'));
 });
 
-test('a space keeps a short note per Claude Code session; a pipeline step’s note leaves out what the model said', () => {
-  const G = require('../../electron/sessions/spaceLog.cjs');
+test('a short note per Claude Code session; a pipeline step’s note leaves out what the model said', () => {
+  const G = require('../../electron/sessions/transcripts.cjs');
   const home = scratch();
   const media = S.create(home, 'Media');
   const id = '11111111-2222-4333-8444-555555555555';
@@ -123,9 +123,5 @@ test('a space keeps a short note per Claude Code session; a pipeline step’s no
   assert.ok(note.length <= G.NOTE_MAX + 2, 'capped');
   const step = G.noteOf({ id, kind: 'pipeline', space: media.dir, t });
   assert.doesNotMatch(step, /Here are three hooks|vitamin/, 'no outside text reaches later sessions');
-  const file = G.write(media.dir, id, note);
-  assert.equal(file, path.join(media.dir, '.kea', 'log', `${id}.md`));
-  assert.deepEqual(G.list(media.dir).map((n) => [n.id, n.title]), [[id, 'Hook ideas']]);
-  assert.throws(() => G.write(media.dir, '../x', note), /Not a session id/);
   assert.deepEqual(S.contents(media.dir), [], 'its own notes and memory don’t stop it being deleted');
 });

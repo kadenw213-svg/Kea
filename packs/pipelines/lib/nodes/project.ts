@@ -1,5 +1,6 @@
 // What the project-folder steps do (declared in ../projectSpecs.ts): "Run a skill" reads its SKILL.md fresh and runs it
-// as the AI step does; "Update the folder's notes" merges notes into the folder's .kea-memory.md (notesCore).
+// as the AI step does; "Update the folder's notes" keeps notes in the vault of the project the folder is in
+// (electron/core/vault/lines.cjs: a duplicate is not kept twice, a newer note replaces an older one, nothing private).
 import { registerRun, runOf } from '../engine';
 import { defaultConfig } from '../specs';
 import { notesIn } from '../projectSpecs';
@@ -7,8 +8,7 @@ import { skillPrompt } from '../../../../src/core/packs/api/projectSkills';
 import { api } from '../../../../src/core/packs/api/api';
 import { useTabs } from '../../../../src/core/packs/api/store';
 import { findProject } from '../../../../src/core/packs/api/projects';
-import { readNotes, saveNotes } from '../../../../src/core/packs/api/projectMemory';
-import { mergeFact, privateReason } from '../../../../src/core/packs/api/notesCore';
+import { vault } from '../../../../src/core/packs/api/vault';
 import type { Item } from '../types';
 import '../projectSpecs';
 import { guardedField } from '../untrusted';
@@ -84,16 +84,7 @@ registerRun(
       ctx.step(`Test run: would note ${incoming.length}: ${incoming.map((n) => `“${n.text.slice(0, 60)}”`).join('; ')}`);
       return ctx.items;
     }
-    const nf = await readNotes(folder);
-    let facts = nf.facts;
-    const said: string[] = [];
-    for (const n of incoming) {
-      if (privateReason(n.text)) continue;
-      const r = mergeFact(facts, { text: n.text, cat: n.category, until: n.until, replaces: n.replaces, src: `pipeline ${ctx.flow.name}` });
-      facts = r.facts;
-      if (r.how !== 'same') said.push(`${r.how === 'replaced' ? 'Replaced' : r.how === 'updated' ? 'Updated' : 'Noted'}: ${r.fact.text}`);
-    }
-    await saveNotes({ dir: folder, name: folder.split(/[\\/]/).pop() || 'Project' }, { ...nf, facts });
+    const said = (await vault.linesAdd({ dir: folder, notes: incoming.map((n) => ({ text: n.text, category: n.category, until: n.until, replaces: n.replaces })), src: `pipeline ${ctx.flow.name}` })).filter((l) => !/^(Already noted|Not kept)/.test(l));
     ctx.step(said.length ? said.join('\n') : 'Nothing new to note.');
     return ctx.items;
   },

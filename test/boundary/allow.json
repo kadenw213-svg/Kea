@@ -45,7 +45,6 @@
     "src/lib/connectionTools.ts -> packs/pipelines/lib/agentTools.ts",
     "src/lib/homeFeeds.ts -> packs/pipelines/lib/conditions.ts",
     "src/lib/homeFeeds.ts -> packs/pipelines/lib/types.ts",
-    "src/lib/notesCore.ts -> packs/pipelines/lib/memory.ts",
     "src/lib/ownAi.ts -> packs/pipelines/lib/localModels.ts",
     "src/lib/phoneApprovals.ts -> packs/pipelines/lib/phoneApproval.ts",
     "src/lib/phoneApprovals.ts -> packs/pipelines/lib/runner.ts",

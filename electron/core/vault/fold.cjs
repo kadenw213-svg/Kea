@@ -24,7 +24,7 @@ const CARDS = '.kea-context';
 const LOG = path.join('.kea', 'log');
 const PIPE_MEMORY = /\.keamemory\.md$/i;
 const CATS = ['People and availability', 'Decisions', 'Design', 'Preferences', 'Facts'];
-// (The words older files and the model used for a category: src/lib/notesCore.ts CAT_KEY.)
+// (The words older files and the model used for a category.)
 const CAT_KEY = { people: CATS[0], person: CATS[0], availability: CATS[0], decision: CATS[1], decisions: CATS[1], design: CATS[2], preference: CATS[3], preferences: CATS[3], fact: CATS[4], facts: CATS[4], how: CATS[4], 'how things are done': CATS[4] };
 const catOf = (s) => CAT_KEY[String(s || '').trim().toLowerCase()] || CATS.find((c) => c.toLowerCase() === String(s || '').trim().toLowerCase()) || 'Facts';
 const sha = (s) => crypto.createHash('sha1').update(String(s).replace(/\r\n/g, '\n').trim()).digest('hex').slice(0, 12);

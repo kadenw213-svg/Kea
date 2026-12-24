@@ -2,7 +2,7 @@
 // once), each platform's requests against fakes, the plain errors for quotas and audits, the stats roll-up into the
 // folder's notes, and the phone approval round trip. No real accounts, no real posting, no real keys.
 //   node --test test/social/social.test.mjs
-import { test, before } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -57,8 +57,9 @@ function social({ routes = [], accounts = [YT_ACCT], approvals = null, now = () 
   const net = fakeNet(routes);
   const user = createTracker({ now });
   const logs = [];
-  const s = createSocial({ key, device, foldersFile: path.join(ud, 'folders.json'), creds: creds(accounts), fetchFn: net.fetchFn, approvals, user, now, sleep: async () => {}, log: (m) => logs.push(m) });
-  return { s, folder, net, user, logs, file: path.join(folder, Q.FILE) };
+  const notes = [];
+  const s = createSocial({ notes: (folder, items) => notes.push({ folder, items }), key, device, foldersFile: path.join(ud, 'folders.json'), creds: creds(accounts), fetchFn: net.fetchFn, approvals, user, now, sleep: async () => {}, log: (m) => logs.push(m) });
+  return { s, folder, net, user, logs, notes, file: path.join(folder, Q.FILE) };
 }
 const ytRoutes = (extra = []) => [
   ...extra,
@@ -482,15 +483,7 @@ test('Instagram and Threads: the short token traded for the 60-day one, renewed 
 });
 
 // ---------- Stats and comments into the notes ----------
-let N;
-before(async () => {
-  const out = path.join(os.tmpdir(), `kea-social-notes-${process.pid}.cjs`);
-  await require('esbuild').build({ entryPoints: [path.resolve(here, '../../src/lib/notesCore.ts')], bundle: true, platform: 'node', format: 'cjs', outfile: out, logLevel: 'silent' });
-  N = require(out);
-  fs.rmSync(out, { force: true });
-});
-
-test('stats roll up into one note per platform per week, in the folder’s notes, readable by the notes system', () => {
+test('stats roll up into one note per platform per week, kept as lines in the project’s vault', () => {
   const now = new Date('2026-12-11T12:00:00Z');
   const posts = [
     { platform: 'youtube', platformName: 'YouTube', format: 'short', postedAt: '2026-12-08T10:00:00Z', title: 'Three tips', caption: '', stats: { views: 12000, likes: 600, comments: 40, watchMinutes: 900 } },
@@ -502,24 +495,31 @@ test('stats roll up into one note per platform per week, in the folder’s notes
   assert.equal(notes.length, 2, 'one per platform per week; older than 8 weeks left out');
   const yt = notes.find((n) => n.id === 'soc-youtube-2026w50');
   assert.match(yt.text, /^YouTube week of 2026-12-07: 2 posts \(short\), 15k views, 690 likes, 45 comments, 900 min watched \(4\.9% engaged\); best: “Three tips” \(12k views\)\.$/);
-  const before = N.writeNotes('Swim Club', { facts: [{ id: 'k1', cat: 'Preferences', text: 'Captions are short and friendly.' }] });
-  const after = R.applyNotes(before, notes, 'Swim Club');
-  const parsed = N.parseNotes(after);
-  assert.ok(parsed.facts.some((f) => f.id === 'k1' && f.cat === 'Preferences'), 'the person’s own notes are kept');
-  const soc = parsed.facts.filter((f) => f.id.startsWith('soc-'));
-  assert.equal(soc.length, 2);
-  assert.equal(soc[0].cat, 'Facts');
-  assert.equal(soc[0].src, 'Social stats');
-  // Updated stats replace the note in place; the same stats change nothing.
-  assert.equal(R.applyNotes(after, notes, 'Swim Club'), after);
-  const more = R.weekNotes(posts.map((p) => (p.platform === 'youtube' ? { ...p, stats: { ...p.stats, views: p.stats.views * 2 } } : p)), now);
-  const again = R.applyNotes(after, more, 'Swim Club');
-  assert.equal(N.parseNotes(again).facts.filter((f) => f.id.startsWith('soc-')).length, 2, 'replaced, not added');
-  assert.equal(again.split('\n').length, after.split('\n').length);
+  // In the vault: Kea's own lines in the project's Facts note; the person's lines there are left as they are.
+  const dir = scratch();
+  const v = require('../../electron/core/vault/index.cjs').open({ root: path.join(dir, 'spaces'), profile: path.join(dir, 'profile') });
+  const club = path.join(dir, 'Swim Club');
+  fs.mkdirSync(club, { recursive: true });
+  fs.writeFileSync(path.join(club, '.kea-project.json'), '{"name":"Swim Club"}');
+  const p = v.lines.at(path.join(club, 'Posts'));
+  assert.equal(p.dir, club, 'a folder inside the project is the project’s');
+  v.lines.add(p, [{ text: 'Captions are short and friendly.', category: 'facts' }]);
+  const soc = () => v.lines.all(p).filter((l) => l.id.startsWith('soc-'));
+  assert.equal(v.lines.sync(p, R.PREFIX, notes, 'Social stats'), true);
+  assert.equal(soc().length, 2);
+  assert.equal(soc()[0].cat, 'Facts');
+  assert.equal(soc()[0].src, 'Social stats');
+  assert.ok(v.lines.all(p).some((l) => /Captions are short/.test(l.text)), 'the other notes are kept');
+  // Updated stats replace the line in place; the same stats change nothing.
+  assert.equal(v.lines.sync(p, R.PREFIX, notes, 'Social stats'), false);
+  const more = R.weekNotes(posts.map((x) => (x.platform === 'youtube' ? { ...x, stats: { ...x.stats, views: x.stats.views * 2 } } : x)), now);
+  assert.equal(v.lines.sync(p, R.PREFIX, more, 'Social stats'), true);
+  assert.equal(soc().length, 2, 'replaced, not added');
+  assert.match(soc().find((l) => l.id === 'soc-youtube-2026w50').text, /30k views/);
   // A week that falls out of the window goes.
-  assert.equal(N.parseNotes(R.applyNotes(again, notes.filter((n) => n.id !== 'soc-youtube-2026w50'), 'Swim Club')).facts.filter((f) => f.id.startsWith('soc-')).length, 1);
-  // A new file is in the notes format.
-  assert.equal(N.parseNotes(R.applyNotes('', notes, 'Swim Club')).facts.length, 2);
+  v.lines.sync(p, R.PREFIX, notes.filter((n) => n.id !== 'soc-youtube-2026w50'), 'Social stats');
+  assert.deepEqual(soc().map((l) => l.id), ['soc-instagram-2026w50']);
+  assert.equal(fs.existsSync(path.join(club, '.kea-memory.md')), false, 'no notes file beside the project');
 });
 
 test('the stats poll reads each posted item (respecting its gap), keeps new comments, and writes the week notes', async () => {
@@ -539,8 +539,9 @@ test('the stats poll reads each posted item (respecting its gap), keeps new comm
   const st = await t.s.pollStats(t.folder);
   assert.deepEqual(st.posts[a.id].stats, { views: 1500, likes: 80, comments: 2, watchMinutes: 420 });
   assert.deepEqual(st.posts[a.id].comments.map((c) => [c.id, c.author, c.new]), [['c1', 'Mia', true]]);
-  const md = fs.readFileSync(path.join(t.folder, '.kea-memory.md'), 'utf8');
-  assert.match(md, /YouTube week of .*1\.5k views, 80 likes, 2 comments, 420 min watched/);
+  assert.match(t.notes.at(-1).items[0].text, /YouTube week of .*1\.5k views, 80 likes, 2 comments, 420 min watched/);
+  assert.equal(t.notes.at(-1).folder, t.folder);
+  assert.equal(fs.existsSync(path.join(t.folder, '.kea-memory.md')), false);
   const n = t.net.calls.length;
   await t.s.pollStats(t.folder);
   assert.equal(t.net.calls.length, n, 'read again only after its gap (3 hours while new)');

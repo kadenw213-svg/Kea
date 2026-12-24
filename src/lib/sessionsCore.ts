@@ -159,7 +159,7 @@ export interface StartOptions {
   connectors?: string[];
   /** Only Kea's connections: the person's own and their plugins' MCP servers stay off for this session. */
   onlyKea?: boolean;
-  /** A session in a project folder: the brief Kea gathered for it (projectBrief.ts). */
+  /** A session in a project folder: the brief it was started with. */
   brief?: string;
 }
 

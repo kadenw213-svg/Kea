@@ -85,7 +85,7 @@ const fileHelpers = {
  *   creds: { list(), fresh(name, host) } (credentials.cjs); fetchFn(url, init) for the platforms;
  *   approvals: the phone channel (core/tools/outbox/approvals/index.cjs) or null; user: the real-press tracker; send(channel, payload).
  */
-function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fetch(...a), approvals = null, user = tracker, send = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), platforms = PLATFORMS, log = () => {} }) {
+function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fetch(...a), approvals = null, user = tracker, send = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), platforms = PLATFORMS, log = () => {}, notes = null }) {
   const watchers = new Set();
   const emit = (folder, it) => {
     send('social:changed', { folder });
@@ -520,10 +520,12 @@ function createSocial({ key, device, foldersFile, creds, fetchFn = (...a) => fet
       const posts = items
         .filter((it) => st.posts[it.id]?.stats)
         .map((it) => ({ platform: it.platform, platformName: platforms[it.platform].name, format: it.format, postedAt: it.result.at, caption: it.caption, title: it.title, stats: st.posts[it.id].stats }));
-      const notesPath = path.join(folder, R.NOTES_FILE);
-      const before = readText(notesPath) || '';
-      const after = R.applyNotes(before, R.weekNotes(posts, new Date(t)), path.basename(folder));
-      if (after !== before) writeAtomic(notesPath, after);
+      // (They go into the notes of the project the folder is in: `notes`, the vault's own lines in the app.)
+      try {
+        notes?.(folder, R.weekNotes(posts, new Date(t)));
+      } catch (e) {
+        log(`Social notes: ${e?.message || e}`);
+      }
       emit(folder, null);
     }
     return st;
@@ -598,6 +600,10 @@ function instance(log = () => {}) {
       writeAtomic(devFile, JSON.stringify({ id: device }));
     }
     main = createSocial({
+      notes(folder, items) {
+        const v = require('../../../vault/index.cjs').get();
+        v.lines.sync(v.lines.at(folder), R.PREFIX, items, 'Social stats');
+      },
       key: require('../../outbox/approvals/key.cjs').loadKey(path.join(ud, 'social-key.bin'), safeStorage),
       device,
       foldersFile: path.join(ud, 'social-folders.json'),

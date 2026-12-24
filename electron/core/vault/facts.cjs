@@ -4,7 +4,7 @@
 //   - Ana Ruiz is off Dec 20, 2026 to Jan 3, 2027. <!-- {"id":"k3f9a2","at":"2026-12-11","until":"2027-01-03"} -->
 //
 // About-me, the brief's "Always" lines and the notes folded in from older Keas are made of these (the same line the
-// older notes files used, src/lib/notesCore.ts, so nothing is lost folding them in: id, dates, source and pin stay).
+// older notes files used before Kea 0.205, so nothing is lost folding them in: id, dates, source and pin stay).
 // A line typed by hand with no comment gets its id from its words. One line a thing keeps a change a one-line diff,
 // so sync moves little.
 // No Electron in here.
@@ -15,7 +15,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const META = /\s*<!--\s*(\{.*\})\s*-->\s*$/;
 const HISTORY = 'Earlier versions';
 
-// (The same hash and id shape as notesCore.ts newId, so a line with no id gets the id the older Kea gave it.)
+// (The same hash and id shape as older Keas gave a note, so a line with no id gets the id the older Kea gave it.)
 const hash = (s) => {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);

@@ -10,6 +10,7 @@ const { createVault } = require('./vault.cjs');
 const { createAttached } = require('./attached.cjs');
 const { createFiling } = require('./filing.cjs');
 const { createFold } = require('./fold.cjs');
+const { createLines } = require('./lines.cjs');
 const vaultTools = require('./tools.cjs');
 
 /** This PC's own small record (a JSON file in the profile): read once, written when a value changes. */
@@ -50,6 +51,7 @@ function open(o) {
   const attached = createAttached({ vault, state, fetch: o.fetch, now: o.now, onChange });
   const filing = createFiling({ vault, file: path.join(dir, 'filing.json'), now: o.now, onChange, onFiled: (f) => emit({ type: 'filed', chat: f.chat || '', filing: f }) });
   const fold = createFold({ vault, profile: o.profile, state, log: o.log });
+  const lines = createLines({ vault, now: o.now });
 
   // ----- Which project a chat is in -----
   const chats = () => state.get('chats') || {};
@@ -81,7 +83,7 @@ function open(o) {
       return '';
     }
   }
-  const api = { vault, attached, filing, fold, projectFor };
+  const api = { vault, attached, filing, fold, lines, projectFor };
   const tools = vaultTools.records(api);
   const foldedOnce = new Set();
 
@@ -91,15 +93,19 @@ function open(o) {
     const pid = () => (typeof a.project === 'string' ? a.project : projectFor({}, {}, a.chat));
     const P = () => {
       const p = vault.project(pid());
-      // (A project outside the root, first used: its older notes are folded in then.)
+      // (A project outside the root, first used: its older notes are folded in then, and retired.)
       if (path.isAbsolute(p.id) && !foldedOnce.has(p.id)) {
         foldedOnce.add(p.id);
         try {
           fold.run({ dirs: [p.dir] });
+          // (Nothing reads the older files any more: a copy goes to the profile's backups and they leave the folder.)
+          fold.retire(p.id, o.now ? { now: o.now } : {});
         } catch {}
       }
       return p;
     };
+    // (A tool that works in a folder names the folder: its notes are the notes of the project that folder is in.)
+    const at = () => (typeof a.dir === 'string' && a.dir ? vault.project(lines.at(a.dir).id || '') : P());
     switch (name) {
       case 'projects':
         return vault.projects().map((p) => ({ ...p, notes: vault.notes.list(p).length, attached: attached.list(p).length }));
@@ -163,6 +169,12 @@ function open(o) {
         return vault.memory.remove(a.kind === 'app' ? 'app' : 'site', a.key);
       case 'chat:project':
         return setChat(a.chat, a.project);
+      case 'lines:add':
+        return lines.add(at(), a.notes, String(a.src || ''));
+      case 'lines:read':
+        return lines.read(at(), { query: String(a.query || ''), cap: Number(a.cap) || 600 });
+      case 'lines:forget':
+        return lines.forget(at(), String(a.id || ''));
       case 'fold':
         return fold.run({ dirs: a.dirs, local: a.local, force: a.force === true });
       default:
@@ -221,8 +233,20 @@ function register(ipcMain, o = {}) {
   if (!process.env.KEA_WORKER_JOB)
     setTimeout(() => {
       try {
-        const r = get().fold.run();
+        const v = get();
+        const r = v.fold.run();
         if (r.notes || r.lines) deps.log('vault', `folded in ${r.lines} line${r.lines === 1 ? '' : 's'} and ${r.notes} note${r.notes === 1 ? '' : 's'} from ${r.projects} folder${r.projects === 1 ? '' : 's'}`);
+        // Nothing reads the older notes files any more (Stage 5): once folded in, each is copied into the profile's
+        // backups and removed from its folder.
+        for (const p of v.vault.projects()) {
+          if (!p.id) continue;
+          try {
+            const gone = v.fold.retire(p.id);
+            if (gone.removed.length) deps.log('vault', `${p.name}: the older notes files (${gone.removed.join(', ')}) are in the vault now; a copy is in ${gone.backup}`);
+          } catch (e) {
+            deps.log('vault', `retiring ${p.name}’s older notes failed:`, String(e?.message || e));
+          }
+        }
       } catch (e) {
         deps.log('vault', 'folding the older notes failed:', String(e?.message || e));
       }

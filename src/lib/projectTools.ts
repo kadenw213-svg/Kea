@@ -5,7 +5,8 @@
 //     and errors are the pipeline builder's own tools (pipelines/aiTools.ts: one family for the pipeline open in
 //     Kea and for a pipeline of the folder, named with `pipeline`); schedules on and off;
 //   - the folder's skills (projectSkills.ts): list, read, write and revise (the earlier version is kept);
-//   - the folder's notes (notesCore.ts: categories, a newer note replacing an older one, expiry);
+//   - the project's notes, kept in its vault (electron/core/vault/lines.cjs: categories, a newer note replacing an
+//     older one, expiry);
 //   - the post queue and stats (socialClient.ts): add, list and status. Never approve: only the person approves.
 // Pure apart from what `env` hands in (the files, runs, triggers, the social service), so the tests drive it with a
 // scratch folder.
@@ -17,7 +18,6 @@ import { estimateRun } from '../../packs/pipelines/lib/estimate';
 import { findProblems } from './projectFind';
 import { withPhoneApprovals } from './projectTemplates';
 import { skillDir, skillInfo, skillPath, skillProblems, skillSlug, SKILLS_DIR, SKILL_FILE, versionName, versionsDir } from './projectSkills';
-import * as N from './notesCore';
 import { cleanPost, NOT_YET, type SocialApi } from './socialClient';
 
 export interface FolderFs {
@@ -25,11 +25,30 @@ export interface FolderFs {
   read(path: string): Promise<string | null>;
   write(path: string, text: string): Promise<void>;
 }
+/** One note for the project's notes. */
+export interface NoteIn {
+  text: string;
+  category?: string;
+  until?: string;
+  /** An older note's id (from notes_read), or part of its words. */
+  replaces?: string;
+  pin?: boolean;
+}
+/** The project's notes: one line a thing, in the project's vault (in the app: window.api.vault's lines:* calls). */
+export interface ProjectNotes {
+  /** Keep notes; returns what to say for each. */
+  add(notes: NoteIn[], src: string): Promise<string[]>;
+  /** The current notes as lines (with `query`: the ones that matter for it, within `cap` tokens) and how many there are. */
+  read(query?: string, cap?: number): Promise<{ lines: string[]; total: number }>;
+  /** Take one out by its id; returns its words. */
+  forget(id: string): Promise<string>;
+}
 export interface ProjectEnv {
   folder: string;
-  /** The project's name (for its notes file's heading). */
+  /** The project's name. */
   name?: string;
   fs: FolderFs;
+  notes: ProjectNotes;
   /** A pipeline's kept runs, newest first. */
   runs(path: string): Promise<Execution[]>;
   /** The run going now, if any. */
@@ -131,40 +150,9 @@ async function loadFlow(env: ProjectEnv, path: string): Promise<Flow> {
   return parseFlow(text, path.split(/[\\/]/).pop()!.replace(/\.keaflow$/i, ''));
 }
 
-/** The folder's notes file. */
-export const notesPath = (folder: string) => join(folder, '.kea-memory.md');
-async function loadNotes(env: ProjectEnv): Promise<N.NotesFile> {
-  return N.parseNotes((await env.fs.read(notesPath(env.folder))) || '');
-}
-async function saveNotesFile(env: ProjectEnv, nf: N.NotesFile) {
-  const name = env.name || env.folder.split(/[\\/]/).pop() || 'Project';
-  const text = N.writeNotes(name, N.trim(nf, name));
-  if (text.length > N.NOTES_MAX) throw new Error('The folder’s notes are full. Forget or merge some first (notes_forget).');
-  if ((await env.fs.read(notesPath(env.folder))) === text) return;
-  await env.fs.write(notesPath(env.folder), text);
-}
-/** Write notes into the folder (privacy filter, merging, a newer note replacing an older one). */
-export async function writeNotes(env: ProjectEnv, notes: { text: string; category?: string; until?: string; replaces?: string; pin?: boolean }[], src = 'Claude Code session'): Promise<string[]> {
-  const nf = await loadNotes(env);
-  let facts = nf.facts;
-  const said: string[] = [];
-  for (const n of (Array.isArray(notes) ? notes : []).slice(0, 20)) {
-    const text = N.cleanText(n?.text);
-    if (!text) continue;
-    const why = N.privateReason(text);
-    if (why) {
-      said.push(`Not kept (notes never hold ${why}): ${clip(text, 60)}`);
-      continue;
-    }
-    const until = /^\d{4}-\d{2}-\d{2}$/.test(String(n.until || '')) ? String(n.until) : undefined;
-    // (`replaces`: part of the older note's text, or its id from notes_read.)
-    const byId = n.replaces ? facts.find((f) => !f.old && f.id === String(n.replaces).trim()) : undefined;
-    const r = N.mergeFact(facts, { text, cat: n.category, until, replaces: byId ? byId.text : n.replaces, pin: n.pin === true, src });
-    facts = r.facts;
-    said.push(`${r.how === 'added' ? 'Noted' : r.how === 'replaced' ? `Replaced “${clip(r.replaced!.text, 60)}” with` : r.how === 'updated' ? 'Updated' : 'Already noted'} [${r.fact.cat}] ${r.fact.text} (id ${r.fact.id})`);
-  }
-  if (facts !== nf.facts) await saveNotesFile(env, { ...nf, facts });
-  return said;
+/** Write notes into the project's notes (privacy filter, merging, a newer note replacing an older one). */
+export async function writeNotes(env: ProjectEnv, notes: NoteIn[], src = 'Claude Code session'): Promise<string[]> {
+  return env.notes.add(Array.isArray(notes) ? notes : [], src);
 }
 
 /** Write a skill into the folder, keeping the version it replaces. Returns what to say. */
@@ -250,7 +238,7 @@ export function changesOf(input: Record<string, any>): Change[] {
   });
 }
 /** Notes as a session may send them: the list, or one note's fields at the top, `note` for `text`. */
-export function notesOf(input: Record<string, any>): { text: string; category?: string; until?: string; replaces?: string; pin?: boolean }[] {
+export function notesOf(input: Record<string, any>): NoteIn[] {
   let n: any = input?.notes;
   if (typeof n === 'string') {
     try {
@@ -431,14 +419,9 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
       description: 'The project folder’s notes (what Kea and earlier sessions learned: people and availability, decisions, design, preferences, facts). With `query`, only the ones that matter for it (within about 600 tokens); without, all current ones.',
       input_schema: { type: 'object', properties: { query: { type: 'string' } } },
       async run({ query }) {
-        const nf = await loadNotes(env);
-        const cands: N.Candidate[] = nf.facts.map((fact) => ({ fact, scope: 'project', where: 'folder' }));
-        if (String(query || '').trim()) {
-          const picked = N.pickNotes(cands, String(query), { cap: 600 });
-          return picked.length ? picked.map((p) => `${p.line} (id ${p.fact.id})`).join('\n') : 'No notes match that.';
-        }
-        const live = cands.filter((c) => N.isActive(c.fact));
-        return live.length ? live.map((c) => `${N.noteLine(c)} (id ${c.fact.id}${c.fact.pin ? ', pinned' : ''})`).join('\n') : 'No notes yet.';
+        const q = String(query || '').trim();
+        const r = await env.notes.read(q, 600);
+        return r.lines.length ? r.lines.join('\n') : q ? 'No notes match that.' : 'No notes yet.';
       }
     },
     {
@@ -460,11 +443,7 @@ export function projectToolDefs(env: ProjectEnv): AssistantTool[] {
       description: 'Remove one of the folder’s notes by its id (from notes_read), when it is wrong. A note that’s only out of date is better replaced with notes_write and `replaces`.',
       input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
       async run({ id }) {
-        const nf = await loadNotes(env);
-        const f = nf.facts.find((x) => x.id === String(id));
-        if (!f) throw new Error(`No note with id ${id}.`);
-        await saveNotesFile(env, { ...nf, facts: nf.facts.filter((x) => x !== f) });
-        return `Forgot: ${f.text}`;
+        return `Forgot: ${await env.notes.forget(String(id))}`;
       }
     },
     {

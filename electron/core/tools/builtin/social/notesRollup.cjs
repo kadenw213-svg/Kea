@@ -2,13 +2,12 @@
 // note per platform per week (posts, views, likes, comments, the best post and what it was about), never one per post.
 // Notes older than ROLLUP_WEEKS go, so a busy account keeps about 8 lines per platform.
 //
-// The folder's notes are `.kea-memory.md` (Kea 0.161, src/lib/notesCore.ts): Markdown, one note per line with its
-// metadata in a comment. This writes only its own lines (ids "soc-<platform>-<year>w<week>"), under "Facts", in the
-// same format notesCore.ts reads and writes, and leaves every other line as it was.
+// They are lines of the project's vault (electron/core/vault/lines.cjs `sync`): Kea's own, with fixed ids
+// ("soc-<platform>-<year>w<week>"), in the Facts note. This file only works out what the lines say.
 'use strict';
 
 const ROLLUP_WEEKS = 8;
-const NOTES_FILE = '.kea-memory.md';
+const PREFIX = 'soc-';
 
 /** ISO week of a date: { year, week, key: "2026w50", monday: "2026-12-07" }. */
 function isoWeek(d) {
@@ -56,61 +55,9 @@ function weekNotes(posts, now = new Date()) {
       `${p.platformName} week of ${w.monday}: ${list.length} post${list.length === 1 ? '' : 's'} (${formats})` +
       `${views ? `, ${fmt(views)} views` : ''}, ${fmt(likes)} likes, ${fmt(comments)} comments${shares ? `, ${fmt(shares)} shares` : ''}${watch ? `, ${fmt(watch)} min watched` : ''}${rate}` +
       `${list.length > 1 && best ? `; best: “${short(best.title || best.caption)}” (${fmt(best.stats.views || best.stats.likes || 0)} ${best.stats.views ? 'views' : 'likes'})` : ''}.`;
-    out.push({ id: `soc-${p.platform}-${w.key}`.slice(0, 24), text: text.slice(0, 300), at: now.toISOString().slice(0, 10) });
+    out.push({ id: `${PREFIX}${p.platform}-${w.key}`.slice(0, 24), text: text.slice(0, 300), at: now.toISOString().slice(0, 10) });
   }
   return out;
 }
 
-const META = /\s*<!--\s*(\{.*\})\s*-->\s*$/;
-const idOf = (line) => {
-  const m = META.exec(line);
-  if (!m) return '';
-  try {
-    return String(JSON.parse(m[1]).id || '');
-  } catch {
-    return '';
-  }
-};
-
-/**
- * The notes file with the week notes put in: a note with the same id is replaced in place, a new one goes at the end
- * of "## Facts", and Kea's own social notes that are no longer in `notes` (older than the window) are removed.
- * Returns the same text when nothing changed. `name`: the folder's name, for a new file's heading.
- */
-function applyNotes(md, notes, name = '') {
-  const want = new Map(notes.map((n) => [n.id, n]));
-  const line = (n) => `- ${n.text} <!-- ${JSON.stringify({ id: n.id, at: n.at, src: 'Social stats' })} -->`;
-  const text = String(md || '');
-  let lines = text
-    ? text.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n')
-    : [`# What Kea remembers${name ? ` about ${name}` : ''}`, '', 'Kea keeps these notes from your conversations and gives its AI only the ones a question needs. Edit, move or delete anything (in Kea, or here: one note per line).'];
-  const seen = new Set();
-  let history = false;
-  lines = lines.flatMap((l) => {
-    const h = /^##\s+(.+?)\s*$/.exec(l);
-    if (h) history = h[1].trim().toLowerCase() === 'earlier versions';
-    const id = !history && /^\s*[-*]\s+/.test(l) ? idOf(l) : '';
-    if (!id.startsWith('soc-')) return [l];
-    if (!want.has(id)) return [];
-    seen.add(id);
-    return [line(want.get(id))];
-  });
-  const fresh = notes.filter((n) => !seen.has(n.id));
-  if (fresh.length) {
-    let i = lines.findIndex((l) => /^##\s+Facts\s*$/i.test(l));
-    if (i < 0) {
-      const hist = lines.findIndex((l) => /^##\s+Earlier versions\s*$/i.test(l));
-      const at = hist < 0 ? lines.length : hist;
-      lines.splice(at, 0, ...(at > 0 && lines[at - 1] !== '' ? [''] : []), '## Facts', ...(hist < 0 ? [] : ['']));
-      i = lines.findIndex((l) => /^##\s+Facts\s*$/i.test(l));
-    }
-    let end = i + 1;
-    while (end < lines.length && !/^##\s+/.test(lines[end])) end++;
-    while (end > i + 1 && lines[end - 1] === '') end--;
-    lines.splice(end, 0, ...fresh.map(line));
-  }
-  const out = `${lines.join('\n')}\n`;
-  return out === text ? text : out;
-}
-
-module.exports = { weekNotes, applyNotes, isoWeek, ROLLUP_WEEKS, NOTES_FILE };
+module.exports = { weekNotes, isoWeek, ROLLUP_WEEKS, PREFIX };

@@ -129,9 +129,6 @@ test('memory: the tail is taken out of the answer, and over the cap the settled 
   const t = P.trimMemory(big, 2000);
   assert.ok(t.entries.some((e) => e.section === 'Goal'));
   assert.ok(t.entries.length < big.entries.length);
-  // (Streaming: the chat never shows the block.)
-  const N = read('src/lib/notesCore.ts');
-  assert.match(N, /splitPlanTail\(t\.replace\(BLOCK, ''\)\)\.clean/);
 });
 
 test('research: a run is the core’s research job on any engine; nothing is written beside the pipeline', () => {

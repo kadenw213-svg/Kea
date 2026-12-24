@@ -18,7 +18,6 @@ import { missingForTrends, PLATFORMS, trendSkill, trendSources, type Platform, t
 import { skillPath, skillProblems, skillSlug, SKILLS_DIR } from './projectSkills';
 import type { Flow } from '../../packs/pipelines/lib/types';
 import { specOf } from '../../packs/pipelines/lib/specs';
-import type { Incoming } from './notesCore';
 
 export interface SocialAnswers {
   niche: string;
@@ -67,6 +66,14 @@ export function cadenceSlots(c: string): string {
 /** The project's description, as the folder and every session read it. */
 export function socialDescription(a: SocialAnswers): string {
   return `Social media for ${a.niche} on ${a.platforms.map(platLabel).join(', ')}. Voice: ${a.voice}. Posting: ${a.cadence}. Kea finds what's rising every morning, makes short videos from the best ideas, puts them in the post queue for approval, and reviews the numbers every Monday.`.slice(0, 600);
+}
+
+/** A note a project starts with. */
+export interface Incoming {
+  text: string;
+  cat?: string;
+  until?: string;
+  pin?: boolean;
 }
 
 /** The notes the folder starts with (the voice, audience, do and don't, cadence, accounts to watch). */
