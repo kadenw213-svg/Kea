@@ -113,12 +113,15 @@ export const assistant: Section = {
       default: true,
       help: 'When the AI can’t do something you asked, gets something wrong, or something in Kea seems broken, it can send Kea’s developer a short note about that request so it gets fixed. The note says what was asked and what went wrong, never your name, account, files or what you wrote; emails, links, file paths and numbers are taken out before it’s sent. Notes the AI writes show in the chat. Kea also sends one by itself, in the background, when a request ends in an error, a tool keeps failing, or the AI says it can’t do what you asked (on your own Claude plan: only the kind of problem and the tools’ names, no words from the chat).'
     },
+    // (Its switch is in Settings → Connections, beside the list of what Kea couldn't do (components/connections/
+    // Limits.tsx): declared here for its default, never drawn here.)
     {
       key: 'assistant.gapReports',
       label: 'Share what Kea couldn’t do with Kea’s developer',
       type: 'toggle',
       default: false,
       advanced: true,
+      when: () => false,
       help: 'When a request ends with the AI unable to do it, Kea keeps a note of what was missing (a tool, a connection, access) on this PC. On: the note is also sent to Kea’s developer so the missing piece gets built, with emails, links, file paths, numbers and names of open files taken out. Off: it stays on this PC.'
     },
     { key: 'assistant.placeholderComments', label: 'Turn placeholders the AI leaves into margin comments', type: 'toggle', default: true, advanced: true, help: 'Things like “[insert source]” or “TODO” that the AI adds get a comment saying what’s still needed. Placeholders you typed yourself are left alone.' },

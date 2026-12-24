@@ -148,48 +148,6 @@ button {
 .workspace.is-split .pane.focused {
   outline-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
-.split-divider {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 6px;
-  cursor: col-resize;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.split-divider::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 2px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--border);
-  transition: background 0.15s;
-}
-.split-divider:hover::before {
-  background: var(--accent);
-}
-.split-close {
-  position: relative;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-2);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s;
-}
-.split-divider:hover .split-close {
-  opacity: 1;
-}
 body.col-resizing,
 body.col-resizing * {
   cursor: col-resize !important;
@@ -197,21 +155,6 @@ body.col-resizing * {
 }
 
 /* ---------- Title bar & tabs ---------- */
-.titlebar {
-  height: var(--titlebar-h);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-left: 12px;
-  padding-right: 150px; /* room for Windows caption buttons */
-  background: var(--pane);
-  -webkit-app-region: drag;
-  flex-shrink: 0;
-}
-.titlebar.mac {
-  padding-left: 84px;
-  padding-right: 12px;
-}
 .brand {
   -webkit-app-region: no-drag;
   position: relative;
@@ -228,17 +171,6 @@ body.col-resizing * {
   font-size: 13px;
   color: var(--text-2);
   padding-right: 6px;
-}
-.brand-mark {
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius);
-  background: linear-gradient(135deg, #a8c7fa 0%, #7cacf8 45%, #c58af9 100%);
-  display: grid;
-  place-items: center;
-  color: #0b1d3a;
-  font-weight: 700;
-  font-size: 12px;
 }
 .tabs {
   display: flex;
@@ -277,10 +209,6 @@ body.col-resizing * {
   color: var(--text);
 }
 /* The other half of a split view. */
-.tab.split-other {
-  background: color-mix(in srgb, var(--surface-3) 55%, transparent);
-  color: var(--text);
-}
 .tab-label {
   white-space: nowrap;
   overflow: hidden;
@@ -611,10 +539,6 @@ textarea.input {
   padding: 4px;
   min-width: 180px;
   animation: pop 0.12s ease-out;
-}
-html.bg-acrylic .popover,
-html.bg-acrylic .dialog {
-  backdrop-filter: blur(30px) saturate(1.2);
 }
 /* Transform-only animations: content stays visible even if the clock is paused. */
 @keyframes pop {
@@ -1005,8 +929,6 @@ html.bg-acrylic .dialog {
 .btn,
 .icon-btn,
 .menu-item,
-.start-thumb,
-.recent-item,
 .thumb {
   transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -1040,10 +962,6 @@ html.bg-acrylic .dialog {
 /* Narrow windows (ToolbarFit): the AI button shrinks to an icon first, then tools tuck behind ». */
 .toolbar [data-tb-hidden] {
   display: none !important;
-}
-.toolbar[data-tb-compact] .ai-toolbar-btn {
-  font-size: 0;
-  gap: 0;
 }
 .toolbar[data-tb-open] {
   height: auto;
@@ -1172,9 +1090,6 @@ html.bg-acrylic .dialog {
 /* ---------- Element sizes (Settings → Appearance → advanced) ---------- */
 .toolbar {
   zoom: var(--tb-zoom, 1);
-}
-.titlebar {
-  zoom: var(--tab-zoom, 1);
 }
 .popover .menu-item,
 .popover .menu-title {
@@ -1370,22 +1285,11 @@ html.has-bg body {
   inset: 0;
   background: var(--scrim);
 }
-/* Frosted panels and menus (acrylic): the backdrop blurred behind them. */
-html.bg-acrylic .acrylic {
-  backdrop-filter: blur(24px) saturate(1.2);
-}
-html.bg-acrylic .titlebar,
-html.bg-acrylic .sch-nav {
-  backdrop-filter: blur(24px) saturate(1.2);
-}
 
 /* ---------- Fluent touches shared by every screen (Kea 0.98) ---------- */
 /* Toolbars are panes (frosted over the backdrop). */
 .toolbar {
   background: var(--pane);
-}
-html.bg-acrylic .toolbar {
-  backdrop-filter: blur(24px) saturate(1.2);
 }
 /* The selected item in a side list: a short accent bar on its left and a soft fill (Fluent's navigation view). */
 html .sch-link.on,
@@ -1410,8 +1314,7 @@ html .src.on::before {
 }
 /* Empty states and drop areas (dashed boxes) sit on a card, never straight on the backdrop. */
 html.has-bg .sch-empty,
-html.has-bg .recent-empty,
-html.has-bg .empty-box {
+html.has-bg .recent-empty {
   background: var(--card);
 }
 

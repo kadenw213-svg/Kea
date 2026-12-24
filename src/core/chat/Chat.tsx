@@ -17,6 +17,7 @@ import { uid } from '../../lib/util';
 import { useAiProvider, useEngineChoice } from '../account/plusUi';
 import { PackSlot } from '../packs/PackSlot';
 import { openBar } from '../vault/bar';
+import { under, useSpaces, useWorkspace, workspaceOf } from '../../lib/spaces';
 import { useAssistant, emptyChat, draftOf, setDraft, setFocus, patchChat } from './store';
 import { EnginePicker } from './EnginePicker';
 import { RateAnswer } from './RateAnswer';
@@ -35,6 +36,10 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
   const tab = useTabs((s) => s.tabs.find((t) => t.id === tabId));
   const chat = useAssistant((s) => s.chats[tabId]) || emptyChat();
   const hooks = editorRegistry.get(tabId)?.ai;
+  // The workspace a file is in ('school', 'work', 'custom'; '' in none): a file not saved yet is in the picked one.
+  const picked = useWorkspace();
+  const spaces = useSpaces((s) => s.spaces);
+  const fileSpace = tab?.path ? workspaceOf(spaces.find((sp) => under(tab.path, sp.dir)) || null).kind.replace('everything', '') : picked.kind.replace('everything', '');
   // Each chat has its own unsent message.
   const input = useAssistant((s) => s.drafts[tabId]) ?? draftOf(tabId);
   const setInput = (v: string) => setDraft(tabId, v);
@@ -243,8 +248,9 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
             </div>
           </div>
           <div className="chat-composer">
-            {/* (A pack's own strip for this file: School's "Choose the assignment".) */}
-            {!page && <PackSlot name="chat.strip" tabId={tabId} kind={tab?.kind} />}
+            {/* (A pack's own strip for this file, told which workspace the file is in: School's "Choose the
+                assignment" shows only for School's files.) */}
+            {!page && <PackSlot name="chat.strip" tabId={tabId} kind={tab?.kind} workspace={fileSpace} />}
             <div className="chat-box" onClick={(e) => e.target === e.currentTarget && boxRef.current?.focus()}>
               {pending.length > 0 && (
                 <div className="as-pending">

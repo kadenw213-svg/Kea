@@ -24,7 +24,6 @@ html body {
 }
 
 /* ---------- Glass: every panel and card ---------- */
-html .dcard,
 html .st-stream-card,
 html .acct-card,
 html .about-card,
@@ -33,7 +32,6 @@ html .cls-head,
 html .wk,
 html .cal-grid,
 html .files-area,
-html .ai-inner,
 html .st-player-body > .st-side,
 html .sch-nav {
   border: 1px solid var(--glass-line);
@@ -41,19 +39,6 @@ html .sch-nav {
   border-radius: var(--radius-lg);
   background: var(--glass-sheen), var(--card);
   box-shadow: none;
-}
-html.bg-acrylic .dcard,
-html.bg-acrylic .st-stream-card,
-html.bg-acrylic .cls-head,
-html.bg-acrylic .wk,
-html.bg-acrylic .cal-grid,
-html.bg-acrylic .files-area,
-html.bg-acrylic .ai-inner,
-html.bg-acrylic .st-player-body > .st-side,
-html.bg-acrylic .sch-nav,
-html.bg-acrylic .st-player-head,
-html.bg-acrylic .toolbar {
-  backdrop-filter: var(--glass-blur);
 }
 
 /* ---------- Controls: small, square, quiet ---------- */
@@ -114,17 +99,6 @@ html .search-box {
 }
 
 /* ---------- The shell: title bar with file tabs, the navigation rail ---------- */
-html .titlebar {
-  padding-left: 0;
-  gap: 2px;
-  background: transparent;
-}
-html .titlebar > :first-child {
-  width: var(--rail-w);
-  display: flex;
-  justify-content: center;
-  flex: 0 0 auto;
-}
 html .brand {
   margin: 0;
   padding: 6px;
@@ -214,37 +188,6 @@ html .rail-label {
   font-weight: 500;
 }
 /* The space picker (Kea 0.184): the space's name, cut short in the narrow rail; a line under it sets it apart. */
-html .rail-space {
-  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
-  margin-bottom: 4px;
-}
-html .rail-space-name {
-  max-width: calc(var(--rail-w) - 8px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html .menu-gap {
-  display: inline-block;
-  width: 16px;
-}
-html .rail-fill {
-  flex: 1;
-}
-html .rail-badge {
-  position: absolute;
-  top: 5px;
-  left: 33px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 4px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 9.5px;
-  line-height: 15px;
-  font-weight: 700;
-  text-align: center;
-}
 html .rail-account .update-dot {
   top: 6px;
   right: 16px;
@@ -252,13 +195,8 @@ html .rail-account .update-dot {
 html .rail-item.waits {
   opacity: 0.6;
 }
-html .workspace-row > .workspace {
-  border-top: 1px solid var(--glass-line);
-  border-left: 1px solid var(--glass-line);
-}
 
 /* ---------- Headings: sentence case, small, a hairline rule after them ---------- */
-html .section-head h2,
 html .src-head,
 html .sch-head,
 html .sch-h2,
@@ -266,12 +204,9 @@ html .tb-h,
 html .hs-group-head,
 html .cls-dates-label,
 html .sgroup-title,
-html .cp-group,
 html .sstart-sec,
 html .as-pick-group,
-html .fc-side,
 html .opt-label,
-html .today-label,
 html .ve-section-title,
 html .ve-insp-section-head,
 html .fm-title,
@@ -282,129 +217,20 @@ html .ex-label {
   font: var(--t-body-strong);
   color: var(--text-2);
 }
-html .section-head {
-  align-items: center;
-  margin-bottom: 10px;
-}
-html .section-head::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg, var(--glass-line), transparent);
-}
-html .section-head h2 {
-  color: var(--text);
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
-}
 
 /* ---------- Home ---------- */
 html .home-inner {
   max-width: 1200px;
   padding: 0 36px 56px;
 }
-html .home-head {
-  padding: 44px 0 26px;
-  margin: 0;
-}
-html .home .home-title {
-  font: var(--t-display);
-  font-weight: 300;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.4);
-}
-html[data-theme='light'] .home .home-title,
-html[data-theme='light'] .home-head .home-sub,
-html[data-theme='light'] .section-head h2 {
-  text-shadow: 0 1px 10px rgba(255, 255, 255, 0.7);
-}
-html .home-head .home-sub {
-  margin-top: 2px;
-  font-size: 14px;
-  color: var(--text-2);
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
-}
-html .dash,
-html .dash-main,
-html .dash-side {
+html .dash {
   gap: 14px;
 }
 html .dash {
   margin-bottom: 28px;
 }
-html .dcard {
-  padding: 12px 6px 6px;
-}
-html .dcard-head {
-  padding: 0 10px 8px;
-}
-html .dcard-head h3 {
-  font: var(--t-subtitle);
-  font-size: 14px;
-}
-html .dcard-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-lg);
-  background: transparent;
-}
-html .home section.home-create,
 html .home section.home-docs {
   margin-bottom: 28px;
-}
-/* Create: one slim row of icon-and-label buttons on a glass strip. */
-html .create-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
-  width: fit-content;
-  max-width: 100%;
-  border: 1px solid var(--glass-line);
-  border-top-color: var(--glass-top);
-  background: var(--glass-sheen), var(--card);
-}
-html.bg-acrylic .create-bar {
-  backdrop-filter: var(--glass-blur);
-}
-html .create-bar > span {
-  display: flex;
-}
-html .create-btn,
-html .create-btn.quiet {
-  height: 34px;
-  min-height: 0;
-  padding: 0 14px 0 10px;
-  gap: 8px;
-  border: none;
-  border-right: 1px solid var(--glass-line);
-  border-radius: var(--radius);
-  background: transparent;
-  box-shadow: none;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
-  transform: none;
-}
-html .create-bar > :last-child,
-html .create-bar > :last-child > .create-btn {
-  border-right: none;
-}
-html .create-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
-  transform: none;
-}
-html .create-ic {
-  width: 18px;
-  height: 18px;
-  border-radius: var(--radius);
-  background: transparent;
-}
-html .create-ic svg,
-html .create-btn.quiet > svg:first-child {
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  background: transparent;
 }
 /* Files: one glass panel; its places down the left inside it. */
 html .files-area {
@@ -466,11 +292,6 @@ html .sch-nav {
   width: 240px;
   padding: 16px 0 10px;
   border-width: 0 1px 0 0;
-}
-html .sch-nav-title {
-  font: var(--t-title);
-  font-weight: 300;
-  padding: 0 18px 12px;
 }
 html .sch-link {
   min-height: 32px;
@@ -583,18 +404,8 @@ html .about-card {
   padding: 14px 16px;
   margin-bottom: 10px;
 }
-html .about-credits {
-  margin: 6px 0 0;
-  padding-left: 18px;
-  color: var(--text-2);
-  font-size: 12.5px;
-  line-height: 20px;
-}
 
 /* ---------- The Claude panel ---------- */
-html .ai-inner {
-  border-width: 0 0 0 1px;
-}
 html .ai-composer {
   margin: 6px 8px 8px;
   border: 1px solid var(--glass-line);
@@ -671,8 +482,7 @@ html[data-theme='dark']:not([data-palette='black']) .sheet-editor {
 }
 /* PDF and textbook pages on dark: inverted a little less (white paper becomes #242424, not #1a1a1a). */
 html[data-theme='dark']:not([data-palette='black']) .pdf-canvas.dark,
-html[data-theme='dark']:not([data-palette='black']) .pdf-scroll.dark .text-ann.cover,
-html[data-theme='dark']:not([data-palette='black']) .st-reading-pages.dark .rp-page {
+html[data-theme='dark']:not([data-palette='black']) .pdf-scroll.dark .text-ann.cover {
   filter: invert(0.86) hue-rotate(180deg);
 }
 html[data-theme='dark']:not([data-palette='black']) .pdf-scroll.dark .pdf-page {
@@ -702,8 +512,6 @@ html[data-theme='light'] .ph-stage {
 /* ---------- Leftover rounding ---------- */
 html .seg-toggle,
 html .seg-toggle button,
-html .ai-sidebar .seg,
-html .hub-tabs .chip,
 html .hub-count,
 html .ml-count,
 html .cls-go-btn,
@@ -750,12 +558,6 @@ html .welcome-card {
   border-top-color: var(--glass-top);
   background: var(--glass-sheen), var(--card);
   box-shadow: none;
-}
-html.bg-acrylic .needs-online,
-html.bg-acrylic .grade-big,
-html.bg-acrylic .welcome-card,
-html.bg-acrylic .cls-go-btn {
-  backdrop-filter: var(--glass-blur);
 }
 html .grade-big:hover,
 html .welcome-card:hover {
@@ -810,9 +612,6 @@ html .welcome h1 {
   font: var(--t-title);
   font-weight: 400;
 }
-html .welcome-go {
-  min-width: 160px;
-}
 
 /* ---------- Settings: a normal-size search box, rows of one height ---------- */
 html .sstart-hero h2 {
@@ -861,22 +660,11 @@ html .wk-dow.today b {
   color: var(--on-accent);
 }
 
-/* ---------- Background photo credits (Settings → Help & about) ---------- */
-html .about-credits-head {
-  margin: 10px 0 0;
-  font: var(--t-body-strong);
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
 /* ---------- Status bars: a slim pane, so their small text never sits on a bright photo ---------- */
 html.has-bg .statusbar {
   background: var(--glass-sheen), var(--pane);
   border-top: 1px solid var(--glass-line);
   color: var(--text-2);
-}
-html.bg-acrylic .statusbar {
-  backdrop-filter: var(--glass-blur);
 }
 /* Light themes over bright daytime photos: the rail's quieter labels need a step more contrast. */
 html[data-theme='light'] .rail-item {
@@ -891,27 +679,8 @@ html[data-theme='light'] .rail-item:hover {
 html.has-bg .sch-sub {
   color: var(--text-2);
 }
-html.bg-acrylic .sch-empty {
-  backdrop-filter: var(--glass-blur);
-}
 
 /* ---------- Workspaces (Kea 0.192): the rail's workspaces, and the bar on top of a workspace's pages ---------- */
-html .rail-ws-name {
-  max-width: calc(var(--rail-w) - 8px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-html .rail-new {
-  min-height: 30px;
-  color: var(--text-3);
-}
-html .rail-sep {
-  width: 28px;
-  height: 1px;
-  margin: 4px 0;
-  background: var(--line, rgba(255, 255, 255, 0.1));
-}
 html .ws-frame {
   display: flex;
   flex-direction: column;
@@ -940,9 +709,6 @@ html .ws-bar {
   background: var(--glass-sheen, transparent);
 }
 /* (Glass only with See-through panels on, like every other glass surface.) */
-html.bg-acrylic .ws-bar {
-  backdrop-filter: blur(10px);
-}
 html .ws-tabs {
   display: flex;
   align-items: stretch;

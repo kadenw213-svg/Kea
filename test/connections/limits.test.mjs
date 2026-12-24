@@ -24,7 +24,8 @@ test('Connections has the limits, the saved tools and the gaps, each only when t
   assert.match(s, /\(t\.state === 'failed' \|\| t\.state === 'untested'\) && \(/);
   assert.match(s, /api\.openPath\(t\.folder\)/);
   assert.match(s, /if \(!\(await confirmDanger\(`Remove “\$\{t\.title \|\| t\.id\}”\?`/);
-  // The gaps: removable, and whether they are shared (the same setting as Settings → AI → Advanced).
+  // The gaps: removable, and whether they are shared. The one switch for it is here: Settings → AI doesn't draw it.
+  assert.match(fs.readFileSync(new URL('../../src/core/settings/sections/assistant.ts', import.meta.url), 'utf8'), /key: 'assistant\.gapReports',[^}]*when: \(\) => false/);
   assert.match(s, /gapsApi\.remove\(g\.id\)/);
   assert.match(s, /set\(\{ 'assistant\.gapReports': !share \}\)/);
 });
