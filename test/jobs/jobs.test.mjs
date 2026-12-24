@@ -261,8 +261,20 @@ test('a job’s question is asked in its parent chat and the answer goes back; w
   const late = s.jobs.ask(`job:${j.id}`, { question: 'Who gets the response sheet?' });
   assert.match(await late, /^No answer yet\. Go on with what doesn’t depend on it/);
   assert.equal(s.jobs.get(j.id).waiting, true, 'the question stays open in the chat');
+  // Nothing else to do: it asks the same question again and keeps waiting. The person isn't asked twice.
+  const before = s.events.length;
+  const again = s.jobs.ask(`job:${j.id}`, { question: 'Who gets the response sheet?' });
+  assert.equal(s.events.length, before, 'no second question in the chat');
+  assert.match(await again, /^No answer yet\./);
+  const third = s.jobs.ask(`job:${j.id}`, { question: 'Who gets the response sheet?' });
   assert.equal(s.jobs.answer(j.id, 'Dana'), true, 'answered in the window');
-  assert.deepEqual(run.sent, ['[From the person, through the chat] Your question “Who gets the response sheet?” was answered: Dana']);
+  assert.equal(await third, 'The person answered: Dana');
+  assert.deepEqual(run.sent, [], 'it was waiting: the answer is the tool’s result');
+  // Not waiting when the answer comes: it reaches the job as a message.
+  const fourth = s.jobs.ask(`job:${j.id}`, { question: 'And who checks it?' });
+  assert.match(await fourth, /^No answer yet\./);
+  assert.equal(s.jobs.answer(j.id, 'Sam'), true);
+  assert.deepEqual(run.sent, ['[From the person, through the chat] Your question “And who checks it?” was answered: Sam']);
   assert.equal(s.jobs.answer(j.id, 'again'), false, 'nothing open to answer');
 
   // Not a job's chat, or no question.

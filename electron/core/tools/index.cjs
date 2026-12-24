@@ -13,6 +13,10 @@ const windowHost = require('./windowHost.cjs');
 
 let deps = { getWindow: () => null, log: () => {} };
 const asks = new Map(); // askId -> { resolve, timer, sender }
+// Waits for the person that answered "not yet": chat, tool and input -> { callId, chat, p } (see call()).
+const held = new Map();
+const STILL_WAITING = 'The person hasn’t answered yet; it is still open in the chat. Nothing is wrong: make the same call again, with the same input, to keep waiting.';
+let personWaitMs = 4 * 60000;
 const running = new Map(); // callId -> { chat, scope }
 const ASK_MS = 25 * 60_000;
 
@@ -123,14 +127,31 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
       return done(out && typeof out === 'object' ? { ok: out.ok !== false, text: out.text, image: out.image, undo: out.undo } : { ok: true, text: String(out ?? 'Done.') });
     }
     if (record.host === 'window') {
-      running.set(callId, { chat, approve });
-      try {
-        // (ask_person, a sign-in card, a hand-over to the person: the wait is the person's, not a stuck tool.)
-        const out = await windowHost.request('call', { callId, scope, name: record.id, input: args, chat }, { waitsForPerson: record.tags.includes('person') });
-        return done(out || { ok: false, text: 'The editor gave no answer.' });
-      } finally {
-        running.delete(callId);
+      // (ask_person, a sign-in card, a hand-over to the person: the wait is the person's, not a stuck tool. But an
+      // engine ends a tool call that stays silent too long (Claude Code: about 300 seconds, whatever its timeout is set
+      // to), so the wait answers "not yet" before that and the same call made again goes on waiting for the same card.)
+      const person = record.tags.includes('person');
+      const key = person ? `${chat}\n${record.id}\n${JSON.stringify(args)}` : '';
+      let h = key ? held.get(key) : null;
+      if (!h) {
+        running.set(callId, { chat, approve });
+        h = {
+          callId,
+          chat,
+          p: windowHost
+            .request('call', { callId, scope, name: record.id, input: args, chat }, { waitsForPerson: person })
+            .then((v) => ({ v }), (e) => ({ e }))
+            .finally(() => running.delete(callId))
+        };
+        if (key) held.set(key, h);
       }
+      let timer;
+      const r = await Promise.race([h.p, ...(key ? [new Promise((res) => (timer = setTimeout(() => res(null), personWaitMs)))] : [])]);
+      clearTimeout(timer);
+      if (!r) return done({ ok: true, text: STILL_WAITING });
+      if (key && held.get(key) === h) held.delete(key);
+      if (r.e) throw r.e;
+      return done(r.v || { ok: false, text: 'The editor gave no answer.' });
     }
     return done({ ok: false, text: `“${record.id}” runs in a ${record.host} host, which this Kea doesn’t have yet.` });
   } catch (e) {
@@ -140,6 +161,14 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
 
 /** Stop a call that is running in the window. */
 const stop = (callId) => windowHost.stop(callId);
+/** A chat's run ended: a question to the person that nothing waits for any more is closed in the window. */
+function release(chat) {
+  for (const [key, h] of held) {
+    if (h.chat !== chat) continue;
+    held.delete(key);
+    windowHost.stop(h.callId);
+  }
+}
 
 /** The families that run in the main process (builtin/families.cjs). */
 function addBuiltins() {
@@ -151,6 +180,7 @@ function register(ipcMain, o) {
   const { handleApp } = require('../ipc/ipcGuard.cjs');
   windowHost.register(ipcMain, { getWindow: deps.getWindow, wakeWindow: deps.wakeWindow });
   addBuiltins();
+  require('../engine/adapter.cjs').hook({ after: (_id, spec) => release(String((spec && spec.chat) || '')) });
 
   handleApp(ipcMain, 'tools:list', async (_e, scope, opts) => (await list(scope || {}, opts || {})).map(plain));
   handleApp(ipcMain, 'tools:find', async (_e, scope, query) => (await find(scope || {}, String(query || ''))).map(plain));
@@ -179,4 +209,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };

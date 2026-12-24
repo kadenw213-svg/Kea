@@ -67,6 +67,45 @@ test('the gate: a job’s question is asked in the chat that started it, naming 
   tools.setJobs({ parentOf: () => '', saidFor: () => '', titleOf: () => '' });
 });
 
+test('a wait for the person answers “not yet” before the engine’s silent-tool limit; the same call again waits for the same card', async () => {
+  const sent = [];
+  const stopped = [];
+  let answer;
+  const realRequest = tools.windowHost.request;
+  const realStop = tools.windowHost.stop;
+  tools.windowHost.request = async (kind, payload) => {
+    if (kind === 'list') return { tools: [{ id: 'ask_person', title: 'Ask', description: 'Ask the person.', host: 'window', effect: 'read', tags: ['person'], input_schema: { type: 'object', properties: { question: { type: 'string' } } } }] };
+    sent.push(payload);
+    return new Promise((r) => (answer = r));
+  };
+  tools.windowHost.stop = (id) => stopped.push(id);
+  tools._test.setPersonWait(30);
+  try {
+    const first = await tools.call({ tab: 'tab-ask' }, 'ask_person', { question: 'Which month?' }, { chat: 'tab-ask' });
+    assert.equal(first.ok, true, first.text);
+    assert.match(first.text, /hasn’t answered yet.*make the same call again/);
+    const second = await tools.call({ tab: 'tab-ask' }, 'ask_person', { question: 'Which month?' }, { chat: 'tab-ask' });
+    assert.match(second.text, /hasn’t answered yet/);
+    assert.equal(sent.length, 1, 'one card in the chat, however often it is waited for');
+    const third = tools.call({ tab: 'tab-ask' }, 'ask_person', { question: 'Which month?' }, { chat: 'tab-ask' });
+    answer({ ok: true, text: 'The person answered: February' });
+    assert.deepEqual(await third, { ok: true, text: 'The person answered: February' });
+    // Asked again after the answer: a new card.
+    const again = await tools.call({ tab: 'tab-ask' }, 'ask_person', { question: 'Which month?' }, { chat: 'tab-ask' });
+    assert.match(again.text, /hasn’t answered yet/);
+    assert.equal(sent.length, 2);
+    // The run ended with the card still open: it is closed in the window.
+    tools.release('tab-other');
+    assert.deepEqual(stopped, []);
+    tools.release('tab-ask');
+    assert.deepEqual(stopped, [sent[1].callId]);
+  } finally {
+    tools.windowHost.request = realRequest;
+    tools.windowHost.stop = realStop;
+    tools._test.setPersonWait(4 * 60000);
+  }
+});
+
 test('the run log: a tool call that says how to take itself back is a step “Undo” takes back through the tool’s own undo tool', async () => {
   const log = createRunLog({ dir: path.join(dir, 'runs'), call: (name, input, o) => tools.call({ tab: o.chat }, name, input, { chat: o.chat }) });
   tools.watch({

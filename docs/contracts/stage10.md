@@ -37,7 +37,7 @@ In a job's own chat (family `job-self`, both always loaded):
 
 | Tool | Input | Notes |
 |---|---|---|
-| `job_ask` | `question`, `options?` | Asked in the parent chat. Returns the person's answer; after 20 minutes with none, tells the job to go on with what doesn't depend on it (the answer then arrives as a message). |
+| `job_ask` | `question`, `options?` | Asked in the parent chat. Returns the person's answer; after 4 minutes with none it answers "not yet" (Claude Code ends a tool call that is silent for about 300 seconds): the job goes on with what doesn’t depend on it and gets the answer as a message, or asks the same question again to keep waiting (the person isn’t asked twice). |
 | `job_report` | `line` | One short line for the chat. |
 
 ### How the chat's AI hears of its jobs

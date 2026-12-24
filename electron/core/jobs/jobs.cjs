@@ -63,7 +63,9 @@ function createJobs(o) {
   const now = o.now || (() => Date.now());
   const A = o.adapter;
   const G = o.governor;
-  const askMs = o.askMs || 20 * 60000;
+  // (Claude Code ends a tool call that stays silent for about 300 seconds, whatever its timeout is set to: a question
+  // answers "not yet" before that, and the job asks again or goes on.)
+  const askMs = o.askMs || 4 * 60000;
   const graceMs = o.graceMs || 60000;
   const jobs = new Map(); // id -> job (kept)
   const live = new Map(); // id -> { run, off, pauseTimer, ask: { resolve, timer } | null, nudged, acted }
@@ -558,6 +560,7 @@ function createJobs(o) {
   }
 
   // ---------- The job's side ----------
+  const NOT_YET = 'No answer yet. Go on with what doesn’t depend on it; the answer is sent to you as a message when it comes. If nothing else can be done, ask the same question again with job_ask to keep waiting.';
   function settleAsk(L, value) {
     const a = L.ask;
     if (!a) return;
@@ -572,19 +575,26 @@ function createJobs(o) {
     const q = String(question || '').trim();
     if (!j || !L) return Promise.resolve('This isn’t a running job.');
     if (!q) return Promise.resolve('Ask one question, in a sentence.');
+    const wait = () =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (L.ask) settleAsk(L, NOT_YET);
+        }, askMs);
+        timer.unref?.();
+        L.ask = { resolve, timer };
+      });
+    // The same question again, still open: it keeps waiting for the same answer; the person isn't asked twice.
+    if (j.question && j.question.text === clip(q, 600) && j.chat) {
+      if (L.ask) settleAsk(L, NOT_YET);
+      return wait();
+    }
     if (L.ask) settleAsk(L, 'You asked another question; this one is put aside.');
     j.question = { id: crypto.randomBytes(4).toString('hex'), text: clip(q, 600), options: (Array.isArray(options) ? options : []).map((x) => clip(x, 120)).filter(Boolean).slice(0, 6), at: now() };
     saveNow();
     emit('question', j, { text: j.question.text });
     tell(j, `asks the person: “${j.question.text}”${j.question.options.length ? ` (choices: ${j.question.options.join(' / ')})` : ''}. Ask them in your reply, and pass their answer on with job_send.`);
     if (!j.chat) return Promise.resolve('No one is at this job to answer. Go on with the most sensible choice and say which you took.');
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        if (L.ask) settleAsk(L, 'No answer yet. Go on with what doesn’t depend on it; the answer is sent to you as a message when it comes. If everything depends on it, finish with what you have and say what is waiting.');
-      }, askMs);
-      timer.unref?.();
-      L.ask = { resolve, timer };
-    });
+    return wait();
   }
   /** The person's answer to a job's question (typed in the chat and passed on, or given in the window). */
   function answer(id, value) {
