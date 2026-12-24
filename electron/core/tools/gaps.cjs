@@ -261,4 +261,4 @@ function register(ipcMain, o = {}) {
   handleApp(ipcMain, 'gaps:remove', wrap((id) => here.remove(String(id || ''))));
 }
 
-module.exports = { createGaps, records, register, get, cantSentence, CANT, NEEDS };
+module.exports = { createGaps, records, register, get, cantSentence, CANT, NEEDS, _test: { send: sendHere, mode: modeHere } };

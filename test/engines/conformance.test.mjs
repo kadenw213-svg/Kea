@@ -20,7 +20,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { createRequire } from 'node:module';
+import { startSandbox, noSandbox } from '../tools/sandboxClient.mjs';
 
 const require = createRequire(import.meta.url);
 const electron = require('../worker/electronStub.cjs');
@@ -86,6 +88,27 @@ const opened = [];
 const realOpenRun = control.openRun;
 control.openRun = (o) => (opened.push(o), realOpenRun(o));
 
+// Tools the AI saves (docs/contracts/stage7.md): the real store over a scratch vault, the real sandbox (one Electron
+// for the suite, tools/sandboxClient.mjs), and a stand-in rate service on this PC for the saved tool to call.
+const rateHits = [];
+const rateApi = http.createServer((req, res) => {
+  rateHits.push(req.url);
+  const n = Number(new URL(req.url, 'http://x').searchParams.get('n'));
+  res.setHeader('content-type', 'application/json');
+  res.end(JSON.stringify({ value: n * 2 }));
+});
+await new Promise((r) => rateApi.listen(0, '127.0.0.1', r));
+const RATE_HOST = `127.0.0.1:${rateApi.address().port}`;
+const box = noSandbox ? null : await startSandbox();
+const saved = require('../../electron/core/tools/saved/index.cjs').open({
+  root: () => path.join(dir, 'vault'),
+  profile: userData,
+  sandbox: (run) => box.run(run),
+  registry: tools.registry,
+  connected: () => true,
+  connection: async () => null
+});
+
 // Background jobs, the governor and the run log (docs/contracts/stage10.md), joined to the real adapter and tools as
 // in the app: only the vault is a stand-in (every chat is in one project with no folder).
 const governor = require('../../electron/core/governor/index.cjs');
@@ -117,6 +140,8 @@ const hub = require('../../electron/core/account/hub.cjs');
 after(async () => {
   control.openRun = realOpenRun;
   control._test.stopServer();
+  await box?.close();
+  rateApi.close();
   releaseSlow();
   // (A real program can hold its run folder for a moment after it ends. A scratch folder left in the temp folder
   // is no failure.)
@@ -370,6 +395,27 @@ for (const v of variants) {
       assert.equal(outcome.steps, 2);
       const log = tools.gate.stats('tab-1', since);
       assert.equal(log.byTool.replace_text, 1, 'the call is in the gate’s log');
+    });
+
+    test('a tool the AI saves in one chat is tested in the sandbox, kept, and there for another chat', { skip: noSandbox }, async () => {
+      const name = `conf_rate_${variants.indexOf(v)}`;
+      rateHits.length = 0;
+      const a = await turn(engine, `SCENARIO:savetool NAME:${name} HOST:${RATE_HOST} Get me the conformance rate.`);
+      assert.equal(a.outcome.error, undefined, a.outcome.error);
+      assert.match(a.outcome.text, new RegExp(`Saved: .*Saved ${name} \\(version 1\\); its test passed\\. Every chat has it from now on`));
+      assert.equal(rateHits.length, 0, 'the test answered from its mock');
+      assert.deepEqual(fs.readdirSync(path.join(dir, 'vault', '_tools', name)).sort(), ['README.md', 'index.mjs', 'test.mjs', 'tool.json']);
+      // Another chat, the same engine: it finds the tool by what it does and runs it; the call goes to the real service.
+      const since = Date.now();
+      const b = await turn(engine, `SCENARIO:usesaved NAME:${name} What is the conformance rate of 21?`, { chat: 'tab-2' });
+      assert.equal(b.outcome.error, undefined, b.outcome.error);
+      assert.match(b.outcome.text, new RegExp(`Found: ${name}\\. It said: .*The rate is 42\\.`));
+      assert.deepEqual(rateHits, ['/rate?n=21']);
+      const logged = tools.gate.stats('tab-2', since).log.find((e) => e.tool === name);
+      assert.deepEqual({ source: logged.source, host: logged.host, effect: logged.effect, ok: logged.ok }, { source: 'saved', host: 'sandbox', effect: 'read', ok: true });
+      // An engine that searches the whole list itself is given the saved tool by name; the others find it.
+      if (v.fake) assert.equal(started().filter((s) => s.engine === v.fake).at(-1).listed.includes(name), !!caps.toolSearch);
+      saved.remove(name);
     });
 
     test('a public action is refused with no one to ask, asked in Kea when someone is there, and never by the engine', async () => {
