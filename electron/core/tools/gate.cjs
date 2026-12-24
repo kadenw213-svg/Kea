@@ -153,12 +153,12 @@ function createGate(o = {}) {
     const where = record.needs[0] || (/^(core|saved)$/.test(record.source) ? '' : record.source.replace(/^(connector|mcp|api|pack):/, ''));
     if (effect === 'write-external') {
       const refused = record.needs.find((n) => granted(n) === false || limits(n)?.may === 'read');
-      if (refused) return { allow: false, asked: false, text: `Not done: the connection “${refused}” may only read. The person can let it change things in Connections.` };
+      if (refused) return { allow: false, asked: false, text: `Not done: the connection “${refused}” may only read. Only the person can let it change things: set_connection_access asks them.` };
       return { allow: true, asked: false };
     }
     // (Least access: a connection that may only read, or only change things, isn't sent, posted or paid through.)
     const low = record.needs.find((n) => limits(n) && limits(n).may !== 'public');
-    if (low) return { allow: false, asked: false, text: `Not done: the connection “${low}” may only ${limits(low).may === 'read' ? 'read' : 'read and change things'}, not ${effect === 'public' ? 'send, post or delete' : 'spend'}. The person can let it do more in Connections.` };
+    if (low) return { allow: false, asked: false, text: `Not done: the connection “${low}” may only ${limits(low).may === 'read' ? 'read' : 'read and change things'}, not ${effect === 'public' ? 'send, post or delete' : 'spend'}. Only the person can let it do more: set_connection_access asks them.` };
     let money = '';
     if (effect === 'spends-money') {
       // (What one call costs at most, when the tool says so: a call that would go over the cap is refused before it runs.)

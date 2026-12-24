@@ -95,6 +95,16 @@ function createSaved(o) {
         return { ok: false, text: `Not saved: the test didn’t pass.\n${clip(r.error, 3000)}\nFix the code or the test and call ${old ? 'edit_tool' : 'save_tool'} again${old ? ' (the tool as it was is still there)' : ''}.` };
       }
       t = store.keep(c);
+      // (Least access: a connection no one has said anything about yet may do what its first saved tool needs, and
+      // no more until the person says so.)
+      if (o.caps) {
+        const needs = c.manifest.effect === 'read' || c.manifest.effect === 'write-local' ? 'read' : c.manifest.effect === 'write-external' ? 'change' : 'public';
+        for (const n of c.manifest.connections) {
+          try {
+            if (!o.caps.has(n)) o.caps.set(n, { may: needs }, { by: 'kea' });
+          } catch {}
+        }
+      }
     } finally {
       try {
         fs.rmSync(dir, { recursive: true, force: true });

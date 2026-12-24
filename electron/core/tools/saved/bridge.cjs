@@ -101,7 +101,7 @@ function createBridge(o) {
     const name = String(a.connection || '').trim();
     if (name) {
       if (!connections.has(name.toLowerCase())) throw new Error(`This tool didn’t declare the connection “${name}” (its “connections”: ${(tool.connections || []).join(', ') || 'none'}).`);
-      if (may(name) === 'read' && !reads) throw new Error(`The connection “${name}” may only read, so it signs GET and HEAD, not ${method}. The person can let it change things in Connections.`);
+      if (may(name) === 'read' && !reads) throw new Error(`The connection “${name}” may only read, so it signs GET and HEAD, not ${method}. Only the person can let it change things: set_connection_access asks them.`);
       const c = await o.connection(name, u.hostname.toLowerCase());
       if (!c || !c.value) throw new Error(`The connection “${name}” isn’t set up for ${u.hostname}. Connect it first (connect_service), allowed for this site.`);
       secret = String(c.value);

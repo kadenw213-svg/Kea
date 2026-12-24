@@ -3,7 +3,10 @@
 // A connection is named as its saved key or sign-in is ("ElevenLabs key"). For each one Kea keeps:
 //   may    the most a tool may do through it: "read" (look things up), "change" (make and edit things in that
 //          service) or "public" (also send, post and delete; those still ask the person, as every public action).
-//          A connection nothing was said about may do what it could before Stage 7: "public".
+//          Least access: the first saved tool that uses a connection sets it to what that tool needs (a tool that
+//          only reads: "read"), and only the person's yes lets it do more afterwards (set_connection_access asks
+//          them in the chat; Connections changes it directly). A connection nothing was said about, and no saved
+//          tool uses, may do what it could before Stage 7: "public".
 //   cap    where it can spend: { usd, per: "day" | "month" | "total" }. A hard limit, set once by the person. A
 //          tool that spends money through a connection without a cap is refused; so is a call that would go over.
 // The one gate asks here before every call (core/tools/gate.cjs), and a saved tool's bridge before every request it
@@ -58,6 +61,8 @@ function createCaps(o) {
     return { name: (e && e.name) || String(name || '').trim(), may: e && MAY.includes(e.may) ? e.may : 'public', cap, spent, left: cap ? Math.max(0, cap.usd - spent) : null, capSetAt: (e && e.capSetAt) || null, last: (e && e.last) || [] };
   }
   const list = () => Object.keys(load()).sort().map((k) => get(k));
+  /** Whether anything was ever said about this connection. */
+  const has = (name) => keyOf(name) in load();
   const may = (name) => get(name).may;
   /** Dollars left under the cap; null when the connection has none. */
   const left = (name) => get(name).left;
@@ -125,7 +130,7 @@ function createCaps(o) {
     return true;
   }
 
-  return { get, list, may, left, set, spend, remove };
+  return { get, list, has, may, left, set, spend, remove };
 }
 
 // ---------- In Kea (the main process) ----------
@@ -154,6 +159,19 @@ function records(caps, o = {}) {
         const all = input.connection ? [caps.get(input.connection)] : [...new Map([...names().map((n) => caps.get(n)), ...caps.list()].map((c) => [keyOf(c.name), c])).values()];
         if (!all.length) return 'No connections yet.';
         return all.map((c) => `- ${c.name}: may ${c.may === 'read' ? 'only read' : c.may === 'change' ? 'read and change things' : 'read, change, and (asking first) send, post and delete'}; ${c.cap ? `spending cap ${capWords(c.cap)}, $${money(c.left)} left` : 'no spending cap, so it can’t spend'}`).join('\n');
+      }
+    },
+    {
+      id: 'set_connection_access',
+      title: 'Let a connection do more',
+      // (The gate asks the person, and refuses with no one to ask: what a connection may do is theirs to say.)
+      effect: 'public',
+      tags: ['connection', 'connections', 'access', 'limit', 'allow', 'permission'],
+      description: 'Ask the person to change what one of their connections may do through Kea’s tools: "read" (look things up), "change" (also make and edit things in that service) or "public" (also send, post and delete, each still asked about). Use it when a tool was refused because its connection may only read or only change things, and the person’s request needs more. Kea shows them the question; nothing changes without their yes.',
+      input_schema: { type: 'object', properties: { connection: { type: 'string', description: 'The connection’s name' }, may: { type: 'string', enum: MAY } }, required: ['connection', 'may'] },
+      run(input) {
+        const c = caps.set(input.connection, { may: input.may }, { by: 'person' });
+        return `Set: “${c.name}” may now ${c.may === 'read' ? 'only read' : c.may === 'change' ? 'read and change things' : 'read, change, and (asking first) send, post and delete'}.`;
       }
     },
     {

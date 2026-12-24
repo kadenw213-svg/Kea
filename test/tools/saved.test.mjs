@@ -431,14 +431,33 @@ test('a tool with a connection: signed by Kea, hidden until the connection is th
   assert.equal((await call(A, 'save_tool', NOTE)).ok, true);
   const rec = (await tools.list(B)).find((r) => r.id === 'leave_note');
   assert.deepEqual(rec.needs, ['stand-in key']);
+  // Least access: nothing was said about the connection before, so it may do what its first tool needs, no more.
+  assert.equal(caps.get('Stand-in key').may, 'change');
   const r = await call(B, 'leave_note', { text: 'hello' });
   assert.deepEqual(r, { ok: true, text: 'Left: hello (signed Bearer [secret])' });
   assert.equal(hits.at(-1).auth, `Bearer ${SECRET}`);
   // The connection may only read: the gate refuses the tool before it runs.
   caps.set('Stand-in key', { may: 'read' });
   const n = hits.length;
-  assert.match((await call(B, 'leave_note', { text: 'again' })).text, /the connection “stand-in key” may only read/);
+  assert.match((await call(B, 'leave_note', { text: 'again' })).text, /the connection “stand-in key” may only read.*set_connection_access asks them/);
   assert.equal(hits.length, n);
+  // Only the person lets it do more: asked in the chat, and with no one there nothing changes.
+  person = null;
+  assert.match((await call(B, 'set_connection_access', { connection: 'Stand-in key', may: 'change' })).text, /needs the person’s yes/);
+  assert.equal(caps.get('Stand-in key').may, 'read');
+  assert.throws(() => caps.set('Stand-in key', { may: 'public' }, { by: 'kea' }), /Only the person/);
+  assert.throws(() => caps.set('Stand-in key', { cap: { usd: 5 } }, { by: 'kea' }), /Only the person/);
+  person = true;
+  asks.length = 0;
+  assert.match((await call(B, 'set_connection_access', { connection: 'Stand-in key', may: 'change' })).text, /“Stand-in key” may now read and change things/);
+  assert.match(asks[0].what, /Let a connection do more \(connection: Stand-in key, may: change\)/);
+  person = null;
+  assert.equal((await call(B, 'leave_note', { text: 'again' })).ok, true);
+  // A tool that only reads, saved first for a connection, leaves it able to read only.
+  const peek = await call(A, 'save_tool', { ...NOTE, name: 'peek_note', effect: 'read', connections: ['Other key'], hosts: ['example.com'], code: `export default async function (input, kea) { return (await kea.fetch('https://example.com/note', { connection: 'Other key' })).body; }`, test: `export default async function ({ run, assert, mock }) { mock('/note', { body: 'a note' }); assert.equal(await run({ text: '' }), 'a note'); }` });
+  assert.equal(peek.ok, true, peek.text);
+  assert.equal(caps.get('Other key').may, 'read');
+  await call(A, 'remove_tool', { name: 'peek_note' });
   caps.set('Stand-in key', { may: 'public' });
   // A tool whose connection isn't there is saved, but offered only once it is.
   const waits = await call(A, 'save_tool', { ...NOTE, name: 'leave_other_note', connections: ['Missing key'], code: NOTE.code.replace(/Stand-in key/g, 'Missing key'), test: NOTE.test.replace(/Stand-in key/g, 'Missing key') });
