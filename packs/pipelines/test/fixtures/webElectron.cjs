@@ -133,9 +133,9 @@ app.whenReady().then(async () => {
       out({ scenario: 'agentfreeze-end', windows: openWindows() });
     }
     if (want.includes('sidebar')) {
-      // The sidebar's reader in Kea's own windows (windowAgent.cjs): a still-loading page is read at once; a frozen one
-      // gets a plain message within its time limit.
-      const { _test: WA } = require(path.join(repo, 'electron/core/logins/windowAgent.cjs'));
+      // The chat's reader in the person's own windows (keaBrowser.cjs, `adopt`): a still-loading page is read at once;
+      // a frozen one gets a plain message within its time limit, and is never loaded again.
+      const KB = require(path.join(repo, 'electron/core/logins/keaBrowser.cjs'));
       for (const p of ['/slowimg', '/freeze']) {
         const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
         const ready = new Promise((r) => w.webContents.once('dom-ready', r));
@@ -143,8 +143,8 @@ app.whenReady().then(async () => {
         await ready;
         await sleep(800);
         const t0 = Date.now();
-        const r = await within(WA.inPage(w, WA.PAGE.read, true), LIMIT);
-        out({ scenario: `sidebar${p}`, ms: Date.now() - t0, ok: r.ok, hung: !!r.hung, timeout: /answer in time/.test(String(r.e)), title: r.v?.title });
+        const r = await within(KB.read(KB.adopt(w, 'class site')), LIMIT);
+        out({ scenario: `sidebar${p}`, ms: Date.now() - t0, ok: r.ok, hung: !!r.hung, timeout: /isn’t answering/.test(String(r.e)), title: r.v?.title });
         w.destroy();
       }
     }

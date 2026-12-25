@@ -72,6 +72,8 @@ export interface Chat {
   vaultSent?: string;
   /** The day (YYYY-MM-DD) today's date was last given to the AI in this conversation. */
   dateSent?: string;
+  /** The page in front of the person in Kea that this conversation was last told about (its tab and address: frontPage.cjs). */
+  pageSent?: string;
   /**
    * Kea 0.152, each document's conversation kept (lib/docChats.ts): when the plan session's last message finished and
    * how many tokens it held (decides continuing it or starting from the recap: docChatCore.ts), whether it must branch

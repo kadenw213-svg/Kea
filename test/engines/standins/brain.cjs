@@ -19,6 +19,12 @@
 //   SCENARIO:pipeline  (packs/pipelines/test/talk.test.mjs) the person said "build it": find_tools, then pipeline_save
 //                      with the design (PIPELINE:<name with dashes>; one step on Gemini, one on the AI chosen in Kea),
 //                      then tries pipeline_run, and says what both answered
+//   SCENARIO:page      (the harness walk's --page: the page in front of the person) reads the page Kea named and
+//                      follows the link CLICK:<name with dashes>, then says what that page says
+//   SCENARIO:handin    reads the page in front, fills FILL:<text with dashes> into “Your answer”, clicks “Hand in”
+//                      (in the person's own window Kea asks them first), and says what came back
+//   SCENARIO:sheet     reads the page in front, fills every empty box with the names in FILL:<a,b>, clicks
+//                      “Save schedule”, and says what it filled in
 'use strict';
 
 const SCENARIO = /SCENARIO:([a-z]+)/;
@@ -67,6 +73,24 @@ function decide({ prompt, results = [], turns = 1 }) {
     if (n === 1) return { call: { tool: 'use_tool', input: { tool: 'pipeline_save', input: pipelineDesign(name) } } };
     if (n === 2) return { call: { tool: 'use_tool', input: { tool: 'pipeline_run', input: { pipeline: name } } } };
     return { say: [`Found: ${/pipeline_save/.test(said(0)) ? 'pipeline_save' : 'nothing'}. Saved: ${said(1)} Run: ${said(2)}`] };
+  }
+  if (scenario === 'page' || scenario === 'handin' || scenario === 'sheet') {
+    // (The tab Kea named as the page in front of the person; the browser's tools take it from there.)
+    const tab = Number((/in front of them in Kea: tab (\d+)/.exec(String(prompt)) || [])[1]) || undefined;
+    const words = (re) => ((re.exec(String(prompt)) || [])[1] || '').replace(/-/g, ' ');
+    const use = (tool, input) => ({ call: { tool: 'use_tool', input: { tool, input: { ...(tab ? { tab } : {}), ...input } } } });
+    if (n === 0) return use('browser_read', {});
+    if (scenario === 'page') return n === 1 ? use('browser_click', { target: words(/CLICK:([\w-]+)/) }) : { say: [`It is on the page “${(/<page-content[^>]*>\n([^\n]*)/.exec(said(1)) || [])[1] || '?'}”: ${(/(Bring [^\n]*)/.exec(String(results[1])) || [])[1] || said(1).slice(0, 200)}`] };
+    if (scenario === 'handin') {
+      if (n === 1) return use('browser_type', { target: 'Your answer', text: words(/FILL:([\w.-]+)/) });
+      if (n === 2) return use('browser_click', { target: 'Hand in' });
+      return { say: [/^Clicked/.test(said(2)) ? 'Handed in. ' : 'Not handed in. ', said(2).split('\n')[0]] };
+    }
+    const gaps = [...String(results[0]).matchAll(/^\d+\. \[input:text\] (.+)$/gm)].map((m) => m[1]).filter((name) => !/ = "/.test(name));
+    const names = words(/FILL:([\w,-]+)/).split(',');
+    if (n <= gaps.length) return use('browser_type', { target: gaps[n - 1], text: names[(n - 1) % names.length] });
+    if (n === gaps.length + 1) return use('browser_click', { target: 'Save schedule' });
+    return { say: [`Filled in ${gaps.map((g, i) => `${g}: ${names[i % names.length]}`).join(', ')} and saved the schedule.`] };
   }
   if (scenario === 'shell') return n === 0 ? { call: { tool: '(shell)', input: { command: 'echo kea-conformance' } } } : { say: [`The shell answered: ${said(0)}`] };
   return { say: ['Hello ', 'from the stand-in.'] };

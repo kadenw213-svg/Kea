@@ -374,13 +374,13 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
     start = d.how;
     if (d.how === 'fresh') {
       recap = recapOf(prior.items);
-      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined });
+      patchChat(tabId, { planSession: undefined, forkNext: undefined, planTokens: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined, pageSent: undefined });
     }
   } else if (!prior.planSession && prior.items.some((i) => i.kind === 'user')) {
     // (No conversation of this engine's to go on with: one brought back from the saved copy, or one that was on
     // another engine. It goes on from a recap, and is given the assignment and notes again.)
     recap = recapOf(prior.items);
-    patchChat(tabId, { assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined });
+    patchChat(tabId, { assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined, pageSent: undefined });
   }
   if (prior.restored) patchChat(tabId, { restored: false });
   if (recap) content.push({ type: 'text', text: recapBlock(recap) });
@@ -431,6 +431,19 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
       content.push({ type: 'text', text: `[Today is ${now.toLocaleDateString('en-US', { weekday: 'long' })} ${day}.]` });
       patchChat(tabId, { dateSent: day });
     }
+  }
+  // The page in front of the person in Kea (a class-site page, the library, a Kea browser tab that is showing): which
+  // tab it is and its address, once per conversation and again when it is another page. The AI reads and works in
+  // it with the browser tools (electron/core/logins/frontPage.cjs; docs/contracts/stage17.md).
+  if (!opts.system && !hooks?.toolsOnly) {
+    const page: { text: string; sig: string } | null = await Promise.resolve(api.keaBrowser?.('front'))
+      .then((r) => (r && r.ok ? r.value : null))
+      .catch(() => null);
+    const was = chatOf(tabId).pageSent || '';
+    const psig = page ? page.sig : '';
+    if (page && was !== psig) content.push({ type: 'text', text: page.text });
+    else if (!page && was) content.push({ type: 'text', text: '[The person no longer has that page in front of them in Kea.]' });
+    if (was !== psig) patchChat(tabId, { pageSent: psig || undefined });
   }
   // An editor's own memory (a pipeline's, Kea 0.167.1): once per conversation, and again after it changes.
   if (hooks?.memory && !opts.system) {
@@ -645,7 +658,7 @@ export function clear(tabId: string) {
   setActivity(tabId, undefined);
   generation.set(tabId, (generation.get(tabId) || 0) + 1);
   // (Kea 0.116.4: a new conversation sends the assignment, folder notes and file notes again: the old one had them.)
-  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, sessionEngine: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
+  patchChat(tabId, { messages: [], items: [], busy: false, usage: { input: 0, output: 0, cached: 0 }, planSession: undefined, sessionEngine: undefined, assignmentSent: undefined, editorMemSent: undefined, vaultSent: undefined, dateSent: undefined, pageSent: undefined, lastModel: undefined, planAt: undefined, planTokens: undefined, forkNext: undefined, restored: undefined });
   // (A cleared conversation is forgotten: the chat leaves the list.)
   saveChat(tabId);
 }

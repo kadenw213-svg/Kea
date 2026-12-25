@@ -53,7 +53,7 @@ const SERVICES = {
   // Sites and sign-ins: Kea's browser parts, page reading, safe paths.
   safePaths: '../logins/safePaths.cjs',
   addressMap: '../logins/addressMap.cjs',
-  windowAgent: '../logins/windowAgent.cjs',
+  frontPage: '../logins/frontPage.cjs',
   sitePolicy: '../logins/sitePolicy.cjs',
   pageRead: '../logins/pageRead.cjs',
   // The access order (api, connector, page as text, vision) and the one password store.

@@ -292,10 +292,11 @@ test('one list for a chat: the main families and the window’s, with find_tools
   const list = await tools.list({ tab: 't1' });
   const ids = list.map((r) => r.id);
   assert.deepEqual(ids.slice(0, 2), ['find_tools', 'use_tool']);
-  for (const id of ['window_read', 'window_click', 'replace_text', 'form_send', 'browser_click', 'read_site']) assert.ok(ids.includes(id), id);
+  for (const id of ['browser_read', 'replace_text', 'form_send', 'browser_click', 'read_site']) assert.ok(ids.includes(id), id);
+  assert.ok(!ids.some((id) => /^window_/.test(id)), 'the pages Kea shows are worked in with the browser’s tools: no second set');
   assert.ok(!ids.includes('web_search'), 'Kea’s own web search only for an engine that can’t search');
   assert.ok((await tools.list({ tab: 't1', search: true })).some((r) => r.id === 'web_search'));
-  assert.equal(list.find((r) => r.id === 'window_read').host, 'main');
+  assert.equal(list.find((r) => r.id === 'browser_read').host, 'main');
   assert.equal(list.find((r) => r.id === 'replace_text').host, 'window');
   assert.deepEqual((await tools.list({ tab: 't1' }, { mode: 'lean' })).map((r) => r.id), ['find_tools', 'use_tool']);
   assert.deepEqual(await tools.list({ none: true }), []);
@@ -368,7 +369,7 @@ test('an app outside Kea: several calls as one request, each through the gate; a
   allow = true;
   const scope = { outside: true };
   const listed = (await tools.list(scope)).map((r) => r.id);
-  assert.ok(listed.includes('kea_batch') && listed.includes('window_read') && !listed.includes('find_tools'), listed.join(' '));
+  assert.ok(listed.includes('kea_batch') && listed.includes('browser_read') && !listed.includes('browser_open') && !listed.includes('find_tools'), listed.join(' '));
   assert.ok(!(await tools.list({ tab: 't1' })).some((r) => r.id === 'kea_batch'), 'not in Kea’s own chats');
   const ok = await tools.call(scope, 'kea_batch', { calls: [{ name: 'replace_text', input: { quote: 'a' } }, { name: 'replace_text', input: { quote: 'b' } }] }, { chat: '' });
   assert.deepEqual(ok, { ok: true, text: '1. replace_text: ok: replace_text done\n2. replace_text: ok: replace_text done' });
@@ -387,7 +388,7 @@ test('the tool server lists and calls the same registry over MCP, for a run, a s
   assert.equal(init.serverInfo.name, 'kea');
   const listed = (await rpc(run, 'tools/list')).tools;
   assert.ok(listed.some((t) => t.name === 'replace_text' && t.inputSchema && t.annotations.readOnlyHint === false));
-  assert.ok(listed.some((t) => t.name === 'window_read' && t.annotations.readOnlyHint === true));
+  assert.ok(listed.some((t) => t.name === 'browser_read' && t.annotations.readOnlyHint === true));
   assert.ok(listed.some((t) => t.name === 'kea_permission'));
   const called = await rpc(run, 'tools/call', { name: 'replace_text', arguments: { quote: 'q' } });
   assert.deepEqual(called, { content: [{ type: 'text', text: 'replace_text done' }], isError: false });

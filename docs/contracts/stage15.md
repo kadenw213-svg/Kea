@@ -151,7 +151,7 @@ Owner, 2026-12-24. This replaces the browser's "ask before send, submit or post"
 | Deleting something big that can't be brought back (a repository, an account, a whole folder) | asks once, always | `gate.bigDelete`, `keaBrowser.acts` |
 | Paying, buying, subscribing | never in the browser (refused); a `spends-money` tool asks and stays under its cap, as before | `keaBrowser.acts`, `gate.check` |
 | A "prove you're human" check | the person's | section 4 |
-| The AI acting in the person's own window (a class-site page they have open) | still asks before a click that submits, hands in or deletes | `windowAgent.cjs` |
+| The AI acting in the person's own window (a class-site page they have open) | still asks before a click that submits, hands in or deletes | `keaBrowser.handsIn` (`docs/contracts/stage17.md`) |
 
 ## Tests
 

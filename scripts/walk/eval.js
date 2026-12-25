@@ -351,6 +351,79 @@
     }
   }
 
+  // ---------- The page in front of the person is the chat's context (scripts/walk.cjs --page; docs/contracts/stage17.md) ----------
+  // (A stand-in site on this PC and the stand-in engine: no AI, no real site. The chat is Kea's one chat; the pages
+  // are a class-site page in a window of the person's own and a sheet-like page in a Kea browser tab.)
+  if (cfg.page) {
+    const gn = num();
+    const asked = new Map();
+    let pageN = 0;
+    window.__walkPage = (id, r) => asked.get(id)?.(r);
+    const page = (o) =>
+      new Promise((res) => {
+        const id = `p${++pageN}`;
+        asked.set(id, res);
+        console.debug(`[walk:page] ${JSON.stringify({ id, ...o })}`);
+        setTimeout(() => res({ ok: false, error: 'the main process did not answer' }), 45000);
+      });
+    const pageShot = async (name) => {
+      const r = await page({ shot: name });
+      if (!r?.ok) failed.push(`${name}: ${r?.error || 'no picture of the page'}`);
+      else done.push(name);
+    };
+    const newChat = async () => {
+      need(tid('new-chat'), 'New chat').click();
+      await sleep(500);
+      return tabs().activeId;
+    };
+    const saidIn = (chat) => window.__keaAssistant.chatOf(chat).items.filter((i) => i.kind === 'assistant' || i.kind === 'error').map((i) => i.text).join(' | ');
+    const answered = async (chat, re, what) => {
+      need(await waitFor(() => !window.__keaAssistant.chatOf(chat).busy, 90000), 'the answer');
+      const said = saidIn(chat);
+      console.debug(`[walk] page: ${what}: the chat said: ${said.slice(0, 240)}`);
+      if (!re.test(said)) throw new Error(`${what}: the chat said: ${said.slice(0, 240)}`);
+    };
+    await step(`${gn}-page-class-find`, async () => {
+      const r = await page({ open: `${cfg.page}/site/ridgeview/class`, own: 'class site' });
+      need(r?.ok, `the class-site page (${r?.error || ''})`);
+      const chat = await newChat();
+      void window.__keaAssistant.ask(chat, 'SCENARIO:page CLICK:Lab-9 Help me find the Lab 9 instructions on this page.');
+      await sleep(1500);
+      await answered(chat, /Bring goggles/, 'help me find this');
+    }, 900);
+    await pageShot(`${gn}-page-class-find-window`);
+    await page({ close: true });
+    let handin = '';
+    await step(`${gn}-page-class-handin-asks`, async () => {
+      const r = await page({ open: `${cfg.page}/site/ridgeview/class`, own: 'class site' });
+      need(r?.ok, `the class-site page (${r?.error || ''})`);
+      handin = await newChat();
+      void window.__keaAssistant.ask(handin, 'SCENARIO:handin FILL:pH-4.76 Put my answer in and hand it in.');
+      // (Their own window: the hand-in is theirs to say yes to. Kea asks in the chat.)
+      need(await waitFor(() => qa('.as-ask-choice, .as-approve button, [data-testid^="approve"]').length > 0, 60000), 'Kea’s question before handing in');
+    }, 900);
+    await pageShot(`${gn}-page-class-handin-asks-window`);
+    await step(`${gn}-page-class-handed-in`, async () => {
+      const yes = qa('.as-ask-choice, .as-approve button, [data-testid^="approve"]').find((b) => /^(yes|allow|go ahead|do it)/i.test(b.textContent.trim())) || qa('.as-ask-choice, .as-approve button, [data-testid^="approve"]')[0];
+      need(yes, 'the yes').click();
+      await answered(handin, /Handed in\. Clicked/, 'hand it in');
+    }, 900);
+    await pageShot(`${gn}-page-class-handed-in-window`);
+    await page({ close: true });
+    await step(`${gn}-page-sheet-filled`, async () => {
+      const r = await page({ open: `${cfg.page}/site/poolside/schedule` });
+      need(r?.ok, `the schedule page (${r?.error || ''})`);
+      const chat = await newChat();
+      void window.__keaAssistant.ask(chat, 'SCENARIO:sheet FILL:Dana,Eli Fill in the gaps in the schedule.');
+      await sleep(1500);
+      await answered(chat, /Filled in Wednesday closing: Dana, Friday opening: Eli and saved the schedule\./, 'fill in the gaps');
+    }, 900);
+    await pageShot(`${gn}-page-sheet-filled-window`);
+    await page({ close: true });
+    need(tid('new-chat'), 'New chat').click();
+    await sleep(300);
+  }
+
   // ---------- School's own views ----------
   if (window.__keaScholar) {
     const sn = num();

@@ -67,7 +67,8 @@ Every list and call names a scope: which chat is asking.
 
 A main-process family says which scopes it serves with `when(scope)` (`registry.add(owner, records, { when })`); a
 window family returns `[]` for the scopes it doesn't serve. The meta tools and the Google tools are offered to a
-chat's own scope only (`tab`, without `only`); Kea's other windows (`window_*`) to a chat and to an outside app;
+chat's own scope only (`tab`, without `only`); the pages Kea shows (`browser_read`, `browser_click`, `browser_type`;
+`docs/contracts/stage17.md`) to a chat and to an outside app;
 `kea_batch` (several calls as one request, each through the gate) to an outside app only.
 
 ## 3. Listing modes

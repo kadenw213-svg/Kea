@@ -1,4 +1,4 @@
-// Kea’s AI: usage, the sidebar’s engine, on-device AI, Kea’s other windows and browser, web search, outside apps
+// Kea’s AI: usage, the sidebar’s engine, on-device AI, Kea’s browser and the page in front, web search, outside apps
 // driving the editors.
 /** The Claude plan's usage windows (from Claude Code): used is 0–1, resetsAt a timestamp in ms. */
 export interface PlanUsage {

@@ -170,6 +170,12 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   (read, change, public) and a spending cap the person sets once; the gate refuses a call past either. A request
   that ends in "couldn't" is kept as a gap, and shared with Kea's developer for the owner's account or when the
   person switched that on. The window's calls: `src/lib/api/savedTools.ts`.
+- **The AI works inside every tab** (`electron/core/logins/frontPage.cjs`, contract in `docs/contracts/stage17.md`):
+  every web page Kea shows is a tab of the Kea browser, the person's own class-site and library windows included
+  (`frontPage.track`). A chat is told which page is in front (its tab and address, never the page's words) and the
+  official way to work with that site when Kea has one, and reads and works in it with the same `browser_*`
+  tools. In the person's own window a click that hands in, sends or deletes asks them first; a background job or
+  a pipeline's step never reaches it.
 - **"Take me to …"** (`electron/core/goto/`, `src/core/goto/go.ts`, contract in `docs/contracts/stage18.md`): what the
   person said is matched against a list of everything Kea can open (places, files, chats, dated items, notes, saved
   links and sites, workspaces, Settings pages) with no AI, in a few milliseconds. Only when more than one thing fits

@@ -52,7 +52,7 @@ function open() {
       { label: 'Open in your browser', click: () => /^https:\/\//i.test(wc.getURL()) && shell.openExternal(wc.getURL()) }
     ])
   );
-  require('../logins/windowAgent.cjs').track(win, 'school library');
+  require('../logins/frontPage.cjs').track(win, 'school library');
   win.on('closed', () => (win = null));
   wc.loadURL(url).catch(() => {});
   return { ok: true };

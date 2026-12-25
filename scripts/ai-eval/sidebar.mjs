@@ -34,7 +34,7 @@ async function runCase(E, port, c, model, effort) {
     const sims = sim.own[t.name];
     const generic = ['read_document', 'replace_text', 'insert_text', 'replace_selection', 'show_in_document'].includes(t.name);
     byName.set(t.name, sims ? (i) => sims(i || {}) : generic ? (i) => t.run(i || {}) : (i) => {
-      if (/^(window_|class_|find_|verify_|look$|design_guide|find_assignment)/.test(t.name)) throw new Error('Not available here.');
+      if (/^(class_|find_|verify_|look$|design_guide|find_assignment)/.test(t.name)) throw new Error('Not available here.');
       sim.log.push({ op: t.name, ok: true, input: i });
       return 'Done.';
     });

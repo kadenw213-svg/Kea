@@ -15,6 +15,8 @@
 //            code and nobody's help. Then `link`: a site that emails a link to confirm; Kea opens it.
 //   pages    a page that stops answering (loaded again), a page that never arrives (asked for again), paying
 //            refused, a small delete done, a big delete asked once, and read_site's page as text.
+//   front    the page in front of the person (docs/contracts/stage17.md): a window of their own with a class-site
+//            page is read and worked in by a chat's tools; the hand-in asks them; a sheet in a page is filled in.
 //   typed    an account the person has, not in the vault: they sign in once in the window; Kea keeps it.
 //   paid     the engine tries the paid plan: refused; the run ends with plain words. Then the window is shut by the
 //            person mid-run, and a run is stopped.
@@ -290,6 +292,112 @@ app.whenReady().then(async () => {
           password: [tPw.ok, tPw.text]
         },
         outsideRead: tools.gate.outsideRead('chat-1'),
+        windows: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length
+      });
+    }
+
+    if (on('front')) {
+      // The page in front of the person is the chat's context (docs/contracts/stage17.md). A window of their own (as
+      // School's class-site window is: its own session, not the Kea browser's) is taken in as a tab, and a chat they
+      // are in reads it and works in it with the browser's own tools, through the real registry and gate.
+      const front = R('electron/core/logins/frontPage.cjs');
+      const BT = R('electron/core/logins/browserTools.cjs');
+      const settings = R('electron/core/settings.cjs');
+      const root = `${site.base}/site/ridgeview`;
+      const hits = (what) => site.state.hits.filter((h) => h.what === what);
+      const pic = async (w, name) => {
+        if (!shotsDir) return;
+        fs.mkdirSync(shotsDir, { recursive: true });
+        fs.writeFileSync(path.join(shotsDir, `front-${name}.png`), (await w.webContents.capturePage()).toPNG());
+      };
+      const asks = [];
+      let answer = false;
+      tools._test.setAsk(async (q) => (asks.push(q.what), answer));
+      const T = (name, input, chat = 'chat-7') => tools.call({ tab: chat }, name, input, { chat });
+      const before = front.context();
+      const own = new BrowserWindow({ show: true, width: 900, height: 760, webPreferences: { partition: 'persist:class-site-test', sandbox: true, contextIsolation: true } });
+      await own.loadURL(`${root}/class`);
+      const tab = front.track(own, 'class site');
+      const told = front.context();
+      // (On the AI included with the Kea account: a page the person has open is still read and worked in.)
+      BT._test.setDeps({ engine: () => 'kea-account' });
+      const read = await T('browser_read', { tab });
+      const marked = tools.gate.outsideRead('chat-7');
+      // A search only asks the site a question: done. A link: followed.
+      const searched = await T('browser_type', { tab, target: 'Search this class', text: 'lab 9', enter: true });
+      const followed = await T('browser_click', { tab, target: 'Lab 9: Buffers (instructions)' });
+      const back = await T('browser_click', { tab, target: 'Back to Week 3' });
+      // The hand-in is the student's to send: filled in, then asked; no means nothing is sent.
+      const filled = await T('browser_type', { tab, target: 'Your answer', text: 'pH 4.76' });
+      await pic(own, 'class-filled');
+      const no = await T('browser_click', { tab, target: 'Hand in' });
+      const sentOnNo = hits('handed-in').length;
+      answer = true;
+      const yes = await T('browser_click', { tab, target: 'Hand in' });
+      await pic(own, 'class-handed-in');
+      const handInAsks = [...asks];
+      BT._test.setDeps({ engine: () => 'claude-code' });
+      // Not Kea's to do in their window: signing in, another address, closing it.
+      const signIn = await T('browser_sign_in', { tab });
+      const opened = await T('browser_open', { url: `${root}/class/lab9`, tab });
+      const closed = await T('browser_tabs', { close: tab });
+      // A background job never reaches the person's window; an app outside Kea reads the page that is showing.
+      const job = await tools.call({ tab: 'job:1' }, 'browser_read', { tab }, { chat: 'job:1' });
+      const jobTabs = await tools.call({ tab: 'job:1' }, 'browser_tabs', {}, { chat: 'job:1' });
+      const outsideOffered = (await tools.list({ outside: true })).map((r) => r.id).filter((i) => /^browser_|^window_/.test(i));
+      const outsideRead = await tools.call({ outside: true }, 'browser_read', {}, { chat: '' });
+      // A sheet in a page, in a Kea browser tab that is showing: the gaps filled in and saved, with no question.
+      const sheetUrl = `${site.base}/site/poolside/schedule`;
+      const sheet = await browser.open(sheetUrl);
+      browser.show(sheet.tab);
+      await sleep(300);
+      const toldSheet = front.context();
+      const gaps = (sheet.controls || []).filter((c) => c.kind === 'input:text' && !/ = "/.test(c.name)).map((c) => c.name);
+      asks.length = 0;
+      for (const [i, g] of gaps.entries()) await T('browser_type', { tab: sheet.tab, target: g, text: ['Dana', 'Eli'][i] || 'Dana' });
+      await pic(browser.windowOf(sheet.tab), 'sheet-filled');
+      const saved = await T('browser_click', { tab: sheet.tab, target: 'Save schedule' });
+      const sheetAsks = asks.length;
+      browser.close(sheet.tab);
+      // A page of theirs that stops answering is never loaded again for them.
+      const stuck = new BrowserWindow({ show: true, width: 600, height: 400, webPreferences: { partition: 'persist:class-site-test', sandbox: true, contextIsolation: true } });
+      await stuck.loadURL(`${root}/hang`);
+      const stuckTab = front.track(stuck, 'school library');
+      await sleep(1200);
+      const frozen = await T('browser_read', { tab: stuckTab });
+      const hangVisits = site.state.visits['hang:ridgeview'];
+      stuck.destroy();
+      // The setting off: the chat isn't told, and the tools leave the person's windows alone.
+      settings.set({ 'browser.pages': false });
+      const off = { told: front.context(), read: await T('browser_read', { tab }) };
+      settings.set({ 'browser.pages': null });
+      const stillOpen = !own.isDestroyed() && /\/class$/.test(new URL(own.webContents.getURL()).pathname);
+      own.destroy();
+      await sleep(200);
+      const port = (s) => String(s).replace(/127\.0\.0\.1:\d+/g, 'site');
+      out({
+        scenario: 'front',
+        before,
+        told: told && { tab: told.tab === tab, text: port(told.text).replace(`tab ${tab}`, 'tab N').replace(new RegExp(`\\(tab ${tab}\\)`, 'g'), '(tab N)'), sig: port(told.sig) === `${tab}:http://site/site/ridgeview/class` },
+        read: [read.ok, port(read.text).replace(`Tab ${tab} `, 'Tab N ')],
+        marked,
+        searched: [searched.ok, hits('class-search').map((h) => h.q), /Results for “lab 9”/.test(searched.text)],
+        followed: [followed.ok, /Bring goggles/.test(followed.text), back.ok],
+        filled: [filled.ok, filled.text],
+        no: [no.ok, no.text, sentOnNo],
+        yes: [yes.ok, yes.text.split('\n')[0], hits('handed-in').map((h) => h.answer)],
+        handInAsks,
+        signIn: [signIn.ok, signIn.text.replace(`Tab ${tab} `, 'Tab N ')],
+        opened: [opened.ok, opened.text.replace(`Tab ${tab} `, 'Tab N ')],
+        closed: closed.text.split('\n')[0].replace(`Tab ${tab} `, 'Tab N '),
+        stillOpen,
+        job: [job.ok, job.text.replace(`tab ${tab}`, 'tab N')],
+        jobSees: jobTabs.text.includes('class site'),
+        outsideOffered,
+        outsideRead: [outsideRead.ok, /^Tab \d+ \(the person’s own class site window\)/.test(outsideRead.text), /Your answer: pH 4\.76/.test(outsideRead.text)],
+        sheet: { told: toldSheet && port(toldSheet.text).split('\n')[0].replace(`tab ${sheet.tab}`, 'tab N'), gaps, saved: saved.ok, schedule: [site.state.schedule['Wednesday closing'], site.state.schedule['Friday opening']], savedHits: hits('schedule-saved').length, asks: sheetAsks },
+        frozen: [frozen.ok, frozen.text, hangVisits],
+        off: { told: off.told, read: [off.read.ok, off.read.text.replace(`tab ${tab}`, 'tab N')] },
         windows: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length
       });
     }

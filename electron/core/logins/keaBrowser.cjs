@@ -20,6 +20,11 @@
 //   It never pays (`acts()` says which clicks pay: refused). Deleting something big that can't be brought back (an
 //   account, a repository, a whole folder) asks the person once.
 // - Nothing on a local network or this PC, no downloads, no camera or other permissions. Pop-ups open as new tabs.
+// - The person's own pages (Stage 17, docs/contracts/stage17.md): a window Kea shows that isn't one of these tabs
+//   (a class-site page, the school library) is taken in as a tab (`adopt`), so the same tools read it and work in
+//   it. It stays theirs: Kea never reloads it, loads another address into it, signs in there or closes it, and a
+//   click there that hands in, sends or deletes asks them first (`handsIn`). `front()` is the page the person has
+//   in front of them, which is what a chat means by "this page" (frontPage.cjs).
 // Settings asks over 'keaBrowser:op' (the saved sign-ins, the sync, the import); the AI's tools are browserTools.cjs.
 // The page scripts are pure strings, tested in test/browser/keaBrowser.test.mjs.
 'use strict';
@@ -73,7 +78,7 @@ const PAGE = {
     if (!el) return { ok: false };
     const form = el.form || el.closest('form');
     const search = el.type === 'search' || !!(form && form.getAttribute('role') === 'search') || /search|query|^q$/i.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' '));
-    return { ok: true, name: name(el), tag: el.tagName.toLowerCase(), type: el.type || '', search, submits: !!(form && (el.type === 'submit' || (el.tagName === 'BUTTON' && (!el.type || el.type === 'submit')))) };
+    return { ok: true, name: name(el), tag: el.tagName.toLowerCase(), type: el.type || '', search, inForm: !!form, get: !!(form && String(form.getAttribute('method') || 'get').toLowerCase() === 'get'), submits: !!(form && (el.type === 'submit' || (el.tagName === 'BUTTON' && (!el.type || el.type === 'submit')))) };
   })()`,
   click: (target) => `(() => { ${PAGE.find(target)}
     if (!el) return { ok: false };
@@ -236,6 +241,18 @@ function acts(d) {
 }
 const NEVER_PAYS = 'Kea never pays, buys or subscribes for the person. Tell them what it costs and where; paying is theirs to do.';
 
+// The person's own window (a class-site page, the school library) has their own work in it: a quiz, a hand-in, a
+// message half written. A click there that hands in, sends or deletes is theirs to say yes to, and so is a form
+// that changes something (a search, which only asks the site a question, is not one).
+const HANDS_IN = /\b(send|post|publish|share|reply|submit|hand in|turn in|finish (attempt|quiz|test)|confirm|delete|remove|withdraw|drop|enrol+|register|apply|book|reserve|accept|agree)\b/i;
+/** In the person's own window: does this click, or Enter in this box, hand in, send or delete? `d`: PAGE.describe's. */
+function handsIn(d, { enter = false } = {}) {
+  if (!d) return false;
+  if (enter) return !!d.inForm && !d.get && !d.search;
+  return HANDS_IN.test(String(d.name || '')) || (!!d.submits && !d.get);
+}
+const OWN_FROZEN = 'The page isn’t answering (it may be frozen, or busy with a script). It is the person’s own window, so Kea doesn’t reload it: ask them to reload it (F5) or wait a moment, then try again.';
+
 /** The site a saved sign-in is for, from an address or a host: "accounts.example.com" → "example.com" style match. */
 function siteOf(urlOrHost) {
   let h = String(urlOrHost || '').trim().toLowerCase();
@@ -338,16 +355,17 @@ const onKept = (f) => (keptListeners.add(f), () => keptListeners.delete(f));
 
 function makeTab() {
   const { BrowserWindow } = require('electron');
-  if (tabs.size >= MAX_TABS) {
-    // (The tab used longest ago makes room.)
-    const old = [...tabs.values()].sort((a, b) => a.used - b.used)[0];
-    close(old.id);
+  const mine = [...tabs.values()].filter((t) => !t.own);
+  if (mine.length >= MAX_TABS) {
+    // (The tab used longest ago makes room. The person's own windows are never closed for it.)
+    close(mine.sort((a, b) => a.used - b.used)[0].id);
   }
   const win = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'Kea browser', autoHideMenuBar: true, webPreferences: { session: session(), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.webContents.setAudioMuted(true);
   const id = nextId++;
-  const t = { id, win, used: Date.now(), strip: null, seen: null, filling: false, answered: '', hidden: [] };
+  const t = { id, win, used: Date.now(), front: 0, strip: null, seen: null, filling: false, answered: '', hidden: [] };
   tabs.set(id, t);
+  inFront(t);
   // (Every new page: Kea's line again, and a sign-in the person just typed is kept if it worked.)
   win.webContents.on('dom-ready', () => {
     if (t.strip) sendStrip(t);
@@ -370,14 +388,68 @@ function makeTab() {
   require('../connect/pageGuard.cjs').watch(win);
   return t;
 }
+
+// ---------- The person's own pages, and the page in front ----------
+/** When the person last had a tab's window in front of them. */
+function inFront(t) {
+  const bump = () => (t.front = Date.now());
+  t.win.on('focus', bump);
+  t.win.on('show', bump);
+}
+/**
+ * Take in a window Kea shows that isn't one of the browser's own tabs (a class-site page, the school library), so
+ * the same tools read it and work in it. `label`: what it is, in a word or two ("class site"). → its tab number.
+ */
+function adopt(win, label) {
+  if (!win || win.isDestroyed()) return 0;
+  const had = [...tabs.values()].find((t) => t.win === win);
+  if (had) return had.id;
+  const id = nextId++;
+  // (`used: 0`: a call that names no tab never lands here ahead of a tab the AI opened itself.)
+  const t = { id, win, used: 0, front: 0, own: String(label || 'Kea').slice(0, 40), strip: null, seen: null, filling: false, answered: '', hidden: [] };
+  tabs.set(id, t);
+  inFront(t);
+  win.once('closed', () => tabs.delete(id));
+  require('../connect/pageGuard.cjs').watch(win);
+  return id;
+}
+const showing = (t) => !t.win.isDestroyed() && t.win.isVisible() && !t.win.isMinimized();
+/**
+ * The page the person has in front of them: the window with a web page in it that they used last and that is
+ * showing (their own class-site or library window, or a tab of the browser that Kea brought up).
+ * → { tab, own, url, title } or null.
+ */
+function front() {
+  const t = [...tabs.values()].filter(showing).sort((a, b) => b.front - a.front || b.used - a.used)[0];
+  if (!t) return null;
+  const url = t.win.webContents.getURL();
+  return /^https?:\/\//i.test(url) ? { tab: t.id, own: t.own || '', url, title: t.win.webContents.getTitle() } : null;
+}
+/**
+ * Which tab a tool call means. `own`: the caller may work in the person's own windows (a chat the person is in;
+ * never a background job or a pipeline's step). `showing`: only pages that are showing (an app outside Kea).
+ * With no number: the tab used last, then the one in front. → the tab's number; plain words when there is none.
+ */
+function pick(id, { own = false, showing: only = false } = {}) {
+  const live = [...tabs.values()].filter((t) => !t.win.isDestroyed() && (own || !t.own) && (!only || showing(t)));
+  const none = id === undefined || id === null || id === '';
+  const t = none ? live.sort((a, b) => b.used - a.used || b.front - a.front)[0] : live.find((x) => x.id === Number(id));
+  if (!t) throw new Error(none ? 'No tab is open. Open a page with browser_open first.' : `There’s no tab ${id}. Use browser_tabs to see the open ones.`);
+  return t.id;
+}
+/** What a tab is when it is the person's own window ("class site"); '' for the browser's own tabs. */
+const ownOf = (id) => (tabs.get(Number(id)) || {}).own || '';
+
 const lim = () => require('../connect/pageGuard.cjs').limits({ callSeconds: 10, pageSeconds: 30 });
 const tabOf = (id) => {
-  const t = tabs.get(Number(id)) || (id === undefined || id === null || id === '' ? [...tabs.values()].sort((a, b) => b.used - a.used)[0] : null);
+  // (No number: the browser's own tab used last. The person's own windows are only ever named: `pick`.)
+  const t = tabs.get(Number(id)) || (id === undefined || id === null || id === '' ? [...tabs.values()].filter((x) => !x.own).sort((a, b) => b.used - a.used)[0] : null);
   if (!t || t.win.isDestroyed()) throw new Error(id ? `There’s no tab ${id}. Use browser_tabs to see the open ones.` : 'No tab is open. Open a page with browser_open first.');
   t.used = Date.now();
   return t;
 };
-const call = (t, js) => require('../connect/pageGuard.cjs').call(t.win, js, 10_000);
+// (The person's own window answers within 8 s or is said to be stuck; it is never loaded again for them.)
+const call = (t, js) => require('../connect/pageGuard.cjs').call(t.win, js, t.own ? 8_000 : 10_000);
 /** A page that stopped answering: its renderer is ended and the page loaded again, once. → whether it came back. */
 async function refresh(t) {
   const g = require('../connect/pageGuard.cjs');
@@ -428,7 +500,9 @@ async function read(id, offset = 0) {
   try {
     r = await call(t, PAGE.read(offset));
   } catch (e) {
-    // (A page that hangs: loaded again once, then read. Still stuck: said plainly.)
+    // (A page that hangs: loaded again once, then read. Still stuck: said plainly. The person's own window is
+    // never loaded again for them: it may hold work they haven't saved.)
+    if (e && e.frozen && t.own) throw new Error(OWN_FROZEN);
     if (!e || !e.frozen || !(await refresh(t))) throw e;
     r = await call(t, PAGE.read(offset));
   }
@@ -445,7 +519,7 @@ async function read(id, offset = 0) {
   }
   // (What Kea typed there itself, a password it made, a code, an authenticator's secret, is never read back.)
   if (t.hidden.length) r = { ...r, text: scrub(t, r.text), title: scrub(t, r.title), controls: (r.controls || []).map((c) => ({ ...c, name: scrub(t, c.name) })) };
-  return { tab: t.id, ...r, saved: !!(r.signIn && loginFor(r.url)) };
+  return { tab: t.id, ...(t.own ? { own: t.own } : {}), ...r, saved: !!(r.signIn && loginFor(r.url)) };
 }
 async function open(url, id) {
   const net = require('../connect/net.cjs');
@@ -454,6 +528,7 @@ async function open(url, id) {
   if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
   if (/^http:\/\//i.test(u) && !allowLocal()) u = u.replace(/^http:/i, 'https:');
   net.checkUrl(u, { allowLocal: allowLocal() });
+  if (id && ownOf(id)) throw new Error(`Tab ${id} is the person’s own window: Kea doesn’t load another address into it. Click a link in it, or leave out \`tab\` to open the address in a new tab.`);
   const t = id ? tabOf(id) : makeTab();
   // (A page that stops answering while it loads: its renderer is ended and the page loaded again, once.)
   const load = async () => {
@@ -482,16 +557,18 @@ async function click(id, target, { approved = false } = {}) {
   const act = acts(d);
   if (act === 'pay') return { refused: 'pay', error: NEVER_PAYS };
   if (act === 'big-delete' && !approved) return { ask: { what: `click “${d.name || target}” (it can’t be undone)`, where: t.win.webContents.getURL() } };
+  if (t.own && !approved && handsIn(d)) return { ask: { what: `click “${d.name || target}” in your ${t.own} window`, where: t.win.webContents.getURL() } };
   const r = await call(t, PAGE.click(target));
   await settle(t);
   return { clicked: r.name, page: await read(t.id) };
 }
-async function type(id, target, text, { enter = false } = {}) {
+async function type(id, target, text, { enter = false, approved = false } = {}) {
   const t = tabOf(id);
   target = targetOf(target);
   const d = await call(t, PAGE.describe(target));
   if (!d.ok) return { error: `No box on the page matches “${target}”. Read the page again to see its numbered controls.` };
   if (d.type === 'password') return { error: 'Kea never types into a password box for the AI. Use browser_sign_in: Kea fills in the saved password itself.' };
+  if (t.own && enter && !approved && handsIn(d, { enter: true })) return { ask: { what: `fill in “${d.name || target}” in your ${t.own} window and send the form`, where: t.win.webContents.getURL() } };
   const r = await call(t, PAGE.type(target, String(text ?? '').slice(0, 5000), enter));
   if (!r.ok) return { error: r.refused ? 'Kea never fills in password or file boxes for the AI.' : r.options ? `No choice like that. The choices are: ${r.options.join(' | ')}` : 'That box couldn’t be filled in.' };
   if (enter) await settle(t);
@@ -774,11 +851,12 @@ function show(id) {
   return { shown: t.id };
 }
 function list() {
-  return [...tabs.values()].filter((t) => !t.win.isDestroyed()).map((t) => ({ tab: t.id, url: t.win.webContents.getURL(), title: t.win.webContents.getTitle(), showing: t.win.isVisible() }));
+  return [...tabs.values()].filter((t) => !t.win.isDestroyed()).map((t) => ({ tab: t.id, own: t.own || '', url: t.win.webContents.getURL(), title: t.win.webContents.getTitle(), showing: t.win.isVisible() }));
 }
+/** Close a tab of the browser. The person's own window is theirs to close: → false. */
 function close(id) {
   const t = tabs.get(Number(id));
-  if (!t) return false;
+  if (!t || t.own) return false;
   tabs.delete(t.id);
   t.closing = true;
   try {
@@ -827,6 +905,9 @@ function register() {
         }
         case 'signOutAll':
           return { ok: true, value: await signOutAll() };
+        // (The page in front of the person, for the chat they are typing in: frontPage.cjs. Its address only.)
+        case 'front':
+          return { ok: true, value: require('./frontPage.cjs').context() };
         default:
           throw new Error(`Unknown Kea browser operation “${op}”.`);
       }
@@ -846,4 +927,4 @@ const windowOf = (id) => {
 /** Whether the person shut a tab's window (it hides; the tab stays until it is closed). */
 const shutByPerson = (id) => !!(tabs.get(Number(id)) || {}).personDone;
 
-module.exports = { register, PAGE, acts, NEVER_PAYS, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };
+module.exports = { register, PAGE, acts, handsIn, adopt, front, pick, ownOf, NEVER_PAYS, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };

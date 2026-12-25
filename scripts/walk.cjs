@@ -19,7 +19,10 @@
 //   --real-claude      by hand only, when the owner agreed (it spends a little of this PC's Claude plan): just one
 //                      message in a document's chat on the real Claude Code, which changes a word; two screenshots
 //   --chat-edit        the file's chat changes the document on a stand-in engine (no AI): one more screenshot
-//   --engine <id>      the stand-in engine the walk's jobs, pipeline and --chat-edit run on: codex (the default),
+//   --page             the chat works in the page in front of the person, on a stand-in engine (no AI) and a local
+//                      stand-in site: a class-site page in a window of the person's own (a link followed, a hand-in
+//                      that asks them first) and a sheet-like page in a Kea browser tab (its gaps filled in)
+//   --engine <id>      the stand-in engine the walk's jobs, pipeline, --chat-edit and --page run on: codex (the default),
 //                      gemini-cli or antigravity. (Claude Code has no stand-in a running Kea can be pointed at, and
 //                      the API and Kea-account engines need a server: test/engines covers those.)
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
@@ -110,7 +113,7 @@ const settings = {
   'pipelines.folder': path.join(work, 'pipelines'),
   ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {}),
   // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
-  ...(args.includes('--chat-edit') ? { 'ai.engine': ENGINE } : {}),
+  ...(args.includes('--chat-edit') || args.includes('--page') ? { 'ai.engine': ENGINE } : {}),
   ...(args.includes('--real-claude') ? { 'ai.engine': 'claude-code', 'ai.effort': 'low' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
 };
@@ -258,74 +261,81 @@ if (!study && opt('profile')) {
     study = JSON.parse(fs.readFileSync(path.join(path.resolve(opt('profile')), '..', 'fixture.json'), 'utf8')).study?.set || '';
   } catch {}
 }
-const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
-const evalFile = path.join(work, 'eval.js');
-fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
+// (--page: a local stand-in site with a class-site page and a sheet-like page, for the chat to work in. Never a real site.)
+const pageSite = args.includes('--page') ? require('../test/connect/fixtures/fakeService.cjs').start({}) : Promise.resolve(null);
+pageSite.then((site) => {
+  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site ? site.base : '', chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
+  const evalFile = path.join(work, 'eval.js');
+  fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
-// ---------- Run ----------
-const env = { ...process.env };
-for (const k of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|GEMINI|GOOGLE_API|CLAUDE|CODEX)_/i.test(k) || /^KEA_/i.test(k) || k === 'VITE_DEV_SERVER_URL') delete env[k];
-const fake = (...extra) => JSON.stringify([process.execPath, path.join(REPO, 'test', 'sessions', 'fakeCli.cjs'), ...extra]);
-Object.assign(env, {
-  KEA_USERDATA: profile,
-  KEA_SPACES_HOME: spaces,
-  // ("Search inside files" looks in the walk's own files, never in this PC's Desktop, Documents and Downloads.)
-  KEA_SEARCH_ROOTS: path.join(work, 'files'),
-  ...(args.includes('--no-packs') ? { KEA_PACKS_DIR: (fs.mkdirSync(path.join(work, 'no-packs'), { recursive: true }), path.join(work, 'no-packs')) } : {}),
-  KEA_DIST: dist,
-  KEA_WALK: out,
-  KEA_EVAL: evalFile,
-  KEA_CAPTURE: path.join(out, 'zz-end.png'),
-  KEA_CAPTURE_SIZE: size,
-  KEA_CAPTURE_DELAY: '3000',
-  // (No real account, cloud or AI: an address nothing answers on, and stand-ins for the two command-line tools.)
-  KEA_HUB_URL: 'http://127.0.0.1:9',
-  KEA_SESSIONS_CLAUDE: fake(),
-  KEA_SESSIONS_CODEX: fake('--as-codex'),
-  // (Stand-ins for the command-line engines: the walk's background job runs on one, and --chat-edit's message. No AI.)
-  KEA_ENGINE_CODEX: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeCodex.cjs')]),
-  KEA_ENGINE_GEMINI: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeGemini.cjs')]),
-  KEA_ENGINE_ANTIGRAVITY: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeAgy.cjs')]),
-  FAKE_ENGINE_STATE: (fs.mkdirSync(path.join(work, 'engine'), { recursive: true }), path.join(work, 'engine')),
-  FAKE_SIGNED_OUT: '1',
-  USERPROFILE: home,
-  HOME: home
-});
-// (--real-claude: the real Claude Code, signed in as this PC's person; everything else stays the scratch profile.)
-if (args.includes('--real-claude')) {
-  for (const k of ['KEA_SESSIONS_CLAUDE', 'KEA_SESSIONS_CODEX', 'FAKE_SIGNED_OUT']) delete env[k];
-  env.USERPROFILE = process.env.USERPROFILE;
-  env.HOME = process.env.HOME || process.env.USERPROFILE;
-}
-const log = fs.createWriteStream(path.join(out, 'electron.log'));
-console.log(`Walking ${dist}\n  screenshots: ${out}\n  profile:     ${profile}`);
-const started = Date.now();
-const child = spawn(electron, ['.'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false });
-child.stdout.on('data', (d) => (log.write(d), /\[walk\]|\[eval/.test(String(d)) && process.stdout.write(d)));
-child.stderr.on('data', (d) => log.write(d));
-const timer = setTimeout(() => {
-  console.error(`The walk didn't finish in ${TIMEOUT_MS / 60_000} minutes; stopping it.`);
-  child.kill();
-}, TIMEOUT_MS);
-
-child.on('exit', (code) => {
-  clearTimeout(timer);
-  log.end();
-  let rec = null;
-  try {
-    rec = JSON.parse(fs.readFileSync(path.join(out, 'walk.json'), 'utf8'));
-  } catch {}
-  const shots = rec?.shots || [];
-  const failed = [...(rec?.result?.failed || []), ...shots.filter((s) => s.error).map((s) => `${s.name}: no screenshot (${s.error})`)];
-  const problems = shots.reduce((n, s) => n + s.problems.length, 0);
-  console.log(`\n${shots.length} screenshots in ${Math.round((Date.now() - started) / 1000)} s (Electron exit ${code}); ${problems} page warnings or errors (walk.json lists them per screenshot).`);
-  if (opt('compare')) compare(path.resolve(opt('compare')), shots);
-  if (!rec?.finished) failed.unshift('the app closed before the walk finished (see electron.log)');
-  if (failed.length) {
-    console.error(`\nNot opened:\n${failed.map((f) => `  ${f}`).join('\n')}`);
-    process.exit(1);
+  // ---------- Run ----------
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^(ANTHROPIC|OPENAI|GEMINI|GOOGLE_API|CLAUDE|CODEX)_/i.test(k) || /^KEA_/i.test(k) || k === 'VITE_DEV_SERVER_URL') delete env[k];
+  const fake = (...extra) => JSON.stringify([process.execPath, path.join(REPO, 'test', 'sessions', 'fakeCli.cjs'), ...extra]);
+  Object.assign(env, {
+    KEA_USERDATA: profile,
+    KEA_SPACES_HOME: spaces,
+    // ("Search inside files" looks in the walk's own files, never in this PC's Desktop, Documents and Downloads.)
+    KEA_SEARCH_ROOTS: path.join(work, 'files'),
+    // (--page: Kea's browser may open the stand-in site on this PC, and nothing else here.)
+    ...(site ? { KEA_BROWSER_ALLOW_LOCAL: '1' } : {}),
+    ...(args.includes('--no-packs') ? { KEA_PACKS_DIR: (fs.mkdirSync(path.join(work, 'no-packs'), { recursive: true }), path.join(work, 'no-packs')) } : {}),
+    KEA_DIST: dist,
+    KEA_WALK: out,
+    KEA_EVAL: evalFile,
+    KEA_CAPTURE: path.join(out, 'zz-end.png'),
+    KEA_CAPTURE_SIZE: size,
+    KEA_CAPTURE_DELAY: '3000',
+    // (No real account, cloud or AI: an address nothing answers on, and stand-ins for the two command-line tools.)
+    KEA_HUB_URL: 'http://127.0.0.1:9',
+    KEA_SESSIONS_CLAUDE: fake(),
+    KEA_SESSIONS_CODEX: fake('--as-codex'),
+    // (Stand-ins for the command-line engines: the walk's background job runs on one, and --chat-edit's message. No AI.)
+    KEA_ENGINE_CODEX: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeCodex.cjs')]),
+    KEA_ENGINE_GEMINI: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeGemini.cjs')]),
+    KEA_ENGINE_ANTIGRAVITY: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeAgy.cjs')]),
+    FAKE_ENGINE_STATE: (fs.mkdirSync(path.join(work, 'engine'), { recursive: true }), path.join(work, 'engine')),
+    FAKE_SIGNED_OUT: '1',
+    USERPROFILE: home,
+    HOME: home
+  });
+  // (--real-claude: the real Claude Code, signed in as this PC's person; everything else stays the scratch profile.)
+  if (args.includes('--real-claude')) {
+    for (const k of ['KEA_SESSIONS_CLAUDE', 'KEA_SESSIONS_CODEX', 'FAKE_SIGNED_OUT']) delete env[k];
+    env.USERPROFILE = process.env.USERPROFILE;
+    env.HOME = process.env.HOME || process.env.USERPROFILE;
   }
-  console.log('Every place opened.');
+  const log = fs.createWriteStream(path.join(out, 'electron.log'));
+  console.log(`Walking ${dist}\n  screenshots: ${out}\n  profile:     ${profile}`);
+  const started = Date.now();
+  const child = spawn(electron, ['.'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false });
+  child.stdout.on('data', (d) => (log.write(d), /\[walk\]|\[eval/.test(String(d)) && process.stdout.write(d)));
+  child.stderr.on('data', (d) => log.write(d));
+  const timer = setTimeout(() => {
+    console.error(`The walk didn't finish in ${TIMEOUT_MS / 60_000} minutes; stopping it.`);
+    child.kill();
+  }, TIMEOUT_MS);
+
+  child.on('exit', (code) => {
+    clearTimeout(timer);
+    log.end();
+    site?.close?.();
+    let rec = null;
+    try {
+      rec = JSON.parse(fs.readFileSync(path.join(out, 'walk.json'), 'utf8'));
+    } catch {}
+    const shots = rec?.shots || [];
+    const failed = [...(rec?.result?.failed || []), ...shots.filter((s) => s.error).map((s) => `${s.name}: no screenshot (${s.error})`)];
+    const problems = shots.reduce((n, s) => n + s.problems.length, 0);
+    console.log(`\n${shots.length} screenshots in ${Math.round((Date.now() - started) / 1000)} s (Electron exit ${code}); ${problems} page warnings or errors (walk.json lists them per screenshot).`);
+    if (opt('compare')) compare(path.resolve(opt('compare')), shots);
+    if (!rec?.finished) failed.unshift('the app closed before the walk finished (see electron.log)');
+    if (failed.length) {
+      console.error(`\nNot opened:\n${failed.map((f) => `  ${f}`).join('\n')}`);
+      process.exit(1);
+    }
+    console.log('Every place opened.');
+  });
 });
 
 /** Against an earlier run: what's new, gone, or a different size. (Pixels differ by clock and date; look at those by eye.) */

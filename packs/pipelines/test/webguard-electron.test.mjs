@@ -71,7 +71,7 @@ test('in real windows: frozen pages recover by reloading or end plainly, nothing
   assert.ok(one('slowimg').ms < 10_000, `slow image: ${one('slowimg').ms} ms`);
   assert.equal(one('hang').ok, true, JSON.stringify(one('hang')));
   assert.ok(one('hang').ms < 30_000, `never finishes: ${one('hang').ms} ms`);
-  // The sidebar's reader in Kea's own windows: a loading page at once; a frozen one gets a plain message.
+  // The chat's reader in the person's own windows: a loading page at once; a frozen one gets a plain message.
   assert.equal(one('sidebar/slowimg').ok, true);
   // (Its picture never finishes: "at once" means well before the page limit, not a stopwatch a loaded machine fails.)
   assert.ok(one('sidebar/slowimg').ms < 10_000, `sidebar slow image: ${one('sidebar/slowimg').ms} ms`);

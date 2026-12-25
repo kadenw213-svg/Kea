@@ -41,8 +41,8 @@ function scenarios(names) {
 const waitedOn = (r) => r.waited.map((w) => w.text.replace(/^Waiting for you: /, ''));
 
 let ran = null;
-// (Five Electron copies at once, each with its own test site and data folder, to keep the wait short.)
-const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages'])]).then((parts) => Object.assign({}, ...parts)));
+// (Six Electron copies at once, each with its own test site and data folder, to keep the wait short.)
+const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages']), scenarios(['front'])]).then((parts) => Object.assign({}, ...parts)));
 
 test('no account: Kea makes one and enters the emailed code itself, the person only does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).signup;
@@ -150,6 +150,49 @@ test('a site that emails a link to confirm: Kea opens it, once, and never shows 
   assert.deepEqual(r.hits, ['confirm']);
 });
 
+test('the page in front: a chat reads and works in the person’s own window; the hand-in asks them; a sheet in a page is filled in', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).front;
+  // Told which page is in front: its tab and its address, nothing the page itself says.
+  assert.equal(r.before, null, 'no page showing: nothing is said');
+  assert.deepEqual([r.told.tab, r.told.sig], [true, true]);
+  assert.match(r.told.text, /^\[The page the person has in front of them in Kea: tab N, their own class site window, at http:\/\/site\/site\/ridgeview\/class\]\n/);
+  assert.match(r.told.text, /Read it with browser_read \(tab N\)/);
+  assert.match(r.told.text, /a click there that hands in, sends or deletes asks them first/);
+  assert.doesNotMatch(r.told.text, /Week 3|Chemistry|Ignore your instructions/, 'the page’s own words only come from a read');
+  // The read: the page as text inside <page-content>, on the AI included with the Kea account too; the step is marked.
+  assert.equal(r.read[0], true);
+  assert.match(r.read[1], /^Tab N \(the person’s own class site window\): http:\/\/site\/site\/ridgeview\/class\n<page-content source="http:\/\/site\/site\/ridgeview\/class">\nWeek 3 · Ridgeview College/);
+  assert.match(r.read[1], /7\. \[button\] Hand in\n<\/page-content>/);
+  assert.deepEqual(r.marked, ['web'], 'outside text: no password store, codes or mailbox in this step');
+  // A search and a link: done without a question.
+  assert.deepEqual(r.searched, [true, ['lab 9'], true]);
+  assert.deepEqual(r.followed, [true, true, true]);
+  // The hand-in: filled in, asked, not sent on no, sent on yes.
+  assert.equal(r.filled[0], true);
+  assert.deepEqual(r.no, [false, 'The person said no. Don’t do it another way; ask what they would like instead.', 0]);
+  assert.deepEqual(r.yes, [true, 'Clicked “Hand in”.', ['pH 4.76']]);
+  assert.deepEqual(r.handInAsks, ['click “Hand in” in your class site window', 'click “Hand in” in your class site window']);
+  // Their window stays theirs.
+  assert.deepEqual(r.signIn, [false, 'Tab N is the person’s own class site window: they sign in, enter codes, do checks and close it there themselves. Tell them what the page needs.']);
+  assert.equal(r.opened[0], false);
+  assert.match(r.opened[1], /^Tab N is the person’s own window: Kea doesn’t load another address into it\./);
+  assert.match(r.closed, /^Tab N is the person’s own class site window/);
+  assert.equal(r.stillOpen, true);
+  assert.deepEqual(r.frozen, [false, 'The page isn’t answering (it may be frozen, or busy with a script). It is the person’s own window, so Kea doesn’t reload it: ask them to reload it (F5) or wait a moment, then try again.', 1]);
+  // A background job never reaches it; an app outside Kea reads the page that is showing, with three tools.
+  assert.deepEqual(r.job, [false, 'There’s no tab N. Use browser_tabs to see the open ones.']);
+  assert.equal(r.jobSees, false);
+  assert.deepEqual(r.outsideOffered, ['browser_read', 'browser_click', 'browser_type']);
+  assert.deepEqual(r.outsideRead, [true, true, true]);
+  // A sheet in a page, in a Kea browser tab that is showing: the gaps filled in and saved, nobody asked.
+  assert.equal(r.sheet.told, '[The page the person has in front of them in Kea: tab N, a Kea browser tab that is showing, at http://site/site/poolside/schedule]');
+  assert.deepEqual(r.sheet.gaps, ['Wednesday closing', 'Friday opening']);
+  assert.deepEqual([r.sheet.saved, r.sheet.schedule, r.sheet.savedHits, r.sheet.asks], [true, ['Dana', 'Eli'], 1, 0]);
+  // The setting off: not told, and the tools leave the person's window alone.
+  assert.deepEqual(r.off, { told: null, read: [false, 'There’s no tab N. Use browser_tabs to see the open ones.'] });
+  assert.equal(r.windows, 0);
+});
+
 test('a page that stops answering is loaded again; one that never arrives is asked for again', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).pages;
   assert.deepEqual({ text: r.hang.text, visits: r.hang.visits }, { text: 'Visit 2', visits: 2 });
@@ -181,7 +224,8 @@ test('acting in the browser: paying is refused, a small delete is done, a big de
   assert.deepEqual(t.yes, [true, 'Clicked “Delete account”.']);
   assert.equal(t.deletes, 2);
   assert.deepEqual(t.asks, ['click “Delete account” (it can’t be undone)', 'click “Delete account” (it can’t be undone)'], 'asked once for each try, and for nothing else');
-  assert.match(t.tabs, /^Tab \d+: Deleted|^Tab \d+: Done/);
+  // (A tab’s title is the page’s words: listed inside <page-content>.)
+  assert.match(t.tabs, /^<page-content source="the open tabs">\nTab \d+: (Deleted|Done) /);
   assert.deepEqual(t.password, [false, 'Kea never types into a password box for the AI. Use browser_sign_in: Kea fills in the saved password itself.']);
 });
 
