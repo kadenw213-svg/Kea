@@ -1,6 +1,8 @@
 // Kea's AI can work in the other windows Kea opens (the school library, the class site): read the page the person is
-// looking at and answer from it, click a button and fill in a box. Reading, typing and ordinary clicks just happen; a
-// click that sends, pays, deletes or submits is the gate's to ask about first (core/tools/gate.cjs), in the chat.
+// looking at and answer from it, click a button and fill in a box. Reading, typing and ordinary clicks just happen.
+// These are the person's own windows, with their own work in them (a quiz, a hand-in, a message half written), so a
+// click that hands something in, sends or deletes there is still the person's to say yes to, in the chat
+// (core/tools/gate.cjs), unlike the Kea browser's own tabs, where Kea acts on what was asked. Kea never pays.
 // The tools (window_read, window_click, window_type) are registry records: core/tools/builtin/window.cjs.
 
 // (Kea 0.137: a call into the page never hangs. It runs in the page's main frame, so it doesn't wait for a slow image or
@@ -99,9 +101,11 @@ async function read() {
   }
 }
 
+// A click in the person's own window that hands in, sends or deletes: asked first.
+const HANDS_IN = /\b(send|post|publish|share|reply|submit|hand in|turn in|finish (attempt|quiz|test)|confirm|delete|remove|withdraw|drop|enrol+|register|apply|book|reserve|accept|agree)\b/i;
 /**
- * Click a button or link by its visible name. `approve({ what, where })`: asked first for a click that sends, pays,
- * deletes or submits (the same words the Kea browser goes by); resolves false for no.
+ * Click a button or link by its visible name. `approve({ what, where })`: asked first for a click that hands in,
+ * sends, deletes or submits a form; resolves false for no. A click that pays is refused.
  */
 async function click(text, approve) {
   const t = target();
@@ -111,7 +115,9 @@ async function click(text, approve) {
   const found = await inPage(t.win, PAGE.find(what), true).catch((e) => ({ ok: false, frozen: e instanceof PageTimeout }));
   if (found.frozen) return { error: FROZEN };
   if (!found.ok) return { error: `Nothing on the page is called “${what}”. Read the page again to see its buttons and links.` };
-  if (require('./keaBrowser.cjs').risky({ name: found.name, submits: found.submits })) {
+  const kb = require('./keaBrowser.cjs');
+  if (kb.acts(found) === 'pay') return { error: kb.NEVER_PAYS };
+  if (found.submits || HANDS_IN.test(String(found.name || '')) || kb.acts(found) === 'big-delete') {
     const yes = approve ? await approve({ what: `click “${found.name || what}”`, where: t.win.webContents.getURL() }) : false;
     if (!yes) return { error: 'The person said no. Don’t try that again; ask what they would like instead.' };
   }

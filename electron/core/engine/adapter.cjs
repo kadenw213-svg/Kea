@@ -79,14 +79,32 @@ function start(spec, id = require('crypto').randomUUID()) {
   // its running program has `send` (Claude Code, Codex). For one that runs a program a message (Gemini CLI,
   // Antigravity CLI) they wait here, and the next turn of the same conversation starts in this run when the answer
   // under way is done: the same events, a `done` for each answer, one Outcome with the usage added up.
-  const run = { engine, listeners, more: spec && spec.followUps === true && typeof engine.send !== 'function' ? [] : null };
+  const run = { engine, listeners, emit, more: spec && spec.followUps === true && typeof engine.send !== 'function' ? [] : null, again: null, gaveUp: '' };
   runs.set(id, run);
   const turns = async () => {
     await whenReady(spec || {}, id);
     let out = await engine.start(id, spec || {}, emit);
-    while (run.more && run.more.length && out && !out.error && !out.stopped && out.session) {
-      const content = run.more.splice(0).flat();
-      out = joined(out, await engine.start(id, { ...spec, content, resume: out.session, fork: undefined, warmNext: undefined }, emit));
+    for (;;) {
+      // (The watchdog ended a run that stalled, after trying other ways: it ends with why, not as "stopped".)
+      if (run.gaveUp) {
+        const { stopped, ...rest } = out || {};
+        out = { ...rest, error: run.gaveUp, errorKind: 'stalled' };
+        break;
+      }
+      // (The watchdog's second route for a run that stalled: the engine's program was ended and the same conversation
+      // starts again in this run, told to go another way. With no conversation to carry on yet, the run starts over.)
+      if (run.again) {
+        const content = run.again;
+        run.again = null;
+        out = out && out.session ? joined(out, await engine.start(id, { ...spec, content, resume: out.session, fork: undefined, warmNext: undefined }, emit)) : await engine.start(id, spec || {}, emit);
+        continue;
+      }
+      if (run.more && run.more.length && out && !out.error && !out.stopped && out.session) {
+        const content = run.more.splice(0).flat();
+        out = joined(out, await engine.start(id, { ...spec, content, resume: out.session, fork: undefined, warmNext: undefined }, emit));
+        continue;
+      }
+      break;
     }
     run.more = null; // (nothing more is taken once the last answer is in)
     return out;
@@ -130,6 +148,29 @@ const send = (id, content) => {
   if (typeof r.engine.send === 'function') return !!r.engine.send(String(id), content);
   if (!r.more) return false;
   r.more.push(content);
+  return true;
+};
+/**
+ * End a stalled run's program and start its conversation again in the same run, with `content` saying to go another
+ * way (the watchdog, watchdog.cjs). → false when the run is over.
+ */
+const again = (id, content) => {
+  const r = runs.get(String(id || ''));
+  if (!r || !Array.isArray(content) || !content.length) return false;
+  r.again = content;
+  Promise.resolve(r.engine.stop(String(id))).catch(() => {});
+  return true;
+};
+/** End a run that stalled, with the words for whoever started it (the outcome's error, kind "stalled"). */
+const giveUp = (id, message) => {
+  const r = runs.get(String(id || ''));
+  if (!r) return false;
+  r.gaveUp = String(message || 'Nothing happened for too long, so Kea stopped it.');
+  r.again = null;
+  try {
+    r.emit({ type: 'error', kind: 'stalled', message: r.gaveUp });
+  } catch {}
+  Promise.resolve(r.engine.stop(String(id))).catch(() => {});
   return true;
 };
 /**
@@ -203,4 +244,4 @@ function register({ getWindow }) {
   });
 }
 
-module.exports = { register, capabilities, start, resume, stop, send, live, usage, refreshUsage, engines, status, models, hook, _test: { ENGINES } };
+module.exports = { register, capabilities, start, resume, stop, send, again, giveUp, live, usage, refreshUsage, engines, status, models, hook, _test: { ENGINES } };

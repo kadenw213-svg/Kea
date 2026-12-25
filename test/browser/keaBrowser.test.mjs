@@ -15,10 +15,12 @@ const require = createRequire(import.meta.url);
 const B = require('../../electron/core/logins/keaBrowser.cjs');
 const L = require('../../electron/core/logins/vault.cjs');
 
-test('clicks that send, post, pay, delete or submit ask first; reading-type clicks don’t', () => {
-  for (const name of ['Place order', 'Send', 'Post now', 'Pay $12.00', 'Delete account', 'Confirm', 'Sign up', 'Submit application', 'Buy now']) assert.equal(B.risky({ name }), true, name);
-  for (const name of ['Next page', 'Orders', 'Settings', 'Search', 'Show more', 'Product details', 'Shop']) assert.equal(B.risky({ name }), false, name);
-  assert.equal(B.risky({ name: 'Go', submits: true }), true, 'any button that submits a form');
+test('Kea clicks what the person asked for; paying is never done, and only a big delete that can’t be undone asks', () => {
+  for (const name of ['Place order', 'Pay $12.00', 'Buy now', 'Subscribe to Pro', 'Checkout', 'Add a card', 'Donate']) assert.equal(B.acts({ name }), 'pay', name);
+  for (const name of ['Delete account', 'Delete my account', 'Delete this repository', 'Close account', 'Delete workspace', 'Permanently delete', 'Delete everything']) assert.equal(B.acts({ name }), 'big-delete', name);
+  // Sending, posting, signing up, agreeing to terms, deleting one thing: done without a question.
+  for (const name of ['Send', 'Post now', 'Confirm', 'Sign up', 'Submit application', 'I agree', 'Accept terms', 'Delete comment', 'Delete', 'Remove', 'Next page', 'Orders', 'Settings', 'Search', 'Shop', 'Pricing', 'Free plan']) assert.equal(B.acts({ name }), '', name);
+  assert.equal(B.acts({ name: 'Go', submits: true }), '', 'a button that submits a form is clicked');
 });
 
 test('a saved sign-in is used only on its own site and its subdomains', () => {

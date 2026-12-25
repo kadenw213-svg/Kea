@@ -1,21 +1,27 @@
-// The Kea browser (Kea 0.185): the AI opens the sites a task needs and works in them, in hidden tabs, signed in as the
-// person. The owner (2026-12-20): "if I ask it to go do something it should be able to start an agentic window and log
-// in automatically with passwords you give it".
-// - One signed-in profile (`persist:kea-browser`): sign in to a site once and every task, chat and pipeline uses it.
-// - Tabs are hidden windows, at most MAX_TABS. Reading and clicking happen out of sight; `show` brings a tab up for the
-//   person (a sign-in Kea can't finish, a "prove you're human" check, a two-step code) and `waitForPerson` waits until
-//   they're through (or they close it), then it hides again.
-// - Saved sign-ins (the password vault, vault.cjs): a sign-in the person types in one of these windows is kept once it
+// The Kea browser: the AI opens the sites a task needs and works in them, in hidden tabs, signed in as the person
+// (docs/contracts/stage15.md). The owner (2026-12-20): "if I ask it to go do something it should be able to start an
+// agentic window and log in automatically with passwords you give it".
+// - One signed-in profile (`persist:kea-browser`): sign in to a site once and every task, chat, pipeline and
+//   unattended run uses it, on every engine. Ads and trackers are blocked in it (adblock.cjs).
+// - Tabs are hidden windows, at most MAX_TABS. Reading and clicking happen out of sight. A page that doesn't load or
+//   stops answering is refreshed once before anything is said.
+// - Saved sign-ins (the password store, vault.cjs): a sign-in the person types in one of these windows is kept once it
 //   has worked (browserPreload.cjs), and so is the password Kea makes for an account it opens for them. Kea fills them
 //   into that site's sign-in boxes itself, only on that site; the AI never sees the password, and no box the page
 //   shows ever gets read back. Password boxes are never filled by the AI's own typing.
-// - Handing over (handOver): for what only the person can do (a code, a "prove you're human" check, a consent click,
-//   a first sign-in) the window comes up with that one thing outlined and Kea's line at the bottom saying what it is;
-//   Kea watches for it to be done and carries on.
+// - Two-step codes (verify): Kea types them itself. An account Kea made has its authenticator's secret in the store
+//   (totp.cjs); for an account the person made, Kea takes the code or the confirmation link from their connected
+//   email (mailCodes.cjs). A code is used once and never reaches the AI: what a page shows of one is hidden in every
+//   read.
+// - Handing over (handOver): only for what Kea can't do: a "prove you're human" check, the password of an account
+//   Kea doesn't know yet (asked once, then kept), and a code when no mailbox is connected. The window comes up with
+//   that one thing outlined and Kea's line at the bottom saying what it is; Kea watches for it to be done and carries on.
+// - Acting (owner, 2026-12-24): Kea clicks, types and submits on its own for what the person asked for or approved.
+//   It never pays (`acts()` says which clicks pay: refused). Deleting something big that can't be brought back (an
+//   account, a repository, a whole folder) asks the person once.
 // - Nothing on a local network or this PC, no downloads, no camera or other permissions. Pop-ups open as new tabs.
-// - Sending, posting, paying, deleting or submitting is the window's decision to ask about (src/lib/browserTools.ts asks
-//   the person in the chat first); `risky()` here says which clicks those are.
-// The window asks over 'keaBrowser:op'. The page scripts are pure strings, tested in test/browser/keaBrowser.test.mjs.
+// Settings asks over 'keaBrowser:op' (the saved sign-ins, the sync, the import); the AI's tools are browserTools.cjs.
+// The page scripts are pure strings, tested in test/browser/keaBrowser.test.mjs.
 'use strict';
 
 const PART = 'persist:kea-browser';
@@ -62,7 +68,7 @@ const PAGE = {
       el = all.find((e) => name(e).toLowerCase() === w) || all.find((e) => name(e).toLowerCase().includes(w)) || null;
     }
     if (el && !document.contains(el)) el = null;`,
-  /** What a control is, before acting on it (the window asks first for the risky ones). */
+  /** What a control is, before acting on it (`acts()` reads it: a click that pays, or deletes something big). */
   describe: (target) => `(() => { ${PAGE.find(target)}
     if (!el) return { ok: false };
     const form = el.form || el.closest('form');
@@ -171,15 +177,64 @@ const PAGE = {
     return { ok: true, found: true, name: name(el) };
   })()`,
   /** Whether the outlined thing is still there. */
-  outlined: () => `!!document.querySelector('[data-kea-outline]')`
+  outlined: () => `!!document.querySelector('[data-kea-outline]')`,
+  /**
+   * A code typed in by Kea (the value never comes back): the code box that is showing, or the row of one-digit boxes
+   * some sites use, then the page's own Verify or Continue button. → { ok, pressed }.
+   */
+  fillCode: (code) => `(() => {
+    ${VIS}
+    const set = (el, v) => { el.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    const code = ${JSON.stringify(String(code))};
+    const inputs = [...document.querySelectorAll('input')].filter(vis).filter((e) => !/^(hidden|password|checkbox|radio|submit|button|file|email)$/.test(e.type || 'text'));
+    const one = inputs.filter((e) => Number(e.maxLength) === 1);
+    let box = null;
+    if (one.length >= code.length && one.length <= 8) { one.slice(0, code.length).forEach((e, i) => set(e, code[i])); box = one[0]; }
+    else {
+      box = inputs.find((e) => e.autocomplete === 'one-time-code') || inputs.find((e) => /otp|code|token|verif|pin|2fa|mfa|totp/i.test([e.name, e.id, e.placeholder, e.getAttribute('aria-label'), e.labels && e.labels[0] && e.labels[0].innerText].join(' '))) || (inputs.length === 1 ? inputs[0] : null);
+      if (!box) return { ok: false };
+      set(box, code);
+    }
+    const form = box.form || box.closest('form');
+    const btns = [...(form || document).querySelectorAll('button, input[type=submit], [role=button]')].filter(vis);
+    const words = (e) => (e.innerText || e.value || e.getAttribute('aria-label') || '').toLowerCase().trim();
+    const btn = btns.find((e) => /^(verify|continue|confirm|submit|next|sign in|log in|done|enable|activate|turn on)\\b/.test(words(e))) || btns.find((e) => e.type === 'submit');
+    if (btn) btn.click(); else if (form && form.requestSubmit) form.requestSubmit();
+    return { ok: true, pressed: !!btn };
+  })()`,
+  /**
+   * What a page that sets an authenticator up gives: the address behind its QR code (otpauth://…) when the page
+   * carries it, else the setup key it shows for typing in by hand. Read by Kea's main process only, for the password
+   * store; never part of what a read gives the AI. → '' when the page has neither.
+   */
+  totpSetup: () => `(() => {
+    ${VIS}
+    const html = document.documentElement.outerHTML;
+    const uri = /otpauth:\\/\\/totp\\/[^"'<>\\s]+/i.exec(html.replace(/&amp;/g, '&'));
+    if (uri) return uri[0];
+    const key = /^[A-Z2-7]{4}([ -]?[A-Z2-7]{4}){3,15}=*$/i;
+    const els = [...document.querySelectorAll('code, kbd, pre, samp, input[readonly], input[disabled], [data-secret], [data-key], [class*=secret i], [class*=setup-key i], [id*=secret i], span, b, strong, p, div, td')].filter(vis);
+    for (const e of els) {
+      const t = (e.getAttribute('data-secret') || e.getAttribute('data-key') || e.value || (e.children.length ? '' : e.textContent) || '').trim();
+      if (t.length >= 16 && t.length <= 160 && key.test(t)) return t;
+    }
+    return '';
+  })()`
 };
 
-/** Clicks the window asks the person about first: anything that sends, posts, pays, buys, deletes or submits. */
-const RISKY = /\b(send|post|publish|share|tweet|reply|submit|pay|buy|purchase|order|checkout|check out|place order|subscribe|donate|transfer|withdraw|confirm|delete|remove|cancel (my|your|the) (account|subscription|order)|close account|sign up|register|apply|book|reserve|accept|agree)\b/i;
-function risky(d) {
-  if (!d) return false;
-  return !!d.submits || RISKY.test(String(d.name || ''));
+// What a click does, for the two things Kea doesn't just do (owner, 2026-12-24): paying, which never happens, and
+// deleting something big that can't be brought back, which asks the person once. Everything else the person asked for
+// (sending, posting, submitting, signing up, agreeing to a site's terms) Kea does on its own.
+const PAYS = /\b(pay|buy|purchase|place (my |your |the )?order|order now|check ?out|subscribe|donate|add (a |your )?(card|payment)|start (my |your )?(paid|pro|premium)|upgrade( to| now|$)|complete (purchase|order)|confirm (purchase|payment|order)|transfer|withdraw)\b/i;
+const BIG_DELETE = /\b(delete|remove|erase|destroy|close|deactivate|terminate|purge|wipe)\b.{0,30}\b(account|repository|repo|organi[sz]ation|workspace|project|channel|page|site|blog|server|team|drive|folder|album|library|everything|all (my |your )?(data|files|posts|messages|photos|videos))\b|\bpermanently delete\b|\bdelete forever\b|\bempty (trash|bin)\b/i;
+/** '' (Kea just does it), 'pay' (never) or 'big-delete' (the person is asked once). `d`: what PAGE.describe gave. */
+function acts(d) {
+  const name = String((d && d.name) || '');
+  if (PAYS.test(name)) return 'pay';
+  if (BIG_DELETE.test(name)) return 'big-delete';
+  return '';
 }
+const NEVER_PAYS = 'Kea never pays, buys or subscribes for the person. Tell them what it costs and where; paying is theirs to do.';
 
 /** The site a saved sign-in is for, from an address or a host: "accounts.example.com" → "example.com" style match. */
 function siteOf(urlOrHost) {
@@ -220,17 +275,14 @@ function session() {
   ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
   ses.on('will-download', (e) => e.preventDefault());
-  // (Nothing on this PC or the local network; only web pages.)
-  ses.webRequest.onBeforeRequest((d, cb) => {
-    try {
-      const u = new URL(d.url);
-      if (/^(file|ftp|chrome|devtools):$/.test(u.protocol)) return cb({ cancel: true });
-      // (A sign-in Kea started comes back to this PC, to the one address Kea is waiting on: allowBack.)
-      if (/^https?:$/.test(u.protocol) && ![...backOk].some((b) => d.url.startsWith(b))) net.checkUrl(d.url, { allowLocal: allowLocal() });
-    } catch {
-      return cb({ cancel: true });
-    }
-    cb({ cancel: false });
+  // (Nothing on this PC or the local network; only web pages. Then ads and trackers: one filter for both, because a
+  // session keeps only one: adblock.cjs.)
+  require('./adblock.cjs').filter(ses, (d) => {
+    const u = new URL(d.url);
+    if (/^(file|ftp|chrome|devtools):$/.test(u.protocol)) return false;
+    // (A sign-in Kea started comes back to this PC, to the one address Kea is waiting on: allowBack.)
+    if (/^https?:$/.test(u.protocol) && ![...backOk].some((b) => d.url.startsWith(b))) net.checkUrl(d.url, { allowLocal: allowLocal() });
+    return true;
   });
   // (A Chrome-like user agent: some sign-in pages refuse anything that says Electron.)
   try {
@@ -294,7 +346,7 @@ function makeTab() {
   const win = new BrowserWindow({ show: false, width: 1280, height: 900, title: 'Kea browser', autoHideMenuBar: true, webPreferences: { session: session(), sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   win.webContents.setAudioMuted(true);
   const id = nextId++;
-  const t = { id, win, used: Date.now(), strip: null, seen: null, filling: false, answered: '' };
+  const t = { id, win, used: Date.now(), strip: null, seen: null, filling: false, answered: '', hidden: [] };
   tabs.set(id, t);
   // (Every new page: Kea's line again, and a sign-in the person just typed is kept if it worked.)
   win.webContents.on('dom-ready', () => {
@@ -326,6 +378,41 @@ const tabOf = (id) => {
   return t;
 };
 const call = (t, js) => require('../connect/pageGuard.cjs').call(t.win, js, 10_000);
+/** A page that stopped answering: its renderer is ended and the page loaded again, once. → whether it came back. */
+async function refresh(t) {
+  const g = require('../connect/pageGuard.cjs');
+  const url = t.win.webContents.getURL();
+  if (!/^https?:/i.test(url)) return false;
+  try {
+    await g.endRenderer(t.win);
+  } catch {}
+  try {
+    const r = await g.load(t.win, url, lim());
+    return r.outcome === 'ready';
+  } catch {
+    return false;
+  }
+}
+/** What a tab never says back: the passwords Kea made, authenticator secrets and codes it typed there. */
+const hide = (t, value) => {
+  const v = String(value || '');
+  if (v.length >= 4 && !t.hidden.includes(v)) t.hidden.push(v);
+  if (t.hidden.length > 40) t.hidden.shift();
+};
+/** An authenticator's setup key, however the page spaces it ("ABCD EFGH…", "abcd-efgh-…"). */
+const hideKey = (t, secret) => {
+  const src = String(secret || '').split('').join('[\\s-]?');
+  t.hiddenKeys ||= [];
+  if (secret && !t.hiddenKeys.some((re) => re.source === src)) t.hiddenKeys.push(new RegExp(src, 'gi'));
+  if (t.hiddenKeys.length > 8) t.hiddenKeys.shift();
+  hide(t, secret);
+};
+const scrub = (t, text) => {
+  let s = String(text ?? '');
+  for (const v of t.hidden) if (s.includes(v)) s = s.split(v).join('[hidden]');
+  for (const re of t.hiddenKeys || []) s = s.replace(re, '[hidden]');
+  return s;
+};
 /** A control by its number from the last read ("12" or 12), or by its name. */
 const targetOf = (x) => (typeof x === 'number' || /^\s*\d+\s*$/.test(String(x)) ? Number(x) : String(x || '').trim().slice(0, 120));
 
@@ -337,17 +424,53 @@ async function settle(t) {
 }
 async function read(id, offset = 0) {
   const t = tabOf(id);
-  const r = await call(t, PAGE.read(offset));
+  let r;
+  try {
+    r = await call(t, PAGE.read(offset));
+  } catch (e) {
+    // (A page that hangs: loaded again once, then read. Still stuck: said plainly.)
+    if (!e || !e.frozen || !(await refresh(t))) throw e;
+    r = await call(t, PAGE.read(offset));
+  }
+  // (A page that sets an authenticator up shows its secret: Kea keeps that for the password store, and the read
+  // says only that the page is one. browser_verify with "setup" does the rest.)
+  if (/authenticator|two[- ]step|two[- ]factor|2fa|setup key|secret key|qr code/i.test(r.text)) {
+    const raw = await call(t, PAGE.totpSetup()).catch(() => '');
+    const s = raw ? require('./totp.cjs').parse(raw) : null;
+    if (s) {
+      hideKey(t, s.secret);
+      hide(t, String(raw));
+      r = { ...r, setup: true };
+    }
+  }
+  // (What Kea typed there itself, a password it made, a code, an authenticator's secret, is never read back.)
+  if (t.hidden.length) r = { ...r, text: scrub(t, r.text), title: scrub(t, r.title), controls: (r.controls || []).map((c) => ({ ...c, name: scrub(t, c.name) })) };
   return { tab: t.id, ...r, saved: !!(r.signIn && loginFor(r.url)) };
 }
 async function open(url, id) {
   const net = require('../connect/net.cjs');
+  const g = require('../connect/pageGuard.cjs');
   let u = String(url || '').trim();
   if (!/^https?:\/\//i.test(u)) u = `https://${u}`;
   if (/^http:\/\//i.test(u) && !allowLocal()) u = u.replace(/^http:/i, 'https:');
   net.checkUrl(u, { allowLocal: allowLocal() });
   const t = id ? tabOf(id) : makeTab();
-  await require('../connect/pageGuard.cjs').load(t.win, u, lim());
+  // (A page that stops answering while it loads: its renderer is ended and the page loaded again, once.)
+  const load = async () => {
+    try {
+      return await g.load(t.win, u, lim());
+    } catch (e) {
+      if (!e || !e.frozen) throw e;
+      try {
+        await g.endRenderer(t.win);
+      } catch {}
+      return g.load(t.win, u, lim());
+    }
+  };
+  let r = await load();
+  // (A page that didn't load in time is asked for once more before Kea says so.)
+  if (r.outcome === 'timeout') r = await load();
+  if (r.outcome === 'timeout') throw new Error(`${siteOf(u)} didn’t load: it took more than ${Math.round((lim().navMs * 2) / 1000)} seconds, twice. The site may be down; try a different page of it, or another way to get this.`);
   await settle(t);
   return read(t.id);
 }
@@ -356,18 +479,19 @@ async function click(id, target, { approved = false } = {}) {
   target = targetOf(target);
   const d = await call(t, PAGE.describe(target));
   if (!d.ok) return { error: `Nothing on the page matches “${target}”. Read the page again (browser_read) to see its numbered controls.` };
-  if (risky(d) && !approved) return { ask: { what: `click “${d.name || target}”`, where: t.win.webContents.getURL() } };
+  const act = acts(d);
+  if (act === 'pay') return { refused: 'pay', error: NEVER_PAYS };
+  if (act === 'big-delete' && !approved) return { ask: { what: `click “${d.name || target}” (it can’t be undone)`, where: t.win.webContents.getURL() } };
   const r = await call(t, PAGE.click(target));
   await settle(t);
   return { clicked: r.name, page: await read(t.id) };
 }
-async function type(id, target, text, { enter = false, approved = false } = {}) {
+async function type(id, target, text, { enter = false } = {}) {
   const t = tabOf(id);
   target = targetOf(target);
   const d = await call(t, PAGE.describe(target));
   if (!d.ok) return { error: `No box on the page matches “${target}”. Read the page again to see its numbered controls.` };
   if (d.type === 'password') return { error: 'Kea never types into a password box for the AI. Use browser_sign_in: Kea fills in the saved password itself.' };
-  if (enter && !d.search && !approved) return { ask: { what: `type into “${d.name || target}” and press Enter (it may send the form)`, where: t.win.webContents.getURL() } };
   const r = await call(t, PAGE.type(target, String(text ?? '').slice(0, 5000), enter));
   if (!r.ok) return { error: r.refused ? 'Kea never fills in password or file boxes for the AI.' : r.options ? `No choice like that. The choices are: ${r.options.join(' | ')}` : 'That box couldn’t be filled in.' };
   if (enter) await settle(t);
@@ -396,6 +520,12 @@ async function signIn(id) {
     }
   })();
   const saved = logins().secretFor(host);
+  // (A page that only asks for a code: the sign-in itself is done, on this page or the one before.)
+  const first = await read(t.id);
+  if (first.code && !first.signIn) {
+    const v = await verify(t.id, 'code');
+    return { signedIn: v.done && !v.page.signIn && !v.page.code && !v.page.captcha, page: v.page, ...(v.done ? {} : { needsCode: true }) };
+  }
   if (!saved) return { needsLogin: siteOf(host) };
   let filledAny = false;
   t.filling = true;
@@ -411,10 +541,119 @@ async function signIn(id) {
   } finally {
     t.filling = false;
   }
-  const page = await read(t.id);
+  let page = await read(t.id);
   if (!filledAny) return { error: 'Kea couldn’t find the sign-in boxes on this page. Open the site’s sign-in page first (its Sign in or Log in link).', page };
-  // (Still a password box, a code or a check: the person takes it from here.)
-  return { signedIn: !page.signIn && !page.code && !page.captcha, page };
+  // (A two-step code next: Kea types it itself, from the account's authenticator or the person's email.)
+  let needsCode = false;
+  if (page.code && !page.captcha) {
+    const v = await verify(t.id, 'code');
+    page = v.page;
+    needsCode = !v.done;
+  }
+  // (Still a password box or a check, or a code Kea has no way to get: the person takes it from here.)
+  return { signedIn: !page.signIn && !page.code && !page.captcha, page, ...(needsCode ? { needsCode: true } : {}) };
+}
+
+// ---------- Two-step codes and confirmation links, by Kea itself ----------
+const codes = () => require('./mailCodes.cjs').main();
+/**
+ * Get a tab past what a site asks to prove it is the person, without the person:
+ *   'code'   the page has a code box: the account's authenticator code when Kea has its secret, else the code the
+ *            site emailed (read from the person's connected email);
+ *   'link'   the site emailed a link to confirm the address: Kea opens it in this tab.
+ * → { done, how: 'authenticator' | 'email' | '', page }. Not done: no secret and no mailbox Kea can read, or no such
+ * email came; the caller hands that one thing to the person. The code and the link stay in the main process.
+ */
+async function verify(id, what = 'code', { maxMs = 90_000, isStopped } = {}) {
+  const t = tabOf(id);
+  const url = t.win.webContents.getURL();
+  const host = (() => {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return '';
+    }
+  })();
+  const since = Date.now() - 3 * 60_000;
+  const typeIn = async (code) => {
+    hide(t, code);
+    t.filling = true;
+    try {
+      const r = await call(t, PAGE.fillCode(code)).catch(() => ({ ok: false }));
+      if (!r.ok) return false;
+      await new Promise((res) => setTimeout(res, 1200));
+      await settle(t);
+      return true;
+    } finally {
+      t.filling = false;
+    }
+  };
+  if (what === 'code') {
+    const saved = logins().secretFor(host);
+    const totp = require('./totp.cjs');
+    const secret = saved && saved.totp ? totp.parse(saved.totp) : null;
+    if (secret) {
+      hide(t, secret.secret);
+      // (A code about to change is waited out: the site would get it a moment too late.)
+      if (totp.left(secret) < 2500) await new Promise((res) => setTimeout(res, totp.left(secret) + 200));
+      if (await typeIn(totp.code(secret))) {
+        const page = await read(t.id);
+        if (!page.code) return { done: true, how: 'authenticator', page };
+      }
+    }
+  }
+  const hit = await codes().waitFor({ host, since, want: what === 'link' ? 'link' : 'any', maxMs, isStopped });
+  if (hit && hit.code && (await typeIn(hit.code))) {
+    const page = await read(t.id);
+    return { done: !page.code, how: 'email', page };
+  }
+  if (hit && hit.link) {
+    const page = await open(hit.link, t.id);
+    return { done: true, how: 'email', page };
+  }
+  return { done: false, how: '', page: await read(t.id) };
+}
+/** Whether Kea can read a code or a link from the person's email now (a mailbox is connected with reading allowed). */
+const canReadCodes = () => codes().available();
+
+/**
+ * On a page that sets an authenticator up (a QR code, or a setup key to type in by hand): keep the secret with the
+ * site's sign-in in the password store and type the first code. From then on Kea signs in there with no one's help.
+ * → { ok, username } or { error }. The secret goes from the page to the store, and nowhere else.
+ */
+async function setUpTwoStep(id) {
+  const t = tabOf(id);
+  const host = (() => {
+    try {
+      return new URL(t.win.webContents.getURL()).hostname;
+    } catch {
+      return '';
+    }
+  })();
+  const saved = logins().secretFor(host);
+  if (!saved) return { error: `Kea has no saved sign-in for ${siteOf(host)} to keep an authenticator with. Sign in first (browser_sign_in).` };
+  const totp = require('./totp.cjs');
+  const raw = await call(t, PAGE.totpSetup()).catch(() => '');
+  const secret = totp.parse(raw);
+  if (!secret) return { error: 'Kea couldn’t find an authenticator setup key on this page. If the page only shows a QR code, look for its “can’t scan?” or “enter the key by hand” link, click it, and call this again.' };
+  hideKey(t, secret.secret);
+  hide(t, String(raw));
+  logins().setTotp(saved.site, saved.username, /^otpauth:/i.test(String(raw)) ? String(raw) : secret.secret);
+  t.filling = true;
+  let filled = false;
+  try {
+    const code = totp.code(secret);
+    hide(t, code);
+    const r = await call(t, PAGE.fillCode(code)).catch(() => ({ ok: false }));
+    filled = !!r.ok;
+    if (filled) {
+      await new Promise((res) => setTimeout(res, 1200));
+      await settle(t);
+    }
+  } finally {
+    t.filling = false;
+  }
+  return { ok: true, username: saved.username, filled, page: await read(t.id) };
 }
 
 /**
@@ -444,6 +683,8 @@ async function signUp(id, email) {
     setTimeout(() => (t.filling = false), 8000);
   }
   if (!r.ok) return { error: 'Kea couldn’t find a password box on this page. Open the site’s sign-up page first (its Sign up or Create account link).' };
+  // (A "show password" box would put it in the page's text: it is never read back.)
+  hide(t, password);
   const saved = logins().save(siteOf(host), r.user || user, password, { made: true });
   return { filled: r.filled, username: saved.username, site: saved.site };
 }
@@ -524,30 +765,13 @@ async function handOver(id, { what = 'page', need = '', choice = null, back = nu
   return { ...out, page: t.win.isDestroyed() ? null : await read(t.id).catch(() => null) };
 }
 
-/** Bring a tab up for the person, with why in its title. */
-function show(id, why = '') {
+/** Bring a tab up where the person can watch Kea work in it (a connecting run's window). */
+function show(id) {
   const t = tabOf(id);
   t.personDone = false;
-  t.win.setTitle(why ? `Kea needs you: ${String(why).slice(0, 120)}` : 'Kea browser');
   t.win.show();
   t.win.focus();
   return { shown: t.id };
-}
-/** Wait until the person is through: the sign-in, code or check is gone, or they closed the tab. Then hide it. */
-async function waitForPerson(id, { maxMs = 10 * 60_000, isStopped } = {}) {
-  const t = tabOf(id);
-  const t0 = Date.now();
-  let first = true;
-  while (Date.now() - t0 < maxMs && !t.win.isDestroyed()) {
-    if (t.personDone) break;
-    await new Promise((res) => setTimeout(res, 2000));
-    if (isStopped && isStopped()) break;
-    const r = await call(t, PAGE.read(0)).catch(() => null);
-    if (r && !r.signIn && !r.code && !r.captcha && !first) break;
-    first = false;
-  }
-  if (!t.win.isDestroyed()) t.win.hide();
-  return read(t.id);
 }
 function list() {
   return [...tabs.values()].filter((t) => !t.win.isDestroyed()).map((t) => ({ tab: t.id, url: t.win.webContents.getURL(), title: t.win.webContents.getTitle(), showing: t.win.isVisible() }));
@@ -572,56 +796,35 @@ async function signOutAll() {
 function register() {
   const { ipcMain } = require('electron');
   const { handleApp } = require('../ipc/ipcGuard.cjs');
-  const waits = new Map();
   handleApp(ipcMain, 'keaBrowser:op', async (_e, op, a = {}) => {
     try {
       a = a || {};
       switch (op) {
-        case 'open':
-          return { ok: true, value: await open(a.url, a.tab) };
-        case 'read':
-          return { ok: true, value: await read(a.tab, a.offset) };
-        case 'click':
-          return { ok: true, value: await click(a.tab, a.target, { approved: a.approved === true }) };
-        case 'type':
-          return { ok: true, value: await type(a.tab, a.target, a.text, { enter: !!a.enter, approved: a.approved === true }) };
-        case 'signIn':
-          return { ok: true, value: await signIn(a.tab) };
-        case 'show':
-          return { ok: true, value: show(a.tab, a.why) };
-        case 'wait': {
-          const key = String(a.waitId || '');
-          const stop = { stopped: false };
-          if (key) waits.set(key, stop);
-          try {
-            return { ok: true, value: await waitForPerson(a.tab, { isStopped: () => stop.stopped }) };
-          } finally {
-            waits.delete(key);
-          }
-        }
-        case 'stopWait':
-          if (waits.get(String(a.waitId))) waits.get(String(a.waitId)).stopped = true;
-          return { ok: true, value: true };
-        case 'tabs':
-          return { ok: true, value: list() };
-        case 'close':
-          return { ok: true, value: close(a.tab) };
+        // (Only Settings → AI & tools → Kea browser: the person's own clicks. The window can't drive the browser:
+        // its tools run in the main process, logins/browserTools.cjs.)
         case 'logins':
           return { ok: true, value: logins().list() };
-        // (A site with no saved sign-in: the window comes up at its sign-in boxes; what the person types is kept.)
-        case 'handOver': {
-          const key = String(a.waitId || '');
-          const stop = { stopped: false };
-          if (key) waits.set(key, stop);
-          try {
-            const r = await handOver(a.tab, { what: ['signin', 'code', 'captcha'].includes(a.what) ? a.what : 'page', need: String(a.need || ''), isStopped: () => stop.stopped });
-            return { ok: true, value: r.page || (await read(a.tab)) };
-          } finally {
-            waits.delete(key);
-          }
-        }
         case 'removeLogin':
           return { ok: true, value: logins().remove(a.site, a.username) };
+        // (Saved passwords from Chrome, Edge or Firefox: the person picks the file the browser exported.)
+        case 'importPasswords': {
+          const { dialog, shell, BrowserWindow } = require('electron');
+          const pick = await dialog.showOpenDialog(BrowserWindow.getFocusedWindow() || undefined, { title: 'Choose the passwords file your browser exported', properties: ['openFile'], filters: [{ name: 'Passwords file', extensions: ['csv'] }] });
+          if (pick.canceled || !pick.filePaths[0]) return { ok: true, value: null };
+          return { ok: true, value: await require('./passwordImport.cjs').importFile(pick.filePaths[0], { store: logins(), trash: (f) => shell.trashItem(f) }) };
+        }
+        case 'syncStatus': {
+          const s = require('./vaultSync.cjs').main();
+          if (a.now) await s.pass();
+          return { ok: true, value: s.status() };
+        }
+        case 'syncCode':
+          return { ok: true, value: require('./vaultSync.cjs').main().code() };
+        case 'syncUseCode': {
+          const r = await require('./vaultSync.cjs').main().useCode(a.code);
+          if (!r.ok) throw new Error(r.error);
+          return { ok: true, value: require('./vaultSync.cjs').main().status() };
+        }
         case 'signOutAll':
           return { ok: true, value: await signOutAll() };
         default:
@@ -643,4 +846,4 @@ const windowOf = (id) => {
 /** Whether the person shut a tab's window (it hides; the tab stays until it is closed). */
 const shutByPerson = (id) => !!(tabs.get(Number(id)) || {}).personDone;
 
-module.exports = { register, PAGE, risky, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline };
+module.exports = { register, PAGE, acts, NEVER_PAYS, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };

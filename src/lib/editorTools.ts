@@ -4,7 +4,6 @@
 // effect, family tags, source); the window's tool host (src/core/tools/host.ts) lists and runs them for the one
 // registry in the main process, which is where every engine and the gate meet them. Nothing here touches the chat UI.
 import { goTool } from '../core/goto/go';
-import { browserTools } from './browserTools';
 import { askTool, connectTool, askApproval, type ConnectEnv } from './askPerson';
 import { credentials } from '../core/connect/credentials';
 import { useMcpServers } from '../core/connect/mcpServers';
@@ -110,7 +109,6 @@ function sharedTools(hooks: AiHooks, tabId: string | undefined, o: ToolsFor): As
     // where the citation manager uses them.)
     ...(scholarSet ? family([findAssignmentTool, ...classTools], { tags: ['school', 'class', 'assignment'], source: 'pack:school', effect: 'read' }) : []),
     ...(scholarSet || hooks.noun === 'document' ? family(sourceTools, { tags: ['sources', 'citations'], effect: 'read' }) : []),
-    ...(tabId ? family(browserTools(tabId), { tags: ['browser', 'web', 'website'], effect: 'write-external' }) : []),
     ...(tabId ? family(projectTools(tabId), { tags: ['project', 'files', 'folder'], effect: 'read' }) : []),
     ...family(problemReportTools(tabId), { tags: ['report'] }),
     ...(tabId ? family(fileTools(tabId), { tags: ['files', 'create', 'open'] }) : []),

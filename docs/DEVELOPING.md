@@ -68,7 +68,7 @@ versions still in use (`docs/protocol.md` section 0 in KeaS and KeaC is the cont
 electron/main.cjs    the main process: the short list of what starts, in order (each module registers its own IPC handlers)
 electron/core/       general plumbing: app/ (window, links, updates, background running), account/ (Kea account, Kea cloud,
                      sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs: the engine adapter and its engines: Claude Code,
-                     Codex, Gemini CLI, Antigravity CLI; `docs/contracts/stage3.md`), tools/ (the tool registry, the permission gate, the one tool server, built-in tools, outbox), logins/ (Kea's browser, page reading, site rules), jobs/ (triggers, notifications),
+                     Codex, Gemini CLI, Antigravity CLI; `docs/contracts/stage3.md`), tools/ (the tool registry, the permission gate, the one tool server, built-in tools, outbox), logins/ (Kea's browser and its tools, the password store and its sync, two-step codes, the access order, page reading, site rules; `docs/contracts/stage15.md`), jobs/ (triggers, notifications),
                      governor/ (usage), vault/ (workspaces, the vault: briefs, notes, attached context, site memory; sources), ipc/ (the guard, and each module's half of window.api)
 electron/editors/    the editors' main side: open and save, printing, fonts, media, local speech and models
 electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others
@@ -150,6 +150,17 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   with `pipeline_save`; the person approves it once with a real click; each step then runs as a background job on
   the engine and model it names. There is no step engine and there are no step types: a new ability is a tool or
   instructions, never pipeline code. The trigger service and Run on another PC are the core's.
+- **Kea acts on its own** (`electron/core/logins/`, `tools/outsideText.cjs`, `engine/watchdog.cjs`, contract in
+  `docs/contracts/stage15.md`): one password store, synced between the person's PCs through the Kea account as
+  bytes the server can't read; Kea signs in, enters two-step codes (an authenticator it keeps, or the code or link
+  the site emails) and makes accounts by itself, and hands a window to the person only for a "prove you're human"
+  check or a password it doesn't know yet. `read_site` reads a site by the access order (API, connection, page as
+  text, a picture only for pictures), and a saved site adapter that stops fitting is rewritten and tested by
+  itself. Every tool call has a time limit and a read one retry; the watchdog nudges, restarts and only then ends a
+  run that goes quiet. Two rules live in the gate, not in prompts: a step that read outside text (a page, an email,
+  a comment) gets no password store, no codes and no email sent by itself; paying never happens in the browser and a
+  big delete asks once. A new tool that reads outside text or touches a secret says so in its record (`outside`,
+  `secret`).
 - **Tools the AI builds, connection limits, gap reports** (`electron/core/tools/saved/`, `connect/caps.cjs`,
   `tools/gaps.cjs`, contract in `docs/contracts/stage7.md`): with no tool for a request, the AI writes one
   (`save_tool`): a folder in the vault's `_tools` with a manifest, code and a test. Kea runs the test in a hidden

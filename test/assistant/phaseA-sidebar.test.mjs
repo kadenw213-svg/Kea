@@ -53,7 +53,6 @@ const stubs = {
   'src/lib/aiGate': `export const allowSite = async () => true;`,
   'src/lib/problemReports': `export const problemReportTools = () => [];`,
   'src/lib/projectLive': `export const businessTools = () => [];`,
-  'src/lib/browserTools': `export const browserTools = () => [];`,
   'src/lib/design/guide': `export const designGuideTool = { name: 'design_guide', description: '', input_schema: { type: 'object', properties: {} }, run: () => '' };`
 };
 const T = await bundleWith("export * from './editorTools'; export { recordOf } from '../core/tools/host';", stubs);

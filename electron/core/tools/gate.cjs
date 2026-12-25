@@ -5,8 +5,13 @@
 //   read, write-local        run, never asking: ordinary work inside the project;
 //   write-external           runs when the connection it needs was granted changes (granted when it was connected);
 //   public                   runs when the person's own typed message in this chat clearly asked for that action
-//                            ("email Dana the notes" → a send); otherwise asks once in the chat, with what and where;
+//                            ("email Dana the notes" → a send, "delete the old drafts" → a delete), and inside a
+//                            pipeline the person approved (the approval is the permission); otherwise asks once in
+//                            the chat, with what and where. Deleting something big that can't be brought back (a
+//                            repository, a whole account, a cloud folder) asks once even then;
 //   spends-money             always asks; with no one to ask, both are refused.
+// Before any of that, the outside-text rule (outsideText.cjs): a step that has read a web page, an email or a comment
+// is refused the password store and sign-in codes, and never sends email by itself.
 // Tools an engine brings itself (Claude Code's shell and file tools, the person's own Claude connectors) come here
 // through that engine's permission tool and are judged the same way, a connector's tool by its name.
 // Every call is logged with its effect, size and time: the step counts are measured from that log.
@@ -14,6 +19,7 @@
 // No Electron in here: asking, grants and caps are handed in, so the tests use it as it is.
 'use strict';
 const path = require('path');
+const { reach, createRule } = require('./outsideText.cjs');
 
 // Verbs at the start of a tool name that only read. (No "query", "run" or "check": those can change things.)
 const READ_VERBS = ['get', 'list', 'search', 'read', 'find', 'fetch', 'view', 'show', 'lookup', 'describe', 'download', 'retrieve', 'browse', 'preview', 'inspect', 'count', 'suggest'];
@@ -59,6 +65,28 @@ function clearlyAsked(personText, tool) {
   const action = ownName(tool);
   const hit = ACTS.find(([a]) => a.test(action));
   return !!hit && hit[1].test(t);
+}
+
+// Deleting something big that can't be brought back: asked once, even when the person's message asked for it (owner,
+// 2026-12-24: "if I'm clear in my intention to delete something we don't need another confirmation unless it is
+// something big like a GitHub repo").
+const DELETES = /(^|[_-])(delete|remove|destroy|purge|erase|wipe|drop|close|deactivate|terminate)([_-]|$)/i;
+const BIG = /(^|[_-])(repo|repos|repository|repositories|account|accounts|org|organi[sz]ation|workspace|project|bucket|drive|folder|folders|directory|site|database|db|server|channel|team|tenant|domain|mailbox|calendar|branch|everything|all)([_-]|$)/i;
+/** Whether a call deletes something big for good, from the tool's name and what it is given ({ repo }, { type: 'folder' }, { recursive: true }). */
+function bigDelete(tool, input) {
+  const name = ownName(tool);
+  const verb = DELETES.exec(name);
+  if (!verb) return false;
+  // (What is deleted comes after the word: "drive_delete_file" deletes a file, "delete_drive" a whole drive. A few
+  // tools put it before: "repo_delete".)
+  if (BIG.test(name.slice(verb.index + verb[0].length - 1)) || /(^|[_-])(repo|repository|account|org|organi[sz]ation|workspace|bucket|database|mailbox|folder|branch)[_-](delete|remove|destroy|purge|erase|wipe|drop)$/i.test(name)) return true;
+  const a = input && typeof input === 'object' ? input : {};
+  if (a.recursive === true || a.permanent === true || a.force === true || a.all === true) return true;
+  for (const [k, v] of Object.entries(a)) {
+    if (/^(type|kind|what|target|resource)$/i.test(k) && typeof v === 'string' && BIG.test(v)) return true;
+    if (/^(repo|repository|bucket|folder|folder_?(id|path)|directory|account_?id|org|organization|workspace_?id|database|mailbox)$/i.test(k) && v && !Object.keys(a).some((o) => /^(file|files|path|paths|id|ids|item|items|message|messages|name|names|key|keys|event|events|row|rows|note|notes|comment|comments|post|posts)(_?ids?)?$/i.test(o))) return true;
+  }
+  return false;
 }
 
 /** A connector tool's own name: "mcp__claude_ai_Gmail__send_message" → "send_message". */
@@ -120,6 +148,9 @@ const SAID_NO = 'The person said no. Don’t do it another way; ask what they wo
  *                                         job: core/playbooks): they decide, and the person isn't asked here
  * o.park({ chat, tool, input, effect, scope, what })  → null, or the words for the AI: no one was there to ask, and
  *                                         the call now waits in the outbox for the person's yes (core/tools/outbox)
+ * o.standing(chat)                      → whether the chat is a run the person approved ahead (a pipeline's step):
+ *                                         what it sends, posts and deletes runs without a question
+ * o.rule                                the outside-text rule's memory (outsideText.cjs createRule; its own by default)
  */
 function createGate(o = {}) {
   const log = []; // newest last; kept short
@@ -129,8 +160,15 @@ function createGate(o = {}) {
   const capLeft = o.capLeft || (() => null);
   const limits = o.limits || (() => null);
   const dollars = (n) => `$${(Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, '')}`;
-  /** A public action the person's own message in this chat asked for: it runs without a question. */
-  const asked = (chat, tool) => !!chat && !!o.personSaid && clearlyAsked(o.personSaid(chat), tool);
+  const rule = o.rule || createRule();
+  /** A public action the person's own message in this chat asked for, or one in a run they approved: no question. */
+  const asked = (chat, tool) => !!chat && ((!!o.personSaid && clearlyAsked(o.personSaid(chat), tool)) || (!!o.standing && o.standing(chat) === true));
+  /** The step a call belongs to: its chat, or the hidden chat of an unattended run. */
+  const stepOf = (chat, scope) => String(chat || (scope && (scope.chat || scope.tab)) || '');
+  /** A tool that hands the AI text from outside was let through: the step has read it from now on. */
+  const sawOutside = (chat, record, scope) => rule.saw(stepOf(chat, scope), reach(record).outside);
+  /** A run ended: the next one in this chat is a new step. */
+  const endStep = (chat) => rule.end(chat);
 
   async function askPerson(chat, effect, what, where) {
     if (!o.ask || !chat) return null;
@@ -154,6 +192,9 @@ function createGate(o = {}) {
    */
   async function check({ record, input, chat, scope, approved = false }) {
     const effect = record.effect;
+    // (Outside text never sits next to secrets: refused here, whatever the tool's effect and whoever asked.)
+    const outside = rule.verdict(stepOf(chat, scope), record);
+    if (outside && outside.refuse) return { allow: false, asked: false, text: outside.refuse };
     if (effect === 'read' || effect === 'write-local') return { allow: true, asked: false };
     // (Where it happens: the connection, or the pack or server the tool is from. One of Kea's own tools: nowhere to name.)
     const where = record.needs[0] || (/^(core|saved)$/.test(record.source) ? '' : record.source.replace(/^(connector|mcp|api|pack):/, ''));
@@ -179,12 +220,15 @@ function createGate(o = {}) {
       }
     }
     if (approved) return { allow: true, asked: true };
-    if (o.route) {
+    // (An email from a step that read outside text, and a big delete that can't be undone, are the person's to say
+    // yes to: no rule of a run's own and nothing they typed earlier stands in for that.)
+    const mustAsk = !!(outside && outside.ask) || (effect === 'public' && bigDelete(record.id, input));
+    if (o.route && !mustAsk) {
       const r = await o.route({ chat, tool: record.id, input, effect, scope });
       if (r) return { allow: r.allow === true, asked: false, text: r.text };
     }
-    if (effect === 'public' && asked(chat, record.id)) return { allow: true, asked: false };
-    const what = `${record.title}${summary(input) ? ` (${summary(input)}${money})` : money ? ` (${money.slice(2)})` : ''}`;
+    if (effect === 'public' && !mustAsk && asked(chat, record.id)) return { allow: true, asked: false };
+    const what = `${record.title}${summary(input) ? ` (${summary(input)}${money})` : money ? ` (${money.slice(2)})` : ''}${outside && outside.ask ? `; asked because ${outside.why}` : ''}`;
     const a = await askPerson(chat, effect, what, where);
     if (a === true) return { allow: true, asked: true };
     if (a === null && o.park) {
@@ -235,15 +279,23 @@ function createGate(o = {}) {
       if ((a.off || []).includes(server)) return done(deny('The person switched this connector off in Kea (Settings → AI → Advanced).'), 'read', false);
       if ((rules.deny || []).some((r) => ruleMatches(r, tool))) return done(deny('The person’s own Claude settings don’t allow this tool.'), 'read', false);
       const effect = classify(tool);
-      if ((rules.allow || []).some((r) => ruleMatches(r, tool))) return done(allow(), effect, false);
-      if (effect === 'read' || effect === 'write-external') return done(allow(), effect, false);
-      if (o.route && (effect === 'public' || effect === 'spends-money')) {
-        const r = await o.route({ chat: a.chat, tool, input, effect, foreign: true });
-        if (r) return done(r.allow === true ? allow() : deny(r.text), effect, false);
+      // (The outside-text rule comes before the person's own Claude rules: nothing a page said gets a connector's
+      // passwords or codes, and an email it asked for is the person's to send.)
+      const outside = rule.verdict(a.chat, tool);
+      if (outside && outside.refuse) return done(deny(outside.refuse), effect, false);
+      const mustAsk = !!(outside && outside.ask) || (effect === 'public' && bigDelete(tool, input));
+      const through = () => (rule.saw(a.chat, reach(tool).outside), allow());
+      if (!mustAsk) {
+        if ((rules.allow || []).some((r) => ruleMatches(r, tool))) return done(through(), effect, false);
+        if (effect === 'read' || effect === 'write-external') return done(through(), effect, false);
+        if (o.route && (effect === 'public' || effect === 'spends-money')) {
+          const r = await o.route({ chat: a.chat, tool, input, effect, foreign: true });
+          if (r) return done(r.allow === true ? allow() : deny(r.text), effect, false);
+        }
+        if (effect === 'public' && asked(a.chat, tool)) return done(allow(), effect, false);
       }
-      if (effect === 'public' && asked(a.chat, tool)) return done(allow(), effect, false);
       const label = `${server.replace(/^claude_ai_/, '').replace(/_/g, ' ')}: ${ownName(tool).replace(/[_-]+/g, ' ')}`;
-      return ask(effect, `use ${label}${summary(input) ? ` (${summary(input)})` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));
+      return ask(effect === 'read' || effect === 'write-external' ? 'public' : effect, `use ${label}${summary(input) ? ` (${summary(input)})` : ''}${outside && outside.ask ? `; asked because ${outside.why}` : ''}`, server.replace(/^claude_ai_/, '').replace(/_/g, ' '));
     }
     // A command: the chat works in its folder like a coding session, without asking.
     if (tool === 'Bash' || tool === 'PowerShell') {
@@ -261,8 +313,11 @@ function createGate(o = {}) {
       if (writes) keep(file);
       return ask(writes ? 'write-local' : 'read', `${writes ? 'change' : 'read'} a file outside this chat’s folder: ${file}`, a.cwd || '');
     }
-    // Reading the web, when the chat was given the web tools at all.
-    if (tool === 'WebFetch' || tool === 'WebSearch') return done(allow(), 'read', false);
+    // Reading the web, when the chat was given the web tools at all. (The step has read outside text from here on.)
+    if (tool === 'WebFetch' || tool === 'WebSearch') {
+      rule.saw(a.chat, 'web');
+      return done(allow(), 'read', false);
+    }
     // Anything else of the engine's own (its to-do list, its tool search, its sub-agents): its own business.
     return done(allow(), 'read', false);
   }
@@ -281,7 +336,7 @@ function createGate(o = {}) {
     return { calls: mine.length, failed: mine.filter((e) => !e.ok).length, asked: mine.filter((e) => e.asked).length, ms: sum('ms'), inBytes: sum('inBytes'), outBytes: sum('outBytes'), byTool, log: mine.slice(-200) };
   }
 
-  return { check, approve, foreign, note, stats };
+  return { check, approve, foreign, note, stats, sawOutside, endStep, outsideRead: (chat) => rule.read(chat) };
 }
 
-module.exports = { createGate, classify, clearlyAsked, summary, inside, ruleMatches, ownName, serverOf, READ_VERBS };
+module.exports = { createGate, classify, clearlyAsked, bigDelete, summary, inside, ruleMatches, ownName, serverOf, READ_VERBS };

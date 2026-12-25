@@ -19,7 +19,7 @@ If the code and this file disagree, the code on `stage2-a` is right and this fil
 | The engine adapter and its IPC | `electron/core/engine/adapter.cjs` | A |
 | The Claude Code engine | `electron/core/engine/claudeCodeEngine.cjs` (was `assistantPlan.cjs`) | A |
 | Window half of the tool host | `src/core/tools/host.ts` | A writes it, B uses it |
-| Tool families that run in the window | offered in `src/core/tools/families.ts` (`startTools()`); the tools themselves are where they were (`src/lib/editorTools.ts`, `fileTools.ts`, `browserTools.ts`, `connectionTools.ts`, `projectLive.ts`, `askPerson.ts`…) | A: all but editors. B: editors |
+| Tool families that run in the window | offered in `src/core/tools/families.ts` (`startTools()`); the tools themselves are where they were (`src/lib/editorTools.ts`, `fileTools.ts`, `connectionTools.ts`, `projectLive.ts`, `askPerson.ts`…) | A: all but editors. B: editors |
 | An editor's own tools | registered by the editor (section 5) | B |
 | The sidebar drawing engine events | `src/lib/assistant.ts` (`askEngine`, was `askPlan`) | A moves it onto the events, B owns it after |
 
@@ -98,7 +98,7 @@ the full list.
 |---|---|
 | `read`, `write-local` | Runs. Never asks. |
 | `write-external` | Runs when the connection in `needs` is granted changes (granted when it was connected; Stage 7 adds least access). Refused in words when it isn't. |
-| `public` | Runs without a question when the person's own typed message in this chat clearly asked for it (the 0.191 rule, `gate.clearlyAsked`: "email Ana the schedule" lets a send run, not a delete). Otherwise asks the person once in the chat (Allow / Don't), with what and where. No chat to ask in (an unattended run): refused, with "needs the person". Stage 11's outbox replaces the refusal. |
+| `public` | Runs without a question when the person's own typed message in this chat clearly asked for it (the 0.191 rule, `gate.clearlyAsked`: "email Ana the schedule" lets a send run, not a delete). Otherwise asks the person once in the chat (Allow / Don't), with what and where. No chat to ask in (an unattended run): refused, with "needs the person". Stage 11's outbox replaces the refusal. Since Stage 15 (`stage15.md`, sections 8 and 9): a pipeline's step runs it without a question; a big delete that can't be undone always asks; an email from a step that read outside text always asks. |
 | `spends-money` | Always asks (as above), and checks the connection's cap (Stage 7 sets caps; none today). |
 
 - **What the person asked**: the window tells the gate what the person typed in a chat this turn (`tools:said`,
@@ -106,8 +106,9 @@ the full list.
   A button's prompt, a pipeline step, Kea's own messages and anything read from an email, page or file never count.
   A stronger action a tool finds mid-run (`ctx.approve`) always asks.
 
-- A tool that finds out mid-run that this call is stronger than its record (`browser_click` on "Place order"):
-  `await ctx.approve({ effect: 'public', what: 'click “Place order”', where: url })` → `true`/`false`. Window tools
+- A tool that finds out mid-run that this call is stronger than its record (`browser_click` on "Delete account";
+  since Stage 15 the browser asks only for a big delete, and refuses a click that pays):
+  `await ctx.approve({ effect: 'public', what: 'click “Delete account”', where: url })` → `true`/`false`. Window tools
   get the same `ctx.approve`; it goes to the main gate over `tools:approve`.
 - **Tools the engine brings itself** (Claude Code's shell and file tools, the person's own Claude connectors) reach the
   gate through the engine's permission tool (`kea_permission`, served only to Claude Code sessions):

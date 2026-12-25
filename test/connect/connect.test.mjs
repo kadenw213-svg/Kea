@@ -104,9 +104,11 @@ test('what the engine is told: sign in and sign up through Kea, hand over only w
   const run = { service: flow.plan({ service: 'elevenlabs' }, ctx()).service, person: { name: 'Sam', email: 'sam@example.test' }, why: 'for the voice-over', memory: 'Pages:\n- API keys: https://elevenlabs.io/app/developers/api-keys' };
   const { system, first } = agent.promptFor(run);
   assert.equal(first, 'Connect ElevenLabs (for the voice-over).');
-  for (const re of [/connect_sign_in/, /connect_sign_up/, /connect_hand_over/, /connect_save_key/, /Never type into a password box/, /Never pay, buy, subscribe/, /\[secret N\]/, /Kea’s notes about this site from before/, /sam@example\.test/]) assert.match(system, re);
-  for (const w of ['Pay now', 'Buy credits', 'Subscribe to Pro', 'Add a card', 'Checkout', 'Start your paid plan']) assert.match(w, agent.MONEY, w);
-  for (const w of ['Create key', 'API keys', 'Continue', 'Sign up', 'Copy']) assert.doesNotMatch(w, agent.MONEY, w);
+  for (const re of [/connect_sign_in/, /connect_sign_up/, /connect_verify/, /Kea reads the person’s email itself/, /connect_hand_over/, /connect_save_key/, /Never type into a password box/, /Never pay, buy, subscribe/, /\[secret N\]/, /Kea’s notes about this site from before/, /sam@example\.test/]) assert.match(system, re);
+  // (Paying is refused by the browser itself, for every chat: logins/keaBrowser.cjs acts().)
+  const { acts } = require('../../electron/core/logins/keaBrowser.cjs');
+  for (const w of ['Pay now', 'Buy credits', 'Subscribe to Pro', 'Add a card', 'Checkout', 'Start your paid plan']) assert.equal(acts({ name: w }), 'pay', w);
+  for (const w of ['Create key', 'API keys', 'Continue', 'Sign up', 'Copy', 'I agree to the terms']) assert.equal(acts({ name: w }), '', w);
 });
 
 test('the connecting tools are offered to a connecting run’s own chat, alone, and to no other chat', async () => {
@@ -115,7 +117,7 @@ test('the connecting tools are offered to a connecting run’s own chat, alone, 
   const reg = createRegistry({ window: async () => (askedWindow++, [{ id: 'read_document', title: 'Read', description: 'x', input_schema: { type: 'object', properties: {} }, effect: 'read' }]) });
   for (const f of require('../../electron/core/tools/builtin/families.cjs')) reg.add(f.owner, f.records, f.defaults);
   const mine = (await reg.list({ tab: 'connect:abc', only: true }, { mode: 'lean' })).map((r) => r.id);
-  assert.deepEqual(mine, ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_fail']);
+  assert.deepEqual(mine, ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_fail']);
   assert.equal(askedWindow, 0, 'the window isn’t asked: a connecting run needs nothing from it');
   for (const scope of [{ tab: 'chat1' }, { tab: 'chat1', only: true }, { outside: true }, { tab: 'chat1', search: true }]) {
     const ids = (await reg.list(scope)).map((r) => r.id);

@@ -848,6 +848,11 @@ async function show(url) {
   // Only the class site (its host or the school's own domain), over https.
   const home = readSchool().home || '';
   if (!/^https:\/\//i.test(String(url || '')) || !home || !policy.inSchoolDomain(policy.hostOf(url), policy.hostOf(home))) throw new Error('Only the class site’s own https pages open in Kea’s window.');
+  // (Settings → AI → Advanced, "Open pages in my own browser": the page opens there, where the student signs in themselves.)
+  if (require('../../../electron/core/packs/api.cjs').settings.get('browser.outside', false) === true) {
+    await shell.openExternal(url);
+    return true;
+  }
   // (In the student's own window: a scan never moves it.)
   const w = await load(url, studentWindow());
   w.setTitle('Kea: class site');

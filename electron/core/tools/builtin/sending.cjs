@@ -31,6 +31,7 @@ const mail = [
     id: 'send_email',
     title: 'Send an email',
     effect: 'public',
+    secret: 'mail-send',
     description: 'Send one email from the person’s Gmail, with attachments from this PC if wanted. With `reply_to` it is sent as an answer in that email’s conversation. It goes out only with the person’s yes: in a chat they are asked unless their own message asked for it; in a pipeline or other background work it waits in the outbox, so carry on with the rest and say it is waiting.',
     input_schema: { type: 'object', properties: mailInput, required: ['to', 'subject', 'body'] },
     async run(a) {

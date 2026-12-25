@@ -1,6 +1,7 @@
-// The connect flow in real Kea browser windows, against the local stand-in service (fixtures/fakeService.cjs: a
-// website with sign-in, sign-up, an emailed code, a "prove you're human" check and an API keys page; its API for the
-// key check; a sign-in provider). The engine is the scripted stand-in (fixtures/standinEngine.cjs): no AI, no real
+// The connect flow and the Kea browser in real windows, against the local stand-in service (fixtures/fakeService.cjs:
+// a website with sign-in, sign-up, an emailed code or link, two-step sign-in with an authenticator, a "prove you're
+// human" check, an API keys page, a page that stops answering, one that never arrives, and buttons that pay and
+// delete; its API for the key check; a mailbox Kea can read; a sign-in provider). The engine is the scripted stand-in (fixtures/standinEngine.cjs): no AI, no real
 // site, no real account, a throwaway data folder. fixtures/connectElectron.cjs plays the person for what only a
 // person does.
 //   node --test test/connect/connect-electron.test.mjs
@@ -40,10 +41,10 @@ function scenarios(names) {
 const waitedOn = (r) => r.waited.map((w) => w.text.replace(/^Waiting for you: /, ''));
 
 let ran = null;
-// (Four Electron copies at once, each with its own test site and data folder, to keep the wait short.)
-const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'unknown', 'oauth']), scenarios(['slow'])]).then((parts) => Object.assign({}, ...parts)));
+// (Five Electron copies at once, each with its own test site and data folder, to keep the wait short.)
+const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages'])]).then((parts) => Object.assign({}, ...parts)));
 
-test('no account: Kea makes one, the person only types the code and does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
+test('no account: Kea makes one and enters the emailed code itself, the person only does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).signup;
   assert.deepEqual(r.result, { ok: true, route: 'agent', connection: 'ElevenLabs key', words: 'ElevenLabs is connected and the key works.' });
   // The account: made with the one thing Kea asked for (the email) and a password Kea made, kept in the vault.
@@ -54,14 +55,15 @@ test('no account: Kea makes one, the person only types the code and does the che
   assert.equal(r.vault[0].made, true);
   assert.equal(r.vaultMatchesSite, true, 'the password in the vault is the one the site has');
   assert.equal(r.passwordLength, 20);
-  // What the person did: said they have no account, typed the code, did the check. Each with its one thing outlined.
-  assert.deepEqual(waitedOn(r), ['sign in to 127.0.0.1', 'type the code from your email', 'do the “prove you’re human” check']);
+  // What the person did: said they have no account, and did the check. Each with its one thing outlined. The code
+  // the site emailed was read from their mailbox and typed by Kea: nobody was asked.
+  assert.deepEqual(waitedOn(r), ['sign in to 127.0.0.1', 'do the “prove you’re human” check']);
   assert.equal(r.waited[0].line.button, 'I have no account: make one');
   assert.match(r.waited[0].outlined, /^FORM:/);
-  assert.equal(r.waited[1].outlined, 'INPUT:code');
+  assert.equal(r.waited[1].outlined, 'DIV:h-captcha');
   assert.equal(r.waited[1].line.kind, 'need');
-  assert.match(r.waited[1].title, /^Kea needs you: type the code/);
-  assert.equal(r.waited[2].outlined, 'DIV:h-captcha');
+  assert.match(r.waited[1].title, /^Kea needs you: do the/);
+  assert.ok(r.calls.includes('connect_verify'));
   // The key: the one the site made, checked with the service, saved encrypted for the service's own hosts.
   assert.equal(r.savedKeyIsTheSitesKey, true);
   assert.deepEqual(r.connections, [{ name: 'ElevenLabs key', kind: 'header', hosts: ['api.elevenlabs.io'] }]);
@@ -71,7 +73,7 @@ test('no account: Kea makes one, the person only types the code and does the che
   assert.equal(r.engineSawKey, false);
   assert.equal(r.engineSawCode, false);
   // How it ran: its own tools only, no web tools, and its AI use under "connect:agent".
-  assert.deepEqual(r.spec, { tools: 'own', web: false, feature: 'connect:agent', callFeature: 'connect:agent', offered: ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_fail'], chat: true });
+  assert.deepEqual(r.spec, { tools: 'own', web: false, feature: 'connect:agent', callFeature: 'connect:agent', offered: ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_fail'], chat: true });
   assert.equal(r.calls.includes('connect_save_key'), true);
   // What worked is in the site's memory, without the key.
   assert.match(r.memory.body, /## What worked\n- Kea made the key saved as “ElevenLabs key” here on \d{4}-\d\d-\d\d\./);
@@ -80,7 +82,7 @@ test('no account: Kea makes one, the person only types the code and does the che
   assert.equal(r.memoryHasSecret, false);
   assert.equal(r.windows, 0, 'its window is closed when it ends');
   // The lines the person saw, in order.
-  assert.deepEqual(r.lines.filter((l) => l.startsWith('line:')), ['line: Opening ElevenLabs', 'line: Looking at 127.0.0.1', 'line: Making you an account', 'line: Making your ElevenLabs account (its password is in Kea’s vault)', 'line: Carrying on', 'line: Carrying on', 'line: Saving the key']);
+  assert.deepEqual(r.lines.filter((l) => l.startsWith('line:')), ['line: Opening ElevenLabs', 'line: Looking at 127.0.0.1', 'line: Making you an account', 'line: Making your ElevenLabs account (its password is in Kea’s vault)', 'line: Entering the code', 'line: Carrying on', 'line: Saving the key']);
 });
 
 test('signed out later: Kea signs in from the vault by itself, with nothing for the person to do', { skip, timeout: 300_000 }, async () => {
@@ -108,13 +110,79 @@ test('an account the person has: they sign in once in the window, Kea keeps it a
   assert.equal(r.saved, true);
 });
 
-test('a person slower than one wait: the wait is asked again until it is done, never failed', { skip, timeout: 300_000 }, async () => {
+test('no mailbox Kea can read, and a person slower than one wait: the code is theirs to type, each wait is asked again until it is done', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).slow;
   assert.deepEqual(r.result, { ok: true, route: 'agent', connection: 'ElevenLabs key', words: 'ElevenLabs is connected and the key works.' });
-  for (const tool of ['connect_sign_in', 'connect_sign_up', 'connect_hand_over']) assert.ok(r.notYet.includes(tool), `${tool} came back “not yet” at least once: ${r.notYet}`);
+  for (const tool of ['connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over']) assert.ok(r.notYet.includes(tool), `${tool} came back “not yet” at least once: ${r.notYet}`);
   assert.equal(r.failedCalls, 0);
   assert.equal(r.asks, 1, 'the email is asked for once, however long the answer takes');
   assert.equal(r.windows, 0);
+});
+
+test('two-step by Kea alone: the emailed code, an authenticator kept in the password store, then a sign-in with nobody’s help', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).twostep;
+  assert.deepEqual(r.filled, ['user', 'password']);
+  // The site emailed a code: Kea read it from the mailbox and typed it.
+  assert.equal(r.codePage, true);
+  assert.deepEqual(r.verify, { done: true, how: 'email' });
+  assert.equal(r.verified, true);
+  // The authenticator: the page's setup key went to the password store, the first code was typed, the site took it.
+  assert.deepEqual(r.setup, { ok: true, filled: true, on: true });
+  assert.deepEqual(r.list, [{ site: '127.0.0.1', username: 'sam@example.test', made: true, twoStep: true }]);
+  assert.equal(r.keptIsTheSites, true);
+  // Signed out, then in again: password and authenticator code, both by Kea.
+  assert.equal(r.signedIn, true);
+  assert.equal(r.landed, 'Dashboard · Brightwave');
+  assert.deepEqual(r.hits, ['signup', 'code', 'totp-setup', 'login', 'code2']);
+  // Nothing a read gave back held the password, the setup key or a code.
+  assert.equal(r.sawPassword, false);
+  assert.equal(r.sawSecret, false, 'the setup key on the page is hidden from every read');
+  assert.equal(r.sawCode, false);
+});
+
+test('a site that emails a link to confirm: Kea opens it, once, and never shows it', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).link;
+  assert.deepEqual(r.before, { code: false, text: true });
+  assert.deepEqual(r.verify, { done: true, how: 'email' });
+  assert.equal(r.verified, true);
+  assert.equal(r.again, false, 'an email is used once');
+  assert.equal(r.sawLink, false);
+  assert.deepEqual(r.hits, ['confirm']);
+});
+
+test('a page that stops answering is loaded again; one that never arrives is asked for again', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).pages;
+  assert.deepEqual({ text: r.hang.text, visits: r.hang.visits }, { text: 'Visit 2', visits: 2 });
+  assert.deepEqual({ title: r.slow.title, visits: r.slow.visits }, { title: 'Prices · Brightwave', visits: 2 });
+  assert.equal(r.windows, 0);
+});
+
+test('acting in the browser: paying is refused, a small delete is done, a big delete asks once; read_site gives the page as text', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).pages;
+  assert.equal(r.signedIn, true);
+  assert.equal(r.pay.refused, 'pay');
+  assert.match(r.pay.error, /Kea never pays/);
+  assert.equal(r.pay.upgraded, false);
+  assert.deepEqual(r.small, { clicked: 'Delete comment', done: true, asked: false });
+  assert.deepEqual(r.big, { ask: 'click “Delete account” (it can’t be undone)', doneBeforeYes: false, clicked: 'Delete account', done: true });
+  assert.equal(r.read.ok, true);
+  assert.match(r.read.text, /^Read by: the page as text\.\n<page-content source="http:\/\/127\.0\.0\.1:\d+\/site\/brightwave\/orders">/);
+  assert.match(r.read.text, /Order #1001\tBlue kettle\tShipped/);
+  assert.deepEqual(r.outsideRead, ['web'], 'the step is marked as having read a web page');
+  // The AI's own tools for the same, from the main process (any run has them, with or without Kea's window).
+  const t = r.tools;
+  assert.deepEqual(t.offered, ['read_site', 'browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_sign_in', 'browser_verify', 'browser_show', 'browser_tabs']);
+  assert.deepEqual(t.guarded, [false, 'The Kea browser needs your own AI (your ']);
+  assert.match(t.open[0], /^Tab \d+: http:\/\/127\.0\.0\.1:\d+\/site\/brightwave\/dashboard$/);
+  assert.match(t.open[1], /^<page-content source="/);
+  assert.deepEqual(t.pay, [false, 'Kea never pays, buys or subscribes for the person. Tell them what it costs and where; paying is theirs to do.']);
+  assert.deepEqual(t.no, [false, 'The person said no. Don’t do it another way; ask what they would like instead.']);
+  assert.equal(t.deletedOnNo, false);
+  assert.deepEqual(t.yes, [true, 'Clicked “Delete account”.']);
+  assert.equal(t.deletes, 2);
+  assert.deepEqual(t.asks, ['click “Delete account” (it can’t be undone)', 'click “Delete account” (it can’t be undone)'], 'asked once for each try, and for nothing else');
+  assert.match(t.tabs, /^Tab \d+: Deleted|^Tab \d+: Done/);
+  assert.deepEqual(t.password, [false, 'Kea never types into a password box for the AI. Use browser_sign_in: Kea fills in the saved password itself.']);
 });
 
 test('Kea never pays; a shut window and Stop end it with plain words and nothing saved', { skip, timeout: 300_000 }, async () => {

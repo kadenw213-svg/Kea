@@ -193,12 +193,13 @@ async function authorize(scopes = driveScopes()) {
 /** Connect Google Drive: ask for access, keep it, and note which Google account it is. */
 /**
  * Connect Google (Kea 0.102.1): one consent for everything Kea uses Google for: Drive (Docs, Sheets, Slides), Contacts
- * (read-only, to find people) and Gmail send-only (messages Claude drafted, after you approve them). Each part keeps
+ * (read-only, to find people) and Gmail: sending (messages Kea drafted) and, unless it is switched off in Settings,
+ * reading, so Kea can take a site's sign-in code or confirmation link from the email itself (logins/mailCodes.cjs). Each part keeps
  * its own copy of the connection, so disconnecting one leaves the others.
  */
 async function connectAll() {
   await oauthClients.ensure();
-  const s = await authorize([...driveScopes(), 'https://www.googleapis.com/auth/contacts.readonly', 'https://www.googleapis.com/auth/gmail.send']);
+  const s = await authorize([...driveScopes(), 'https://www.googleapis.com/auth/contacts.readonly', ...require('./mail.cjs').connectScopes()]);
   saveSession(s);
   try {
     const about = await api('/about?fields=user(emailAddress,displayName)');

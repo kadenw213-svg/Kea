@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { createRegistry, plain, FIND, USE, tokensOf } = require('./registry.cjs');
 const { createGate, classify } = require('./gate.cjs');
 const windowHost = require('./windowHost.cjs');
+const watchdog = () => require('../engine/watchdog.cjs').main();
 
 let deps = { getWindow: () => null, log: () => {} };
 const asks = new Map(); // askId -> { resolve, timer, sender }
@@ -20,10 +21,55 @@ let personWaitMs = 4 * 60000;
 const running = new Map(); // callId -> { chat, scope }
 const ASK_MS = 25 * 60_000;
 
+// ---------- No call hangs (docs/contracts/stage15.md, section 6) ----------
+// Every call has a time limit. A tool that only reads gets a little under five minutes (an engine ends a tool call
+// that stays silent for 300 s, and Kea's own words say more than that); one that changes things gets fifteen, since
+// cutting a change short is worse than waiting. A record says otherwise with `timeoutMs`. A wait for the person is
+// not a call's own time (below). A read that failed in a passing way (nothing came back, a timeout, a 5xx) is tried
+// once more; a change is never repeated.
+let limits = { readMs: 280_000, changeMs: 15 * 60_000, retryWaitMs: 1500 };
+const limitOf = (record) => record.timeoutMs || (record.effect === 'read' ? limits.readMs : limits.changeMs);
+const { passing } = require('../logins/ladder.cjs');
+const TIMED_OUT = Symbol('timed out');
+function within(promise, ms) {
+  let t;
+  return Promise.race([promise, new Promise((res) => (t = setTimeout(() => res(TIMED_OUT), ms)))]).finally(() => clearTimeout(t));
+}
+const secondsWords = (ms) => (ms >= 120_000 ? `${Math.round(ms / 60_000)} minutes` : `${Math.round(ms / 1000)} seconds`);
+const tookTooLong = (record, ms) => `“${record.title}” didn’t answer in ${secondsWords(ms)}, so Kea stopped waiting for it. ${record.effect === 'read' ? 'Try once more, or get this another way.' : 'It may still have gone through: check before doing it again.'}`;
+/** Run a main-process or sandbox tool inside its time limit, a read once more when it failed in a passing way. */
+async function runGuarded(record, run) {
+  const ms = limitOf(record);
+  const tries = record.effect === 'read' ? 2 : 1;
+  for (let attempt = 1; ; attempt++) {
+    let out;
+    let failed = null;
+    try {
+      out = await within(Promise.resolve().then(run), ms);
+    } catch (e) {
+      failed = e;
+    }
+    if (out === TIMED_OUT) {
+      if (attempt < tries) continue;
+      return { ok: false, text: tookTooLong(record, ms) };
+    }
+    if (failed) {
+      if (attempt < tries && passing(failed)) {
+        await new Promise((r) => setTimeout(r, limits.retryWaitMs));
+        continue;
+      }
+      throw failed;
+    }
+    return out;
+  }
+}
+
 /** The gate's question, shown in the chat it is about. null: no one to ask (no window, a hidden chat, no answer). */
 function ask({ chat, effect, what, where }) {
   const w = deps.getWindow();
   if (!w || w.isDestroyed() || !windowHost.isReady()) return Promise.resolve(null);
+  // (The person's time to answer is not the run's own: the watchdog doesn't count it as a stall.)
+  const answered = watchdog().hold(chat);
   return new Promise((resolve) => {
     const askId = crypto.randomUUID();
     const timer = setTimeout(() => {
@@ -32,7 +78,7 @@ function ask({ chat, effect, what, where }) {
     }, ASK_MS);
     asks.set(askId, { resolve, timer, sender: w.webContents });
     w.webContents.send('tools:ask', { askId, chat, effect, what, where });
-  });
+  }).finally(answered);
 }
 
 // What the person typed last in each chat, themselves (the window says so with 'tools:said'; '' for a message Kea
@@ -48,7 +94,7 @@ const noteSaid = (chat, text) => {
 
 // A background job's own chat ("job:<id>", core/jobs): its questions are asked in the chat that started it, and what
 // the person said there when they set it going counts as asked for.
-let jobChats = { parentOf: () => '', saidFor: () => '', titleOf: () => '' };
+let jobChats = { parentOf: () => '', saidFor: () => '', titleOf: () => '', kindOf: () => '' };
 const setJobs = (j) => (jobChats = { ...jobChats, ...j });
 // Who is told about every call (the run log): { call?({ chat, record, input, out, ms, asked, undo }), foreign?(e), touch?(chat, files) }.
 let watcher = {};
@@ -75,6 +121,8 @@ const gate = createGate({
     return askFn(parent ? { ...q, chat: parent, what: `${q.what} (the background job “${jobChats.titleOf(q.chat)}”)` } : q);
   },
   personSaid: (chat) => said.get(chat) || jobChats.saidFor(chat) || '',
+  // (A step of a pipeline the person approved: the approval is the permission for what it sends, posts and deletes.)
+  standing: (chat) => jobChats.kindOf(chat) === 'pipeline',
   // (What each connection may do and may spend: connect/caps.cjs.)
   limits: (need) => limitsOf(need),
   touch: (chat, files) => watcher.touch?.(chat, files),
@@ -119,7 +167,10 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
   const args = input && typeof input === 'object' ? input : {};
   let record = null;
   let asked = false;
+  // (A call at work is not a stalled run: the watchdog is told for as long as it runs. Each call has its own limit.)
+  const working = watchdog().busy(chat || scope.chat || scope.tab || '');
   const done = (out) => {
+    working();
     const o = { ok: !!out.ok, text: String(out.text ?? (out.ok ? 'Done.' : 'Failed.')), ...(out.image ? { image: out.image } : {}) };
     gate.note({ chat, tool: String(name || ''), source: record?.source, host: record?.host, effect: record?.effect, ok: o.ok, ms: Date.now() - started, inBytes: JSON.stringify(args).length, outBytes: o.text.length + (o.image ? String(o.image.dataUrl || '').length : 0), asked });
     // (The run log's step. `undo`: what the tool says its undo tool needs to take this call back; never sent to the AI.)
@@ -138,12 +189,14 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
     const verdict = await gate.check({ record, input: args, chat, scope, approved });
     asked = verdict.asked;
     if (!verdict.allow) return done({ ok: false, text: verdict.text });
+    // (What this tool hands back is text from outside: the step has read it from here on. outsideText.cjs.)
+    gate.sawOutside(chat, record, scope);
     const approve = async (a) => {
       asked = true;
       return gate.approve({ chat, effect: a?.effect === 'spends-money' ? 'spends-money' : 'public', what: a?.what, where: a?.where });
     };
     if (record.host === 'main' || record.host === 'sandbox') {
-      const out = await record.run(args, { scope, chat, approve, call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s) => find(s || scope, q), list: (s, o) => list(s || scope, o) });
+      const out = await runGuarded(record, () => record.run(args, { scope, chat, approve, call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s) => find(s || scope, q), list: (s, o) => list(s || scope, o) }));
       // (What a call that spends money cost: what the tool said it spent, else the most it says a call costs. Counted
       // against its connection's cap also when the call failed after spending.)
       if (record.effect === 'spends-money' && caps) {
@@ -173,8 +226,13 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
         if (key) held.set(key, h);
       }
       let timer;
-      const r = await Promise.race([h.p, ...(key ? [new Promise((res) => (timer = setTimeout(() => res(null), personWaitMs)))] : [])]);
+      // (A wait for the person answers "not yet"; anything else in the window has the call's own time limit.)
+      const r = await Promise.race([h.p, new Promise((res) => (timer = setTimeout(() => res(null), key ? personWaitMs : limitOf(record))))]);
       clearTimeout(timer);
+      if (!r && !key) {
+        windowHost.stop(callId);
+        return done({ ok: false, text: tookTooLong(record, limitOf(record)) });
+      }
       if (!r) return done({ ok: true, text: STILL_WAITING });
       if (key && held.get(key) === h) held.delete(key);
       if (r.e) throw r.e;
@@ -208,7 +266,16 @@ function register(ipcMain, o) {
   windowHost.register(ipcMain, { getWindow: deps.getWindow, wakeWindow: deps.wakeWindow });
   addBuiltins();
   caps = require('../connect/caps.cjs').main();
-  require('../engine/adapter.cjs').hook({ after: (_id, spec) => release(String((spec && spec.chat) || '')) });
+  require('../engine/adapter.cjs').hook({
+    after: (_id, spec) => {
+      const chat = String((spec && spec.chat) || '');
+      release(chat);
+      // (A run ended: what it read from outside is not the next run's. outsideText.cjs.)
+      gate.endStep(chat);
+      // (What the run was waiting on the person for in a Kea browser tab stops waiting.)
+      require('../logins/browserTools.cjs').release(chat);
+    }
+  });
 
   handleApp(ipcMain, 'tools:list', async (_e, scope, opts) => (await list(scope || {}, opts || {})).map(plain));
   handleApp(ipcMain, 'tools:find', async (_e, scope, query) => (await find(scope || {}, String(query || ''))).map(plain));
@@ -237,4 +304,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), setLimits: (l) => (limits = { ...limits, ...l }), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };

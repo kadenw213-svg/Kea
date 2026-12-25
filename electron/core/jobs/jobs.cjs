@@ -785,6 +785,8 @@ function createJobs(o) {
   /** The chat a job's questions are asked in, and what the person said there (the gate): for a job's own chat only. */
   const parentOf = (jobChat) => jobs.get(jobOfChat(jobChat))?.chat || '';
   const saidFor = (jobChat) => jobs.get(jobOfChat(jobChat))?.said || '';
+  /** What a job's own chat is a run of ('pipeline': a step of a pipeline the person approved), for the gate. */
+  const kindOf = (jobChat) => jobs.get(jobOfChat(jobChat))?.kind || '';
 
   /**
    * The chat a job belongs to from now on: its parent chat opened again under another id (a document's chat after
@@ -829,7 +831,7 @@ function createJobs(o) {
   /** Every event a job gives, as the window gets it: fn({ type, job, text? }). → stop listening. */
   const on = (fn) => (watchers.add(fn), () => watchers.delete(fn));
 
-  return { start, send, stop, status, list, ask, answer, report, handoff, adopt, takeNews, parentOf, saidFor, resumeAll, tick, flush, role, on, get: (id) => (jobs.has(id) ? view(jobs.get(id)) : null), _test: { jobs, live, load } };
+  return { start, send, stop, status, list, ask, answer, report, handoff, adopt, takeNews, parentOf, saidFor, kindOf, resumeAll, tick, flush, role, on, get: (id) => (jobs.has(id) ? view(jobs.get(id)) : null), _test: { jobs, live, load } };
 }
 
 module.exports = { createJobs, chatOf, jobOfChat, SYSTEM, LIVE, ENDED };

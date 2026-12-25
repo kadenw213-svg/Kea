@@ -73,6 +73,12 @@ async function accessToken() {
 // what this connection already has), never at Connect Google.
 const READ = 'https://www.googleapis.com/auth/gmail.readonly';
 const MODIFY = 'https://www.googleapis.com/auth/gmail.modify';
+/**
+ * What connecting Gmail asks Google for: sending, and reading unless the person switched off "Read sign-in codes from
+ * my email" (Settings → AI & tools → Advanced): Kea takes a site's code or confirmation link from the email itself
+ * (logins/mailCodes.cjs).
+ */
+const connectScopes = () => (require('../settings.cjs').get('logins.emailCodes', true) !== false ? [SCOPE, READ] : [SCOPE]);
 /** Whether the Gmail connection has a permission (modify includes reading). */
 function hasScope(which) {
   const s = load();
@@ -150,7 +156,7 @@ function register() {
     ipcMain,
     'mail:connect',
     wrap(async () => {
-      save(await require('./google.cjs').authorize([SCOPE]));
+      save(await require('./google.cjs').authorize(connectScopes()));
       return { connected: true };
     })
   );
@@ -175,4 +181,4 @@ function adopt(s) {
   save(s);
 }
 
-module.exports = { register, adopt, accessToken, canSend, hasScope, grant, gmailJson, _test: { address, personal, rawMessage } };
+module.exports = { register, adopt, accessToken, canSend, hasScope, grant, gmailJson, connectScopes, _test: { address, personal, rawMessage } };

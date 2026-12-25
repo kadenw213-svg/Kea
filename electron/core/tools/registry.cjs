@@ -49,6 +49,12 @@ function clean(r, d = {}) {
     needs: words(r.needs, 8)
   };
   if (r.undo) out.undo = text(r.undo, 80);
+  // (The outside-text rule, outsideText.cjs: a tool that hands the AI text from strangers, and one that reaches the
+  // password store, sign-in codes or email sending.)
+  if (['web', 'mail', 'comments', 'no'].includes(r.outside)) out.outside = r.outside;
+  if (['passwords', 'codes', 'mail-send'].includes(r.secret)) out.secret = r.secret;
+  // (How long one call may take before Kea ends it, when the default doesn't fit: tools/index.cjs.)
+  if (Number(r.timeoutMs) > 0) out.timeoutMs = Math.min(60 * 60_000, Number(r.timeoutMs));
   if (r.pinned === true) out.pinned = true;
   // (The most one call can cost, in dollars: the gate checks it against the connection's spending cap.)
   if (Number(r.cost) > 0) out.cost = Number(r.cost);

@@ -53,10 +53,14 @@ other tools, and the window isn't asked). Its AI use is recorded under the featu
   from the vault's generator, saved at once. The engine never types into a password box and never sees one.
 - **Keys:** every key-like value on a page reaches the engine as `[secret N]`. `connect_save_key { secret: N }`
   hands the value to the connections store inside the main process.
-- **Only the person:** `connect_hand_over` (a code, a "prove you're human" check, a consent). Kea outlines that one
-  thing and waits. A first sign-in to an account Kea has no password for is handed over too, and what the person
-  types is kept in the vault.
-- **Never pays:** a click named like paying, buying or subscribing is refused.
+- **Codes and links (Stage 15, `stage15.md` section 3):** `connect_verify` enters the code the site emailed (read
+  from the person's connected email), opens its "confirm your email" link, or keeps an authenticator the site
+  offers (`what: "setup"`) and types its codes. The engine never sees a code, a link or a secret.
+- **Only the person:** `connect_hand_over` (a "prove you're human" check, a consent). Kea outlines that one thing and
+  waits. A first sign-in to an account Kea has no password for is handed over too, and what the person types is kept
+  in the vault; so is a code when Kea has no mailbox to read.
+- **Never pays:** a click named like paying, buying or subscribing is refused by the browser itself
+  (`keaBrowser.acts`), for every run.
 - A wait for the person lasts at most four minutes per call and comes back "not yet"; the engine calls again.
   (Claude Code ends a tool call that stays silent for 300 s.)
 - What worked goes to the site's memory (`_sites`), without secrets, and is given to the next run.

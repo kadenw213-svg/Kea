@@ -128,8 +128,10 @@ function waitForAnswer(tabId: string, item: { text: string; ask: AskSpec }, isSt
 }
 
 /**
- * The Kea browser asks the person (Kea 0.185): before a click that sends, posts, pays or submits, a question with
- * Allow / Don’t in the chat (not a pop-up). The AI can't answer it itself: only the person's click on the card does.
+ * Kea asks the person, for the few things it doesn't just do (tools/gate.cjs, docs/contracts/stage15.md section 9:
+ * something that reaches other people and wasn't asked for, a big delete that can't be undone, an email after reading
+ * outside text, spending): a question with Allow / Don’t in the chat (not a pop-up). The AI can't answer it itself:
+ * only the person's click on the card does.
  */
 export async function askApproval(tabId: string, what: string, where: string, isStopped?: () => boolean): Promise<boolean> {
   let host = where;

@@ -41,7 +41,7 @@ function decide({ system, results }) {
   // The key, once the page shows one.
   const secret = [...last.matchAll(/Your new key[^\n]*\[secret (\d+)\]/g)].pop();
   if (secret) return { tool: 'connect_save_key', input: { secret: Number(secret[1]) } };
-  if (/This page asks for a code/.test(last)) return { tool: 'connect_hand_over', input: { what: 'code', why: 'type the code from your email' } };
+  if (/This page asks for a code/.test(last)) return { tool: 'connect_verify', input: { what: 'code' } };
   if (/“prove you’re human” check: call/.test(last)) return { tool: 'connect_hand_over', input: { what: 'captcha', why: 'do the “prove you’re human” check' } };
   if (/This page has a password box/.test(last)) {
     const noAccount = /has no \S+ account/.test(all);

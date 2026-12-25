@@ -265,7 +265,7 @@ const windowTools = (scope) =>
     : scope.file
       ? [{ id: 'set_cells', description: `Set cells in ${scope.file}`, host: 'window', effect: 'write-local', tags: ['sheet'] }]
       : scope.tab || scope.outside
-        ? [{ id: 'replace_text', description: 'Replace a passage', host: 'window', effect: 'write-local', tags: ['document', 'editor'], input_schema: { type: 'object', properties: { quote: { type: 'string' } }, required: ['quote'] } }, { id: 'browser_click', description: 'Click', host: 'window', effect: 'write-external', tags: ['browser'] }]
+        ? [{ id: 'replace_text', description: 'Replace a passage', host: 'window', effect: 'write-local', tags: ['document', 'editor'], input_schema: { type: 'object', properties: { quote: { type: 'string' } }, required: ['quote'] } }, { id: 'form_send', description: 'Send the form', host: 'window', effect: 'write-external', tags: ['browser'] }]
         : [];
 tools.windowHost._test.set({
   getWindow: () => null
@@ -275,7 +275,7 @@ tools.windowHost.request = async (kind, payload) => {
   if (kind === 'list') return { tools: windowTools(payload.scope || {}) };
   if (kind === 'call') {
     windowCalls.push(payload);
-    if (payload.name === 'browser_click') {
+    if (payload.name === 'form_send') {
       const r = await tools._test.approveFor(payload.callId, { effect: 'public', what: 'click “Place order”', where: 'https://shop.example/cart' });
       return { ok: r, text: r ? 'Clicked.' : 'The person said no.' };
     }
@@ -292,7 +292,7 @@ test('one list for a chat: the main families and the window’s, with find_tools
   const list = await tools.list({ tab: 't1' });
   const ids = list.map((r) => r.id);
   assert.deepEqual(ids.slice(0, 2), ['find_tools', 'use_tool']);
-  for (const id of ['window_read', 'window_click', 'replace_text', 'browser_click']) assert.ok(ids.includes(id), id);
+  for (const id of ['window_read', 'window_click', 'replace_text', 'form_send', 'browser_click', 'read_site']) assert.ok(ids.includes(id), id);
   assert.ok(!ids.includes('web_search'), 'Kea’s own web search only for an engine that can’t search');
   assert.ok((await tools.list({ tab: 't1', search: true })).some((r) => r.id === 'web_search'));
   assert.equal(list.find((r) => r.id === 'window_read').host, 'main');
@@ -331,13 +331,13 @@ test('find_tools and use_tool reach a tool that isn’t loaded, and another open
 test('a window tool that turns out to send asks the gate mid-run, in its chat; no is no', async () => {
   asks.length = 0;
   allow = true;
-  assert.deepEqual(await tools.call({ tab: 't1' }, 'browser_click', {}, { chat: 't1' }), { ok: true, text: 'Clicked.' });
+  assert.deepEqual(await tools.call({ tab: 't1' }, 'form_send', {}, { chat: 't1' }), { ok: true, text: 'Clicked.' });
   assert.equal(asks.length, 1);
   assert.equal(asks[0].chat, 't1');
   assert.equal(asks[0].effect, 'public');
   assert.match(asks[0].what, /Place order/);
   allow = false;
-  assert.equal((await tools.call({ tab: 't1' }, 'browser_click', {}, { chat: 't1' })).ok, false);
+  assert.equal((await tools.call({ tab: 't1' }, 'form_send', {}, { chat: 't1' })).ok, false);
   const s = tools.gate.stats('t1');
   assert.ok(s.asked >= 2);
 });
@@ -395,6 +395,13 @@ test('the tool server lists and calls the same registry over MCP, for a run, a s
   allow = false;
   const perm = await rpc(run, 'tools/call', { name: 'kea_permission', arguments: { tool_name: 'mcp__claude_ai_Gmail__send_message', input: { to: 'a@b.c' } } });
   assert.equal(JSON.parse(perm.content[0].text).behavior, 'deny');
+  // (Once this chat's step has read a web page it doesn't read the mailbox: docs/contracts/stage15.md, section 8.)
+  tools.gate.sawOutside('t1', { id: 'browser_read', outside: 'web' }, {});
+  const shut = await rpc(run, 'tools/call', { name: 'kea_permission', arguments: { tool_name: 'mcp__claude_ai_Gmail__search_threads', input: { q: 'x' } } });
+  assert.equal(JSON.parse(shut.content[0].text).behavior, 'deny');
+  assert.match(JSON.parse(shut.content[0].text).message, /has read a web page/);
+  // The next step starts clean.
+  tools.gate.endStep('t1');
   const read = await rpc(run, 'tools/call', { name: 'kea_permission', arguments: { tool_name: 'mcp__claude_ai_Gmail__search_threads', input: { q: 'x' } } });
   assert.deepEqual(JSON.parse(read.content[0].text), { behavior: 'allow', updatedInput: { q: 'x' } });
   // The same chat for an engine without tool search: the lean list.

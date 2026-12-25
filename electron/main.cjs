@@ -141,8 +141,13 @@ app.whenReady().then(() => {
   // Webhook and Kea form triggers (answered by the Kea account server while this PC is off) and this PC as a runner.
   require('./core/account/pipelineRemote.cjs').register({ log });
   // Business steps: Google Sheets rows, Drive upload, the Kea calendar and named folders (core/tools/builtin/biz.cjs).
-  // The Kea browser (Kea 0.185): hidden tabs the AI opens and works in, signed in as the person (keaBrowser.cjs).
+  // The Kea browser: hidden tabs the AI opens and works in, signed in as the person (keaBrowser.cjs), and the
+  // password store's sync between the person's PCs, encrypted on this one (vaultSync.cjs). docs/contracts/stage15.md.
   require('./core/logins/keaBrowser.cjs').register();
+  // (Never in a hidden worker copy: it has no account of its own to sync with.)
+  if (!process.env.KEA_WORKER_JOB) require('./core/logins/vaultSync.cjs').start();
+  // The watchdog: a run that has gone quiet is nudged, started again, and only then handed to the person.
+  require('./core/engine/watchdog.cjs').main().start();
   // Kea's own web search, for an AI that can't search by itself (Kea 0.186, freeSearch.cjs).
   require('./core/tools/builtin/freeSearch.cjs').register();
   // Spaces (Kea 0.184): Media, YMCA…, each one folder of its own (spaces.cjs). A move keeps Recent and sidebar chats.

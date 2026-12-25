@@ -26,3 +26,32 @@
   padding: 4px 0;
   font-size: 12.5px;
 }
+.kb-advanced {
+  margin-top: 10px;
+  font-size: 12.5px;
+}
+.kb-advanced > summary {
+  cursor: pointer;
+  opacity: 0.8;
+}
+.kb-advanced .btn {
+  margin-top: 6px;
+}
+.kb-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.kb-row .input {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.kb-code {
+  margin: 8px 0 2px;
+  font: 600 14px/1.4 ui-monospace, Consolas, monospace;
+  letter-spacing: 0.04em;
+  user-select: all;
+  overflow-wrap: anywhere;
+}

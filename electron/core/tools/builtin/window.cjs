@@ -26,7 +26,7 @@ module.exports = {
       id: 'window_click',
       title: 'Click in the open window',
       effect: 'write-external',
-      description: 'Click a button or link in that window, named as it reads on the page (use window_read first to see the names). A click that sends, pays, deletes or submits asks the person first; if they say no, stop.',
+      description: 'Click a button or link in that window, named as it reads on the page (use window_read first to see the names). A click that hands in, sends, deletes or submits asks the person first; if they say no, stop. Kea never pays.',
       input_schema: { type: 'object', properties: { text: { type: 'string', description: 'The button or link’s visible name' } }, required: ['text'] },
       async run({ text }, ctx) {
         const r = await agent().click(String(text || ''), (a) => ctx.approve({ effect: 'public', ...a }));

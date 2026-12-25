@@ -60,7 +60,7 @@ const get = () => jobs;
 /** The hooks: a job's questions go to its parent chat; a chat's AI hears of its jobs with the person's next message. */
 function follow() {
   const tools = require('../tools/index.cjs');
-  tools.setJobs({ parentOf: (chat) => jobs.parentOf(chat), saidFor: (chat) => jobs.saidFor(chat), titleOf: (chat) => jobs.get(jobOfChat(chat))?.title || '' });
+  tools.setJobs({ parentOf: (chat) => jobs.parentOf(chat), saidFor: (chat) => jobs.saidFor(chat), kindOf: (chat) => jobs.kindOf(chat), titleOf: (chat) => jobs.get(jobOfChat(chat))?.title || '' });
   const T = jobTools.records(jobs, { said: (chat) => tools.said(chat) });
   tools.registry.add('jobs', T.chat, { when: jobTools.forChats });
   tools.registry.add('job-self', T.self, { when: jobTools.forJobs });

@@ -10,6 +10,7 @@ module.exports = {
       id: 'web_search',
       title: 'Search the web',
       effect: 'read',
+      outside: 'web',
       description: 'Search the web. Returns up to 8 results (title, address, snippet). Open one with browser_open to read it.',
       input_schema: { type: 'object', properties: { query: { type: 'string', description: 'What to search for' } }, required: ['query'] },
       async run({ query }) {
