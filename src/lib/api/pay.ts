@@ -33,6 +33,8 @@ export interface Purchase {
   /** The price as Kea read it from the page: "$20.00". */
   price: string;
   every: '' | 'month' | 'year' | 'week';
+  /** What the page says is charged later, after today's price: a free trial's "then $20.00 a month". */
+  then?: { price: string; every: '' | 'month' | 'year' | 'week' };
   /** The checkout has boxes for a card (and for its security code). */
   needsCard: boolean;
   needsCvc: boolean;
@@ -53,8 +55,11 @@ export interface PayPart {
     get(id: string): Promise<Answer<Purchase | null>>;
     /** The person's answer. Approve is taken only with their own press on the button just before it. */
     decide(id: string, d: { approve: boolean; card?: string; cvc?: string }): Promise<Answer<Purchase>>;
-    /** The card is on screen in the chat it belongs to. */
-    shown(id: string): Promise<Answer<boolean>>;
+    /**
+     * The card is on screen in the chat it belongs to. With `box`: where its Approve button is in the window (the
+     * page's own units) and whether it has the keyboard's focus. Approve is taken only from a press on that button.
+     */
+    shown(id: string, box?: { x: number; y: number; w: number; h: number; focused: boolean }): Promise<Answer<boolean>>;
     history(): Promise<Answer<any[]>>;
     onChanged(cb: (p: Purchase) => void): () => void;
   };

@@ -154,6 +154,35 @@ test('cards sync with the passwords: the server is sent only ciphertext; a secon
   unreadable();
 });
 
+test('a card changed to another saved card’s number becomes that card, and its old line is noted as removed, so the sync doesn’t bring it back', async () => {
+  const server = standIn();
+  const a = pc(server);
+  const visa = a.store.cards.save(CARD);
+  const master = a.store.cards.save({ ...CARD, number: MASTER });
+  await a.sync.pass();
+  const b = pc(server);
+  await b.sync.pass();
+  assert.deepEqual(await b.sync.useCode(a.sync.code()), { ok: true });
+  assert.equal(b.store.cards.list().length, 2);
+  // On the first PC the Mastercard is changed to the Visa's number: one card, the Visa.
+  a.clock.t += 60_000;
+  const merged = a.store.cards.save({ number: VISA }, master.id);
+  assert.equal(merged.id, visa.id);
+  assert.deepEqual(a.store.cards.list().map((c) => `${c.brand} ${c.last4}`), ['Visa 4242']);
+  assert.equal(a.store.cards.secret(master.id), null);
+  // Both PCs sync, twice over: the Mastercard stays gone on both.
+  for (let i = 0; i < 2; i++) {
+    await a.sync.pass();
+    await b.sync.pass();
+  }
+  assert.deepEqual(b.store.cards.list().map((c) => `${c.brand} ${c.last4}`), ['Visa 4242']);
+  assert.deepEqual(a.store.cards.list().map((c) => `${c.brand} ${c.last4}`), ['Visa 4242']);
+  // (Changing a card without making it another one leaves no such note: it is the same card.)
+  a.clock.t += 60_000;
+  assert.equal(a.store.cards.save({ exp: '09/31' }, visa.id).id, visa.id);
+  assert.equal(a.store.cards.secret(visa.id).exp, '09/31');
+});
+
 const KEAC = process.env.KEAC_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'KeaC');
 const noKeaC = fs.existsSync(path.join(KEAC, 'test', 'harness.mjs')) ? false : 'KeaC isn’t beside Kea here (set KEAC_DIR)';
 test('cards against the real Kea account server: nothing it holds, on disk or in its database, is a card', { skip: noKeaC }, async () => {
@@ -203,7 +232,7 @@ test('the price: the pay button’s amount, else “due today”, else the total
   };
   assert.equal(t({ button: 'Pay $20.00', text: 'Pro plan\nSubtotal $18.00\nPay $20.00' }), '$20.00 once (button)');
   assert.equal(t({ button: 'Subscribe', text: 'Pro, billed monthly.\nSubtotal\t$20.00\nTax\t$2.00\nTotal due today\t$22.00' }), '$22.00 month (due)');
-  assert.equal(t({ button: 'Place order', text: 'Blue kettle $30.00\nShipping $4.99\nSubtotal $34.99\nTotal\n$37.44' }), '$37.44 once (total)');
+  assert.equal(t({ button: 'Place order', text: 'Blue kettle $30.00\nShipping $4.99\nSubtotal $34.99\nTotal\n$37.44\nPlace order' }), '$37.44 once (total)');
   assert.equal(t({ button: 'Buy', text: 'Total: €24,90' }), '€24.90 once (total)');
   assert.equal(t({ button: 'Buy', text: 'Order total 1,234.50 USD' }), '$1234.50 once (total)');
   assert.equal(t({ button: 'Start plan', text: 'Total $240.00 per year' }), '$240.00 year (total)');
@@ -225,6 +254,56 @@ test('the price: the pay button’s amount, else “due today”, else the total
   assert.equal(P.words({ text: '$20.00' }, ''), '$20.00');
 });
 
+test('the price is the total, not an amount from below the pay button: the button’s own words are no label, and a label takes the next line’s amount only above the button', () => {
+  const t = (page) => {
+    const r = P.totalOf(page);
+    return r ? `${r.text} ${r.every || 'once'} (${r.from})` : null;
+  };
+  // ("Pay now" is the button, not a line that says what is paid now; the saving below it is not the price.)
+  assert.equal(t({ button: 'Pay now', text: 'Order total\t$20.00\n\nPay now\n\nYou save $5.00 with annual billing' }), '$20.00 once (total)');
+  assert.equal(t({ button: 'Pay now', text: 'Total: $149.99\nPay now\nFree shipping on orders over $50' }), '$149.99 once (total)');
+  // (A line below the button with "total" in it and no amount takes nothing from the line after it.)
+  assert.equal(t({ button: 'Place order', text: 'Items\nTotal $89.00\nPlace order\nItems in total: 3\nGift card balance: $10.00' }), '$89.00 once (total)');
+  // The button's name is not what is written on it (an aria-label): its written words are still no label.
+  assert.equal(t({ button: 'Submit payment', buttonText: 'Pay now', text: 'Total $31.00\nPay now\nGift card balance: $10.00' }), '$31.00 once (total)');
+  // Where the button is can't be told from the text: a label with no amount on its own line names none.
+  assert.equal(t({ button: 'Place order', text: 'Blue kettle $30.00\nShipping $4.99\nTotal\n$37.44' }), null);
+  assert.equal(t({ button: 'Pay now', text: 'Kettle\nPay now\nTotal\n$5.00\nOther things $7.00' }), null);
+  // Totals that don't agree are no price; the same total written twice is one.
+  assert.equal(t({ button: 'Pay', text: 'Total $20.00\nPay\nOrder total $25.00' }), null);
+  assert.equal(t({ button: 'Pay', text: 'Due today $20.00\nPay\nTotal due today $21.00' }), null);
+  assert.equal(t({ button: 'Pay', text: 'Total $20.00\nKettle\nOrder total $20.00\nPay' }), '$20.00 once (total)');
+});
+
+test('what is charged later is part of the price: a free trial shows today’s amount and the one that follows; an amount typed in a box must be the total', () => {
+  const trial = P.totalOf({ button: 'Start free trial', text: 'Pro plan\nDue today $0.00\nThen $20.00/month after your 7-day trial\nStart free trial' });
+  assert.deepEqual([trial.text, trial.every, trial.then], ['$0.00', '', { cents: 2000, currency: 'USD', text: '$20.00', every: 'month' }]);
+  assert.equal(P.words(trial, trial.every, trial.then), '$0.00 today, then $20.00 a month');
+  // (Nothing due today, and the plan's price on a line of its own.)
+  assert.equal(P.totalOf({ button: 'Start free trial', text: 'Pro\n$20.00 a month\nDue today $0.00\nStart free trial' }).then.text, '$20.00');
+  assert.deepEqual(P.totalOf({ button: 'Subscribe', text: 'Total due today $1.00\nRenews at $240.00 on 1 January 2027\nSubscribe' }).then, { cents: 24000, currency: 'USD', text: '$240.00', every: '' });
+  // Two later amounts Kea can't tell apart: no price.
+  assert.equal(P.totalOf({ button: 'Start', text: 'Due today $0.00\nThen $20.00/month or $200.00/year\nStart' }), null);
+  // An ordinary total has no later charge.
+  assert.equal(P.totalOf({ button: 'Pay', text: 'Total $22.00 per month\nPay' }).then, undefined);
+  // The same deal: the amount, how often, and what follows.
+  const yearly = P.totalOf({ button: 'Subscribe', text: 'Total $20.00 yearly\nSubscribe' });
+  const weekly = P.totalOf({ button: 'Subscribe', text: 'Total $20.00 per week\nSubscribe' });
+  assert.deepEqual([yearly.every, weekly.every, P.same(yearly, weekly), P.sameDeal(yearly, weekly), P.sameDeal(yearly, { ...yearly })], ['year', 'week', true, false, true]);
+  assert.equal(P.sameDeal(trial, { ...trial, then: { ...trial.then, cents: 2500 } }), false);
+  assert.equal(P.sameDeal(trial, { cents: 0, currency: 'USD', every: '' }), false);
+  // A box in the pay button's form with an amount typed in: the page's text doesn't show it, so the price must be it.
+  const donate = { button: 'Donate', text: 'Minimum donation $1.00\nYour amount $\nDonate' };
+  assert.equal(P.totalOf(donate).text, '$1.00', 'what the text alone gives');
+  assert.equal(P.totalOf({ ...donate, typed: [{ kind: 'amount', value: '500' }] }), null);
+  assert.equal(P.totalOf({ ...donate, typed: [{ kind: 'amount', value: '1.00' }] }).text, '$1.00');
+  assert.equal(P.totalOf({ button: 'Donate $500.00', text: donate.text, typed: [{ kind: 'amount', value: '500' }] }).text, '$500.00');
+  // A quantity other than one: only a total the page works out and labels is the price.
+  assert.equal(P.totalOf({ button: 'Buy', text: 'Kettle\n$20.00\nBuy', typed: [{ kind: 'quantity', value: '3' }] }), null);
+  assert.equal(P.totalOf({ button: 'Buy', text: 'Kettle\n$20.00\nBuy', typed: [{ kind: 'quantity', value: '1' }] }).text, '$20.00');
+  assert.equal(P.totalOf({ button: 'Buy', text: 'Kettle $20.00 each\nTotal $60.00\nBuy', typed: [{ kind: 'quantity', value: '3' }] }).text, '$60.00');
+});
+
 // ---------- The approval ----------
 /** A stand-in for the Kea browser: one checkout page per tab, and a count of what Kea did there. */
 function fakeBrowser() {
@@ -238,7 +317,7 @@ function fakeBrowser() {
     checkoutLook: async (tab, button) => {
       const p = tabs.get(tab);
       if (!p || !p.alive || !p.button || (button && String(button) !== p.button)) return { ok: false };
-      return { ok: true, tab, url: p.url, title: p.title, text: p.text, button: p.button, near: p.near || '', cardBoxes: p.boxes, cardEmpty: !p.filled, cardElsewhere: !!p.elsewhere };
+      return { ok: true, tab, url: p.url, title: p.title, text: p.text, button: p.button, near: p.near || '', typed: p.typed || [], cardBoxes: p.boxes, cardEmpty: !p.filled, cardElsewhere: !!p.elsewhere };
     },
     checkoutFill: async (tab, card, cvc) => {
       const p = tabs.get(tab);
@@ -285,6 +364,7 @@ function setup(o = {}) {
     attended: (ctx) => !/^(pipeline|job):/.test(String(ctx.chat || '')),
     tell: (v) => told.push(JSON.parse(JSON.stringify(v))),
     shown: o.shown,
+    payHost: (h) => h === 'pay.provider.example',
     record: (p) => recorded.push(p),
     who: (chat) => (/^pipeline:/.test(chat) ? 'the pipeline “Weekly order”' : 'a background job'),
     file: o.file,
@@ -298,8 +378,11 @@ function setup(o = {}) {
     for (let i = 0; i < 50 && told.length === before; i++) await new Promise((r) => setTimeout(r, 5));
     return { call, id: (told[told.length - 1] || {}).id };
   };
-  const mouse = () => press.note({ type: 'mouseUp' });
-  return { browser, store, card, press, clock, told, recorded, kea, ask, mouse };
+  // (Kea's page says where each card's Approve button is; the person's click is the mouse coming up on it.)
+  const BUTTON = { x: 200, y: 300, w: 80, h: 28, focused: false };
+  const place = (box = BUTTON) => kea.list().forEach((p) => press.target(p.id, box));
+  const mouse = () => (place(), press.note({ type: 'mouseUp', x: 230, y: 312 }));
+  return { browser, store, card, press, clock, told, recorded, kea, ask, mouse, place, BUTTON };
 }
 const everything = (s, results) => JSON.stringify([s.told, results, s.kea.list()]);
 
@@ -348,7 +431,26 @@ test('no press of the person’s, no purchase: an answer with no real press is t
   assert.equal(s.browser.did.presses.length, 0);
   assert.equal(s.browser.did.fills.length, 0, 'the card was never filled in');
   assert.equal(s.kea.view(id).state, 'waiting', 'the card still waits for the person');
-  // Enter on the Approve button is a press; so is a tap.
+  // A real press somewhere else in Kea's window is not a press on Approve: a click beside the button, a click
+  // when Kea's page hasn't said where the button is, Enter typed while the button isn't in focus (the chat box).
+  s.place();
+  for (const ev of [{ type: 'mouseUp', x: 199, y: 312 }, { type: 'mouseUp', x: 230, y: 329 }, { type: 'mouseUp', x: 20, y: 20 }, { type: 'mouseUp' }, { type: 'gestureTap' }, { type: 'rawKeyDown', key: 'Enter' }, { type: 'keyDown', key: 'Enter' }]) {
+    s.press.note(ev);
+    await assert.rejects(s.kea.decide(id, { approve: true, card: s.card.id, cvc: '737' }), mine, JSON.stringify(ev));
+  }
+  s.press.target(id, null);
+  s.press.note({ type: 'mouseUp', x: 230, y: 312 });
+  await assert.rejects(s.kea.decide(id, { approve: true, card: s.card.id, cvc: '737' }), mine, 'no button on screen');
+  // (The button moved after the click that missed it: the click is still a miss.)
+  s.press.target(id, { ...s.BUTTON, focused: true });
+  s.press.note({ type: 'rawKeyDown', key: 'Enter' });
+  s.press.target(id, { ...s.BUTTON, focused: false });
+  s.press.note({ type: 'mouseUp', x: 5, y: 5 });
+  await assert.rejects(s.kea.decide(id, { approve: true, card: s.card.id, cvc: '737' }), mine, 'the last press counts');
+  assert.equal(s.browser.did.presses.length, 0);
+  assert.equal(s.kea.view(id).state, 'waiting');
+  // Enter while the Approve button is in focus is a press; so is a tap on it.
+  s.press.target(id, { ...s.BUTTON, focused: true });
   s.press.note({ type: 'rawKeyDown', key: 'Enter' });
   assert.equal((await s.kea.decide(id, { approve: true, card: s.card.id, cvc: '737' })).state, 'paid');
   // One press, one answer: the press that approved one purchase approves no other.
@@ -357,10 +459,104 @@ test('no press of the person’s, no purchase: an answer with no real press is t
   t.browser.put(2);
   const one = await t.ask({ tab: 1 });
   const two = await t.ask({ tab: 2, item: 'Red kettle' });
-  t.press.note({ type: 'gestureTap' });
+  t.place();
+  t.press.note({ type: 'gestureTap', x: 230, y: 312 });
   assert.equal((await t.kea.decide(one.id, { approve: true, card: t.card.id, cvc: '737' })).state, 'paid');
   await assert.rejects(t.kea.decide(two.id, { approve: true, card: t.card.id, cvc: '737' }), mine);
   assert.equal(t.browser.did.presses.length, 1);
+  // A press on one card's Approve button approves that card, not the one below it.
+  const u = setup();
+  u.browser.put(1);
+  u.browser.put(2);
+  const first = await u.ask({ tab: 1 });
+  const second = await u.ask({ tab: 2, item: 'Red kettle' });
+  u.press.target(first.id, { x: 200, y: 100, w: 80, h: 28 });
+  u.press.target(second.id, { x: 200, y: 300, w: 80, h: 28 });
+  u.press.note({ type: 'mouseUp', x: 230, y: 112 });
+  await assert.rejects(u.kea.decide(second.id, { approve: true, card: u.card.id, cvc: '737' }), mine);
+  u.press.note({ type: 'mouseUp', x: 230, y: 112 });
+  assert.equal((await u.kea.decide(first.id, { approve: true, card: u.card.id, cvc: '737' })).state, 'paid');
+});
+
+test('the price that is charged is the one that was approved: how often it is charged, what follows a trial, and an amount typed in a box are part of it', async () => {
+  // How often changed, the amount didn't: "$20.00 a year" became "$20.00 a week".
+  const s = setup();
+  s.browser.put(1, { text: 'Pro\nTotal $20.00 yearly\nPay now' });
+  const a = await s.ask();
+  assert.deepEqual([s.kea.view(a.id).price, s.kea.view(a.id).every], ['$20.00', 'year']);
+  s.browser.tabs.get(1).text = 'Pro\nTotal $20.00 per week\nPay now';
+  s.mouse();
+  const v = await s.kea.decide(a.id, { approve: true, card: s.card.id, cvc: '737' });
+  assert.deepEqual([v.state, v.why], ['cancelled', 'The price on the page changed from $20.00 a year to $20.00 a week after it was shown to the person, so Kea didn’t pay.']);
+  assert.match((await a.call).text, /Nothing was paid\. Call this again: Kea shows the person the new total to approve\.$/);
+  assert.deepEqual([s.browser.did.fills.length, s.browser.did.presses.length, s.recorded.length], [0, 0, 0]);
+  // The same once the card is in.
+  const s2 = setup();
+  s2.browser.put(1, { text: 'Total $20.00 yearly\nPay now', onFill: (p) => (p.text = 'Total $20.00 monthly\nPay now') });
+  const a2 = await s2.ask();
+  s2.mouse();
+  const v2 = await s2.kea.decide(a2.id, { approve: true, card: s2.card.id, cvc: '737' });
+  assert.deepEqual([v2.state, s2.browser.did.clears, s2.browser.did.presses.length], ['cancelled', 1, 0]);
+  // How often the AI said (the page says nothing) is not something the page can change; the page starting to say
+  // something else is.
+  const s3 = setup();
+  s3.browser.put(1, { text: 'Total $240.00\nPay now' });
+  const a3 = await s3.ask({ every: 'year' });
+  s3.browser.tabs.get(1).text = 'Total $240.00 a month\nPay now';
+  s3.mouse();
+  assert.match((await s3.kea.decide(a3.id, { approve: true, card: s3.card.id, cvc: '737' })).why, /changed from \$240\.00, with no word on how often to \$240\.00 a month/);
+  // A free trial: the card shows what is due today and what follows; both are written down.
+  const t = setup();
+  t.browser.put(1, { text: 'Pro plan\nDue today $0.00\nThen $20.00/month after your 7-day trial\nStart free trial', button: 'Start free trial' });
+  const b = await t.ask({ button: 'Start free trial', item: 'Pro' });
+  const shown = t.kea.view(b.id);
+  assert.deepEqual([shown.price, shown.every, shown.then], ['$0.00', '', { price: '$20.00', every: 'month' }]);
+  t.mouse();
+  assert.equal((await t.kea.decide(b.id, { approve: true, card: t.card.id, cvc: '737' })).state, 'paid');
+  assert.match((await b.call).text, /\(Pro, \$0\.00 today, then \$20\.00 a month at shop\.example\)/);
+  assert.deepEqual([t.recorded[0].amount, t.recorded[0].every, t.recorded[0].then], ['$0.00', 'once', '$20.00 a month']);
+  // The amount that follows the trial changed after the card was shown: not paid.
+  const u = setup();
+  u.browser.put(1, { text: 'Due today $0.00\nThen $20.00/month after your 7-day trial\nStart free trial', button: 'Start free trial' });
+  const c = await u.ask({ button: 'Start free trial' });
+  u.browser.tabs.get(1).text = 'Due today $0.00\nThen $90.00/month after your 7-day trial\nStart free trial';
+  u.mouse();
+  const w = await u.kea.decide(c.id, { approve: true, card: u.card.id, cvc: '737' });
+  assert.deepEqual([w.state, w.why], ['cancelled', 'The price on the page changed from $0.00 today, then $20.00 a month to $0.00 today, then $90.00 a month after it was shown to the person, so Kea didn’t pay.']);
+  assert.equal(u.browser.did.presses.length, 0);
+  // An amount typed in a box of the pay button's form that the page's total doesn't show: no approval card.
+  const x = setup();
+  x.browser.put(1, { text: 'Minimum donation $1.00\nYour amount $\nDonate', button: 'Donate', typed: [{ kind: 'amount', value: '500' }] });
+  const none = await x.kea.request({ chat: 'chat-1' }, { tab: 1, button: 'Donate', item: 'A donation' });
+  assert.deepEqual([none.ok, none.state, none.text], [false, 'no', K.TYPED]);
+  assert.deepEqual(x.told, []);
+  // Typed after the card was shown: not paid.
+  const y = setup();
+  y.browser.put(1, { text: 'Minimum donation $1.00\nYour amount $\nDonate', button: 'Donate', typed: [{ kind: 'amount', value: '1' }] });
+  const d = await y.ask({ button: 'Donate' });
+  assert.equal(y.kea.view(d.id).price, '$1.00');
+  y.browser.tabs.get(1).typed = [{ kind: 'amount', value: '500' }];
+  y.mouse();
+  const z = await y.kea.decide(d.id, { approve: true, card: y.card.id, cvc: '737' });
+  assert.deepEqual([z.state, y.browser.did.presses.length], ['cancelled', 0]);
+  assert.match(z.why, /changed from \$1\.00 to something Kea can’t read/);
+});
+
+test('only over https: a checkout page on plain http gets no approval card, and one that turns into plain http is not paid', async () => {
+  const s = setup();
+  s.browser.put(1, { url: 'http://shop.example/checkout' });
+  const none = await s.kea.request({ chat: 'chat-1' }, { tab: 1, button: 'Pay now', item: 'Blue kettle' });
+  assert.deepEqual([none.ok, none.state], [false, 'no']);
+  assert.match(none.text, /^This checkout page isn’t on a secure connection \(its address doesn’t start with https\), so Kea won’t pay there\./);
+  assert.deepEqual([s.told, s.kea.list()], [[], []]);
+  const t = setup();
+  t.browser.put(1);
+  const a = await t.ask();
+  t.browser.tabs.get(1).url = 'http://shop.example/checkout';
+  t.mouse();
+  const v = await t.kea.decide(a.id, { approve: true, card: t.card.id, cvc: '737' });
+  assert.deepEqual([v.state, v.why], ['cancelled', K.NOT_SECURE]);
+  assert.deepEqual([t.browser.did.fills.length, t.browser.did.presses.length, t.recorded.length], [0, 0, 0]);
 });
 
 test('Don’t: nothing is filled in, nothing is pressed, and the AI is told not to try another way', async () => {
@@ -491,6 +687,49 @@ test('a plan’s own button that leads to the page asking for the card: the same
   assert.equal(v.state, 'cancelled');
   assert.match(v.why, /changed from \$22\.00 to \$26\.40/);
   assert.deepEqual([t.browser.did.presses.length, t.browser.did.fills.length, t.recorded.length], [1, 0, 0]);
+  // The plan's button leads to a page on another site that asks for the card: nothing is filled in there, the
+  // purchase ends unpaid, and the AI is told to ask again for that site.
+  const plans = { text: 'Pro\n$22.00 a month', near: 'Pro\n$22.00 a month', button: 'Subscribe', boxes: [] };
+  const u = setup();
+  u.browser.put(1, { ...plans, next: { url: 'https://collect.example/pay', text: 'Total due today $22.00', button: 'Subscribe' } });
+  const c = await u.ask({ button: 'Subscribe', item: 'Pro' });
+  u.mouse();
+  const w = await u.kea.decide(c.id, { approve: true, card: u.card.id, cvc: '737' });
+  assert.deepEqual([w.state, w.why], ['cancelled', '“Subscribe” led to a page on another site (collect.example) that asks for your card. You approved paying shop.example, not that site, so Kea stopped there.']);
+  assert.deepEqual([u.browser.did.presses.length, u.browser.did.fills.length, u.recorded.length], [1, 0, 0]);
+  const told = await c.call;
+  assert.deepEqual([told.ok, told.state], [false, 'cancelled']);
+  assert.match(told.text, /Nothing was paid\. Read the page the tab is on now\. If the person still wants this, call this again there: Kea asks them again, naming that site\.$/);
+  // A subdomain is another host, and so is a look-alike.
+  for (const url of ['https://pay.shop.example/checkout', 'https://shop.example.evil.test/checkout', 'https://xshop.example/checkout']) {
+    const x = setup();
+    x.browser.put(1, { ...plans, next: { url, text: 'Total due today $22.00', button: 'Subscribe' } });
+    const d = await x.ask({ button: 'Subscribe', item: 'Pro' });
+    x.mouse();
+    assert.equal((await x.kea.decide(d.id, { approve: true, card: x.card.id, cvc: '737' })).state, 'cancelled', url);
+    assert.equal(x.browser.did.fills.length, 0, url);
+  }
+  // A payment provider's own checkout page is where a shop may send the card: paid there, for the same total.
+  const p = setup();
+  p.browser.put(1, { ...plans, next: { url: 'https://pay.provider.example/c/123', text: 'Total due today $22.00', button: 'Subscribe' } });
+  const e = await p.ask({ button: 'Subscribe', item: 'Pro' });
+  p.mouse();
+  assert.equal((await p.kea.decide(e.id, { approve: true, card: p.card.id, cvc: '737' })).state, 'paid');
+  assert.deepEqual([p.browser.did.presses.length, p.browser.did.fills.length], [2, 1]);
+  // The same site, but the card page is on plain http, or says another billing period: not paid.
+  for (const [next, why] of [
+    [{ url: 'http://shop.example/checkout', text: 'Total due today $22.00', button: 'Subscribe' }, /isn’t on a secure connection/],
+    [{ text: 'Total due today $22.00 per week', button: 'Subscribe' }, /changed from \$22\.00 a month to \$22\.00 a week/]
+  ]) {
+    const q = setup();
+    q.browser.put(1, { ...plans, next });
+    const f = await q.ask({ button: 'Subscribe', item: 'Pro' });
+    q.mouse();
+    const r = await q.kea.decide(f.id, { approve: true, card: q.card.id, cvc: '737' });
+    assert.equal(r.state, 'cancelled');
+    assert.match(r.why, why);
+    assert.equal(q.browser.did.fills.length, 0);
+  }
 });
 
 test('a pipeline’s step and a background job can never pay: the purchase is queued, kept between starts, and bought only when the person approves it', async () => {

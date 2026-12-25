@@ -5,7 +5,7 @@
 // web page says approves. Each purchase has its own card; there is no "always allow".
 // It is drawn in the chat that asked (AskCard.tsx), in a Connect run (ConnectRun.tsx) and, for a purchase a
 // pipeline or a background job queued, under "Waiting for you" (shell/NeedsYou.tsx).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, CreditCard } from 'lucide-react';
 import { api } from '../../lib/api';
 import type { Purchase } from '../../lib/api/pay';
@@ -22,6 +22,25 @@ export function PurchaseCard({ id, ended }: { id: string; ended?: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const live = !!p && (p.state === 'waiting' || p.state === 'queued');
+  // Where the Approve button is, said to the main process: it takes Approve only from a press on this button (the
+  // mouse coming up inside it, or Enter while it has the focus), not from a press anywhere else in the window.
+  const approve = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const b = approve.current;
+    if (!live || !b || !api.pay) return;
+    const tell = () => {
+      const r = b.getBoundingClientRect();
+      void api.pay!.shown(id, { x: r.left, y: r.top, w: r.width, h: r.height, focused: document.activeElement === b });
+    };
+    tell();
+    const on = ['pointerdown', 'focus', 'blur'] as const;
+    for (const ev of on) b.addEventListener(ev, tell);
+    return () => {
+      for (const ev of on) b.removeEventListener(ev, tell);
+      // (Gone from the screen: no press counts for it until it is drawn again.)
+      void api.pay!.shown(id, { x: 0, y: 0, w: 0, h: 0, focused: false });
+    };
+  }, [id, live]);
   useEffect(() => {
     // (A card drawn before this window heard of its purchase asks once.)
     if (!p && !ended) void api.pay?.get(id).then((r) => r.ok && r.value && usePay.setState((s) => ({ byId: { ...s.byId, [id]: r.value! } })));
@@ -58,7 +77,18 @@ export function PurchaseCard({ id, ended }: { id: string; ended?: string }) {
       </p>
       <p className="pay-price" data-testid="purchase-price">
         <b>{p.price}</b>
-        {p.every ? ` a ${p.every}` : ', charged once'} <span className="pay-vendor">to {p.vendor}</span>
+        {p.then ? (
+          <>
+            {' today, then '}
+            <b>{p.then.price}</b>
+            {p.then.every ? ` a ${p.then.every}` : ''}
+          </>
+        ) : p.every ? (
+          ` a ${p.every}`
+        ) : (
+          ', charged once'
+        )}{' '}
+        <span className="pay-vendor">to {p.vendor}</span>
       </p>
       {p.from && <p className="pay-from">Asked for by {p.from}.</p>}
       {p.unknownCard ? (
@@ -104,7 +134,7 @@ export function PurchaseCard({ id, ended }: { id: string; ended?: string }) {
       )}
       <div className="pay-actions">
         {/* (Only the person's own press: a click a script made is dropped here, and the main process checks again.) */}
-        <button className="btn primary sm" disabled={busy || adding || mustAdd || !!p.unknownCard || (needCvc && cvc.length < 3)} onClick={(e) => e.nativeEvent.isTrusted && void answer(true)} data-testid="purchase-approve">
+        <button ref={approve} className="btn primary sm" disabled={busy || adding || mustAdd || !!p.unknownCard || (needCvc && cvc.length < 3)} onClick={(e) => e.nativeEvent.isTrusted && void answer(true)} data-testid="purchase-approve">
           Approve
         </button>
         <button className="btn sm" disabled={busy} onClick={() => void answer(false)} data-testid="purchase-decline">

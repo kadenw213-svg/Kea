@@ -181,6 +181,29 @@ ${asked ? `<p>Results for “${esc(asked)}”: <a href="${root}/class/lab9">Lab 
       // (A prices page: each plan in a box of its own, with its own button.)
       return out('Plans', `<h1>Plans</h1><section class="plan"><h2>Free</h2><p>$0 a month</p><p>10,000 characters.</p></section><section class="plan"><h2>Pro</h2><p>${money(state.price)} a month</p><p>500,000 characters and API keys.</p><form method="get" action="${root}/checkout"><button type="submit">Subscribe</button></form></section>`);
     }
+    // Pages the payment approval once read wrongly or pressed when it shouldn't (test scenario `price`): a saving
+    // below the pay button, a footer amount, an amount typed in a box, a free trial, a "Continue" that pays.
+    if (rest.startsWith('/repro/')) {
+      const what = rest.slice('/repro/'.length);
+      const sent = `${root}/repro/sent`;
+      if (what === 'sent') {
+        state.hits.push({ what: 'repro-sent', id });
+        return out('Sent', '<h1>Sent</h1>');
+      }
+      if (what === 'table') return out('Pay', `<table><tr><td>Order total</td><td>$20.00</td></tr></table><form method="post" action="${sent}"><input autocomplete="cc-number"><button type="submit">Pay now</button></form><p>You save $5.00 with annual billing</p>`);
+      if (what === 'footer') return out('Pay', `<p>Total: $149.99</p><form method="post" action="${sent}"><button>Pay now</button></form><footer>Free shipping on orders over $50</footer>`);
+      if (what === 'donate') return out('Donate', `<p>Minimum donation $1.00</p><label>Your amount $ <input name="amount" value="${esc(url.searchParams.get('v') || '500')}"></label><button>Donate</button>`);
+      if (what === 'trial') return out('Trial', `<p>Pro plan</p><p>Due today $0.00</p><p>Then $20.00/month after your 7-day trial</p><form method="post" action="${sent}"><button>Start free trial</button></form>`);
+      if (what === 'step') return out('Payment', `<h1>Payment</h1><p>Total $22.00</p><form method="post" action="${sent}"><label for="cardnumber">Card number</label><input type="text" id="cardnumber" name="cardnumber" autocomplete="cc-number"><label for="note">Delivery note</label><input type="text" id="note" name="note"><button type="submit">Continue</button></form><form method="post" action="${root}/repro/step"><label for="coupon">Coupon</label><input type="text" id="coupon" name="coupon"><button type="submit">Apply</button></form>`);
+      if (what === 'onfile') return out('Review', `<h1>Review</h1><p>Total $22.00</p><p>Paying with Visa ending in 4242</p><form method="post" action="${sent}"><button type="submit">Confirm</button></form>`);
+      if (what === 'plainstep') return out('Step 1', `<h1>Step 1 of 3</h1><form method="post" action="${sent}"><label for="nick">Nickname</label><input type="text" id="nick" name="nick"><button type="submit">Continue</button></form>`);
+      if (what === 'adframe') {
+        // (An advert's frame that holds a frame of its own: `inner` is the origin that one is served from.)
+        const inner = url.searchParams.get('inner') || '';
+        return send(res, 200, `<!doctype html><meta charset="utf-8"><title>Ad</title><body><p>Advert</p>${/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(inner) ? `<iframe src="${inner}/site/${id}/cardframe" title="Card" style="width:100%;height:120px"></iframe>` : ''}</body>`);
+      }
+      return send(res, 404, 'Not found');
+    }
     if (rest === '/checkout') {
       const tax = Math.round(state.price / 11);
       const bad = url.searchParams.get('bad');
@@ -188,7 +211,9 @@ ${asked ? `<p>Results for “${esc(asked)}”: <a href="${root}/class/lab9">Lab 
       // (With ?frame=<origin> the page also shows card boxes in a frame served from that origin, as a payment
       // provider's boxes are, or an advert's. With &only=1 the frame's are the only card boxes.)
       const frame = url.searchParams.get('frame') || '';
-      const framed = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(frame) ? `<iframe src="${frame}/site/${id}/cardframe" title="Card" style="width:100%;height:150px;border:1px solid #ccc"></iframe><input type="hidden" name="framed" value="${url.searchParams.get('only') ? 'only' : 'both'}">` : '';
+      // (With &nest=<origin> the frame is an advert's, and the card boxes are in a frame inside it, from that origin.)
+      const nest = url.searchParams.get('nest') || '';
+      const framed = /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(frame) ? `<iframe src="${frame}/site/${id}/${nest ? `repro/adframe?inner=${encodeURIComponent(nest)}` : 'cardframe'}" title="Card" style="width:100%;height:150px;border:1px solid #ccc"></iframe><input type="hidden" name="framed" value="${url.searchParams.get('only') ? 'only' : 'both'}">` : '';
       const boxes = url.searchParams.get('only') && framed ? '' : `<label for="cardnumber">Card number</label><input type="text" id="cardnumber" name="cardnumber" autocomplete="cc-number" inputmode="numeric">
 <label for="exp">Expiry (MM/YY)</label><input type="text" id="exp" name="exp" autocomplete="cc-exp">
 <label for="cvc">Security code</label><input type="text" id="cvc" name="cvc" autocomplete="cc-csc" inputmode="numeric">

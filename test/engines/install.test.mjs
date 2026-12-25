@@ -297,3 +297,19 @@ test('versions compare by number', () => {
   assert.equal(I.cmp('1.6.4', '1.6.4'), 0);
   assert.equal(I.cmp('1.6.3', '1.6.4'), -1);
 });
+
+test('a release is newer than its own pre-release, so a pre-release never replaces it', () => {
+  assert.equal(I.cmp('1.2.3-beta', '1.2.3'), -1);
+  assert.equal(I.cmp('1.2.3', '1.2.3-beta'), 1);
+  assert.equal(I.cmp('1.2.3-rc.1', '1.2.3'), -1);
+  assert.equal(I.cmp('0.9.0-nightly.20261201', '0.9.0'), -1);
+  // The numbers still come first, and two pre-releases go by their own parts.
+  assert.equal(I.cmp('1.2.4-beta', '1.2.3'), 1);
+  assert.equal(I.cmp('1.2.3-beta.2', '1.2.3-beta.10'), -1);
+  assert.equal(I.cmp('1.2.3-alpha', '1.2.3-beta'), -1);
+  assert.equal(I.cmp('1.2.3-beta', '1.2.3-beta'), 0);
+  assert.equal(I.cmp('1.0.0-1', '1.0.0-rc'), -1);
+  // A build's label after "+" never counts; "1.2" is "1.2.0".
+  assert.equal(I.cmp('1.2.3+build5', '1.2.3'), 0);
+  assert.equal(I.cmp('1.2', '1.2.0'), 0);
+});

@@ -668,7 +668,7 @@ module.exports = ({ ipcRenderer }) => ({
     list: () => ipcRenderer.invoke('pay:list'),
     get: (id) => ipcRenderer.invoke('pay:get', id),
     decide: (id, d) => ipcRenderer.invoke('pay:decide', id, d),
-    shown: (id) => ipcRenderer.invoke('pay:shown', id),
+    shown: (id, box) => ipcRenderer.invoke('pay:shown', id, box),
     history: () => ipcRenderer.invoke('pay:history'),
     onChanged: (fn) => {
       const h = (_e, v) => fn(v);

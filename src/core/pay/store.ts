@@ -15,8 +15,8 @@ interface PayState {
 }
 export const usePay = create<PayState>(() => ({ byId: {}, cards: null }));
 
-/** How often, in words: "$20.00 a month", "$20.00, charged once". */
-export const priceWords = (p: Pick<Purchase, 'price' | 'every'>) => (p.every ? `${p.price} a ${p.every}` : `${p.price}, charged once`);
+/** How often, in words: "$20.00 a month", "$20.00, charged once", "$0.00 today, then $20.00 a month". */
+export const priceWords = (p: Pick<Purchase, 'price' | 'every' | 'then'>) => (p.then ? `${p.price} today, then ${p.then.price}${p.then.every ? ` a ${p.then.every}` : ''}` : p.every ? `${p.price} a ${p.every}` : `${p.price}, charged once`);
 export const cardWords = (c: { brand: string; last4: string }) => `${c.brand} ending ${c.last4}`;
 /** How a purchase ended, in a few words (the chat keeps it with the card). */
 export const endWords = (p: Purchase) => (p.state === 'paid' ? `Approved: ${priceWords(p)} to ${p.vendor}${p.card ? `, ${cardWords(p.card)}` : ''}` : p.state === 'declined' ? 'Not bought' : p.why || 'Not bought');

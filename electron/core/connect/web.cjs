@@ -195,8 +195,8 @@ function signInWall(body, requested, final) {
 function signInError(url, signedIn) {
   const e = new Error(
     signedIn
-      ? `${net.hostOf(url)} still asks you to sign in to see ${url}: this step’s session isn’t signed in (or the sign-in ran out). Press “Sign in to a site for this step…” (Advanced) and sign in again. Kea never signs in for you.`
-      : `${net.hostOf(url)} asks you to sign in to see ${url} (it showed its sign-in form instead), so Kea stopped. Kea never signs in for you or sends the form. For pages you’re a member of, turn on “Use my signed-in session” (Advanced) and sign in once with the button there.`
+      ? `${net.hostOf(url)} still asks you to sign in to see ${url}: this step’s session isn’t signed in (or the sign-in ran out). Press “Sign in to a site for this step…” (Advanced) and sign in again. This step doesn’t sign in by itself.`
+      : `${net.hostOf(url)} asks you to sign in to see ${url} (it showed its sign-in form instead), so Kea stopped. This step reads pages without signing in, and it never sends a form. For pages you’re a member of, turn on “Use my signed-in session” (Advanced) and sign in once with the button there.`
   );
   e.signIn = true;
   return e;

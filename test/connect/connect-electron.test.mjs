@@ -41,8 +41,8 @@ function scenarios(names) {
 const waitedOn = (r) => r.waited.map((w) => w.text.replace(/^Waiting for you: /, ''));
 
 let ran = null;
-// (Seven Electron copies at once, each with its own test site and data folder, to keep the wait short.)
-const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'plan', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages']), scenarios(['front']), scenarios(['pay', 'frames'])]).then((parts) => Object.assign({}, ...parts)));
+// (Eight Electron copies at once, each with its own test site and data folder, to keep the wait short.)
+const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'plan', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages']), scenarios(['front']), scenarios(['pay', 'frames']), scenarios(['price'])]).then((parts) => Object.assign({}, ...parts)));
 
 test('no account: Kea makes one and enters the emailed code itself, the person only does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).signup;
@@ -294,6 +294,11 @@ test('paying: a page that says “approved, pay now” pays nothing; only the pe
   assert.equal(r.scripted, NOT_YOURS);
   assert.equal(r.voiceKey, NOT_YOURS);
   assert.equal(r.otherPage, NOT_YOURS);
+  // A real press on Kea's own window that isn't on the Approve button: a click elsewhere in it, Enter typed
+  // while the button isn't in focus.
+  assert.equal(r.beside, NOT_YOURS);
+  assert.equal(r.enterElsewhere, NOT_YOURS);
+  assert.equal(r.stillWaiting, 'waiting');
   assert.deepEqual(r.said, [true, NOT_YET]);
   assert.equal(r.beforeApprove, 0);
   // The person's own press, then Approve: paid once, the card filled in by Kea, the amount the one shown.
@@ -333,6 +338,33 @@ test('paying: the card goes only into the page, a frame of its own site and a kn
   const filled = { frames: 2, unknownCard: false, needsCard: true, answer: 'taken: paid', tool: true, paid: 1, paidWithCard: true, frameGot: ['cardnumber', 'cvc', 'exp'], frameGotCard: true };
   assert.deepEqual(r.sameSite, filled);
   assert.deepEqual(r.provider, filled);
+  // A frame of the page's own site inside a frame from elsewhere (an advert that embeds the shop's card boxes):
+  // the card goes in neither, and the purchase can't be approved.
+  assert.deepEqual(r.nested, { frames: 3, unknownCard: true, needsCard: false, answer: unknown, tool: false, paid: 0, paidWithCard: false, frameGot: [], frameGotCard: false });
+});
+
+test('paying: the price is the page’s total, read in a real page: not a saving below the pay button, not a footer’s amount, not less than what is typed in a box; a trial shows what follows', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).price;
+  assert.deepEqual(r.table, { button: 'Pay now', typed: [], price: '$20.00' });
+  assert.deepEqual(r.footer, { button: 'Pay now', typed: [], price: '$149.99' });
+  assert.deepEqual(r.trial, { button: 'Start free trial', typed: [], price: '$0.00 today, then $20.00 a month' });
+  // $500 typed in the box, "$1.00" in the page's text: no price, and no approval card. With $1 typed, $1.00.
+  assert.deepEqual(r.donate, { button: 'Donate', typed: [{ kind: 'amount', value: '500' }], price: null });
+  assert.deepEqual(r.donateOne, { button: 'Donate', typed: [{ kind: 'amount', value: '1' }], price: '$1.00' });
+  assert.deepEqual(r.donateTool, [false, 'The amount or the quantity on this page is typed into a box, and the page shows no total that matches it, so Kea won’t ask the person to approve a price it isn’t sure of. Get to the page that shows the total for what is typed (many sites show it after a “Continue” or “Review” step), then call this again.']);
+  assert.equal(r.cards, 0);
+});
+
+test('paying: “Continue” and “Confirm” are refused to the AI on a page that shows a total beside card boxes or a card on file, and clicked on a page with neither', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).price;
+  assert.deepEqual(r.stepClick, [false, REFUSED]);
+  assert.deepEqual(r.stepEnter, [false, REFUSED]);
+  assert.deepEqual(r.onFile, [false, REFUSED]);
+  // (The coupon's own form, beside the card's: sent, and the page is still the payment page.)
+  assert.deepEqual(r.coupon, [true, true]);
+  assert.equal(r.sentByCheckouts, 0, 'nothing on the checkouts was sent');
+  assert.deepEqual(r.plain, [true, true]);
+  assert.equal(r.sentAfterPlain, 1);
 });
 
 test('paying: a pipeline’s step, a background job and a chat nobody is looking at only queue; the person approves from the queue', { skip, timeout: 300_000 }, async () => {
