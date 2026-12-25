@@ -217,12 +217,13 @@ test('H5: a rebuilt map is merged: a new first line renames nothing; unchanged a
   assert.ok(logs.some((l) => /merged with the saved map: 2 lines unchanged, 1 reworded, 1 new/.test(l)), logs.join('\n'));
 });
 
-test('H5: an idea that is gone is hidden, not deleted: it is kept under `dropped` with its lines, and comes back under its id', async () => {
+test('H5: an idea the teacher takes off the test is hidden, not deleted: it is kept under `dropped` with its lines, and comes back under its id', async () => {
+  // (A line the guide merely no longer lists stays in the map: guideMerge.test.mjs.)
   const lines = ['Explain how osmosis moves water across a membrane', 'Compare passive and active transport'];
   const ws = fixture({ guide: lines });
   const first = (await build(ws)).map;
   const gone = first.concepts.find((c) => /Compare/.test(c.name));
-  setGuide(ws, [lines[0]]);
+  setGuide(ws, [lines[0], 'Passive and active transport will not be on the test']);
   const second = (await build(ws)).map;
   assert.ok(!second.concepts.some((c) => c.id === gone.id));
   assert.equal(second.dropped[gone.id].name, gone.name);
