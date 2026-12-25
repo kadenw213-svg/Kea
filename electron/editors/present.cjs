@@ -83,6 +83,8 @@ function register({ log, getWindow }) {
         webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, session: audienceSessionGet() }
       });
       audience.setMenu(null);
+      // (What the audience sees is the slides only: no voice button.)
+      require('../core/voice/index.cjs').skip(audience);
       // Nothing in the audience window may navigate or open other pages.
       audience.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       audience.webContents.on('will-navigate', (ev) => ev.preventDefault());

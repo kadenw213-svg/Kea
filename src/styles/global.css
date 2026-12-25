@@ -981,12 +981,11 @@ textarea.input {
 .tb-more {
   flex-shrink: 0;
 }
-/* ---------- Voice typing ---------- */
+/* ---------- Voice: the one-time download card and Settings (the button is in shell.css) ---------- */
 .voice-panel {
   position: fixed;
-  left: 50%;
-  bottom: 54px;
-  transform: translateX(-50%);
+  top: 54px;
+  right: 12px;
   z-index: 60;
   display: flex;
   align-items: flex-start;
@@ -1006,33 +1005,10 @@ textarea.input {
   flex: 1;
   flex-wrap: wrap;
 }
-.voice-status {
-  flex: 1;
-  min-width: 0;
-  font-size: 12.5px;
-}
 .voice-title {
   font-weight: 600;
   font-size: 13px;
   margin-bottom: 2px;
-}
-.voice-mic {
-  width: 46px;
-  height: 46px;
-  border-radius: var(--radius);
-  border: none;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  background: var(--surface-4);
-  color: var(--text);
-  flex-shrink: 0;
-  transition: background 0.15s, box-shadow 0.1s;
-}
-.voice-mic.on {
-  background: var(--danger);
-  color: #fff;
-  box-shadow: 0 0 0 calc(3px + var(--lvl, 0) * 10px) color-mix(in srgb, var(--danger) 30%, transparent);
 }
 .voice-actions {
   display: flex;

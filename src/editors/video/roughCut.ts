@@ -292,7 +292,7 @@ export function applyRoughCut(
     const m = mediaOf(p, main)!;
     const plan = planFor(m, [main.in, main.out], p.settings.fps);
     if (!plan) {
-      res.notes.push(`${m.name} has no transcript yet (index_media needs a speech model from Settings → Voice typing), so it was left alone.`);
+      res.notes.push(`${m.name} has no transcript yet (index_media needs a speech model from Settings → Voice), so it was left alone.`);
       continue;
     }
     if (!plan.cuts.length) continue;

@@ -87,6 +87,11 @@ function register() {
 
   // Speak one paragraph; resolves when it has finished (true) or was stopped (false).
   handleApp(ipcMain, 'tts:speak', (_e, text, voice, rate) => {
+    // (Tests: what would be said is written to a file, and nothing is said out loud.)
+    if (process.env.KEA_TTS_LOG) {
+      require('fs').appendFileSync(process.env.KEA_TTS_LOG, `${JSON.stringify({ text: String(text), voice: String(voice || ''), rate: Number(rate) || 0 })}\n`);
+      return true;
+    }
     if (process.platform !== 'win32') return false;
     if (waiting) stop();
     const p = start();

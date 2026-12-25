@@ -25,6 +25,7 @@ import { NOT_A_FILE, ROOM_FOR_BOTH, setAssistantOpen, useAssistant, useAssistant
 import { newChatTab, projectName, projectOf, whenReady } from '../chat/keep';
 import { ContextPanel } from '../vault/ContextPanel';
 import { NotesPage } from '../vault/NotesPage';
+import { VoiceButton } from '../voice/VoiceButton';
 import { AboutMe } from '../vault/AboutMe';
 import { FilesPlace } from './FilesPlace';
 import { CalendarPlace } from './CalendarPlace';
@@ -221,7 +222,7 @@ function FileMenu({ tab }: { tab: Tab }) {
 
 /**
  * The header: the window's drag bar. What is open is named on the left side (lit there), so its name is here only
- * while the side is folded. On the right: the project's Context, and a file's own menu.
+ * while the side is folded. On the right: voice, the project's Context, and a file's own menu.
  */
 function Header({ tab, folded }: { tab: Tab | undefined; folded: boolean }) {
   const beside = useShell((s) => s.beside);
@@ -241,6 +242,8 @@ function Header({ tab, folded }: { tab: Tab | undefined; folded: boolean }) {
         </div>
       )}
       <span className="head-fill" />
+      {/* (Voice, on every screen: docs/contracts/stage19.md.) */}
+      <VoiceButton />
       {isFile && !chatOpen && (
         <button className="head-chip" onClick={() => setAssistantOpen(true, tab!.id)} title="Chat about this file (Ctrl+Shift+J)" data-testid="open-chat">
           Chat

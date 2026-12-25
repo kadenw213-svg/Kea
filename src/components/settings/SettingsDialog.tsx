@@ -19,7 +19,7 @@ import { SHORTCUTS } from './shortcuts';
 import { GooglePanel } from './GooglePanel';
 import { useUpdates, openUpdates, UpdateStatusCard } from '../Updates';
 import { usePackOn } from '../../core/packs/registry';
-import { VoiceSettingsExtras } from '../VoiceTyping';
+import { VoiceSettingsExtras } from '../../core/voice/VoiceSettings';
 import { FeedbackPanel } from './FeedbackPanel';
 import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
@@ -290,7 +290,7 @@ function AboutPanel() {
         <div className="about-title">Built with Llama</div>
         <p>
           The "Balanced" picking model is Llama 3.2. Llama 3.2 is licensed under the Llama 3.2 Community License, Copyright © Meta Platforms, Inc. All Rights Reserved. The "Light" and "Best" models
-          are Qwen2.5 by Alibaba Cloud, under the Apache License 2.0. Voice typing uses OpenAI Whisper (MIT licence) with Transformers.js and ONNX Runtime. Models run entirely on this computer.
+          are Qwen2.5 by Alibaba Cloud, under the Apache License 2.0. Voice uses OpenAI Whisper (MIT licence) with Transformers.js and ONNX Runtime. Models run entirely on this computer.
         </p>
         <div className="about-links">
           <a href="#" onClick={(e) => (e.preventDefault(), openBundled('licenses/LLAMA-3.2-LICENSE.txt'))}>

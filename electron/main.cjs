@@ -117,6 +117,8 @@ app.whenReady().then(() => {
   require('./core/tools/builtin/search.cjs').register();
   require('./editors/tts.cjs').register();
   require('./editors/speech.cjs').register({ log, getWindow });
+  // Voice everywhere (docs/contracts/stage19.md): the keys and the voice button in every window Kea has open.
+  require('./core/voice/index.cjs').register({ log, getWindow, wakeWindow: () => win.create({ hidden: true }) });
   require('./editors/models.cjs').register({ log, getWindow });
   require('./editors/engine.cjs').register({ log });
   // Pipelines: Connections (write-only secrets for pipeline steps) and the triggers that run on this PC.

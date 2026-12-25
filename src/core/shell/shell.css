@@ -317,6 +317,39 @@
   background: var(--hover);
   color: var(--text);
 }
+/* The voice button (core/voice): quiet while off, the accent while Kea listens, a ring while it hears or answers. */
+.voice-btn.is-on,
+.voice-btn.is-hearing,
+.voice-btn.is-speaking {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.voice-btn.is-on:hover,
+.voice-btn.is-hearing:hover,
+.voice-btn.is-speaking:hover {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+.voice-btn.is-hearing {
+  box-shadow: 0 0 0 calc(2px + var(--lvl, 0) * 4px) var(--accent-soft);
+}
+.voice-btn.is-speaking {
+  animation: voice-say 1.2s ease-in-out infinite;
+}
+.voice-btn.is-error {
+  color: var(--bad);
+}
+@keyframes voice-say {
+  50% {
+    box-shadow: 0 0 0 5px var(--accent-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-btn.is-speaking {
+    animation: none;
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+}
 .head-chip {
   height: 26px;
   padding: 0 10px;

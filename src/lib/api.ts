@@ -22,6 +22,7 @@ import type { BrainPart } from './api/brain';
 import type { SavedToolsPart } from './api/savedTools';
 import type { ChatsPart } from './api/chats';
 import type { GotoPart } from './api/goto';
+import type { VoicePart } from './api/voice';
 
 export * from './api/app';
 export * from './api/updates';
@@ -43,8 +44,9 @@ export * from './api/jobs';
 export * from './api/savedTools';
 export * from './api/chats';
 export * from './api/goto';
+export * from './api/voice';
 
-export interface KeaApi extends AppPart, UpdatesPart, FilesPart, EditorsPart, AiPart, SourcesPart, ConnectPart, AccountPart, CloudPart, SchoolPart, WorkPart, PersonalPart, PipelinesPart, VaultPart, PacksPart, DatesPart, JobsPart, BrainPart, SavedToolsPart, ChatsPart, GotoPart {}
+export interface KeaApi extends AppPart, UpdatesPart, FilesPart, EditorsPart, AiPart, SourcesPart, ConnectPart, AccountPart, CloudPart, SchoolPart, WorkPart, PersonalPart, PipelinesPart, VaultPart, PacksPart, DatesPart, JobsPart, BrainPart, SavedToolsPart, ChatsPart, GotoPart, VoicePart {}
 
 declare global {
   interface Window {

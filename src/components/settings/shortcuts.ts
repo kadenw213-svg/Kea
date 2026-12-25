@@ -15,7 +15,8 @@ export const SHORTCUTS: { group: string; items: [string, string][] }[] = [
       ['Ctrl+Shift+H', 'Version history'],
       ['Ctrl+Shift+J', 'Show or hide the chat beside a file'],
       ['Ctrl+Shift+A', 'Ask the AI about what you’ve highlighted'],
-      ['Ctrl+Alt+V', 'Voice typing: talk and Kea types (Esc stops)'],
+      ['Ctrl+Alt+V', 'Voice on or off: say what Kea should do, in any Kea window'],
+      ['Hold Ctrl+Space', 'Talk to Kea while the keys are held (the key can be changed in Settings → Voice)'],
       ['Ctrl+\\', 'Split view: two tabs side by side (again to close)']
     ]
   },

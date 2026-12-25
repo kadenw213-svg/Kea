@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 /**
- * Voice typing engine: OpenAI Whisper running in this worker with transformers.js + ONNX Runtime (WebAssembly).
+ * The speech engine (voice, core/voice; transcripts, lib/transcribe.ts): OpenAI Whisper running in this worker with transformers.js + ONNX Runtime (WebAssembly).
  * The model files come from the user's data folder (app://kea/__speech/…) and the runtime from the app itself,
  * so nothing is fetched from the internet.
  */
@@ -48,7 +48,7 @@ self.onmessage = async (e: MessageEvent<In>) => {
       loadedRepo = m.repo;
       post({ type: 'loaded' });
     } else if (m.type === 'transcribe') {
-      if (!asr) throw new Error('Voice typing is not ready yet.');
+      if (!asr) throw new Error('The speech model is not ready yet.');
       const t0 = performance.now();
       const opts: any = { chunk_length_s: 30, stride_length_s: 5 };
       if (m.timestamps) opts.return_timestamps = m.timestamps; // true = segment ranges, 'word' = per word

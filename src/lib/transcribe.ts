@@ -1,5 +1,5 @@
 // Transcribe arbitrary audio into a timed transcript, on-device, reusing Kea's bundled Whisper worker
-// (src/lib/speechWorker.ts). Separate from voice typing (which owns its own worker for the mic); this one is for
+// (src/lib/speechWorker.ts). Separate from voice (core/voice, which owns its own worker for the mic); this one is for
 // indexing a clip. Input is 16 kHz mono Float32 (see to16kMono). No model installed → the default one downloads once (ensureSpeechModel).
 import { api } from './api';
 import { setting } from '../core/settings';
@@ -89,7 +89,7 @@ export async function ensureSpeechModel(onNote?: (text: string) => void, signal?
       // Paused (or not started): start it again; the download resumes where it stopped.
       await api.speech.download(id);
     } else if (m.download.total) onNote?.(`Downloading the speech model: ${Math.round((m.download.received / m.download.total) * 100)}%`);
-    if (Date.now() > until) throw new Error('The speech model download is taking too long. Check the connection, or download one in Settings → Voice typing.');
+    if (Date.now() > until) throw new Error('The speech model download is taking too long. Check the connection, or download one in Settings → Voice.');
     await new Promise((r) => setTimeout(r, pollMs));
   }
 }
@@ -110,7 +110,7 @@ async function pickModel(wantWords: boolean, id?: string): Promise<{ repo: strin
     if (!m) throw new Error('That speech model isn’t on this PC yet.');
     return { repo: m.repo, englishOnly: m.englishOnly, words: !!m.words };
   }
-  if (!installed.length) throw new Error('No speech model is installed. Open Settings → Voice typing and download one (Whisper base.en is a good default; a "+ word timing" model gives exact word times in the video editor), then try again.');
+  if (!installed.length) throw new Error('No speech model is installed. Open Settings → Voice and download one (Whisper base.en is a good default; a "+ word timing" model gives exact word times in the video editor), then try again.');
   const want = setting('voice.model');
   const wordy = wantWords ? installed.find((x) => x.id === 'base-words') || installed.find((x) => x.words) : undefined;
   const m = wordy || installed.find((x) => x.id === want) || installed.find((x) => x.id === 'base') || installed[0];

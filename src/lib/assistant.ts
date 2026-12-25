@@ -5,6 +5,7 @@
 // the one registry and gate, sees what they did, and carries on until it's done. The tools themselves live in
 // src/lib/editorTools.ts and electron/core/tools.
 import { goFromChat, noteSaid } from '../core/goto/go';
+import { spokenHint } from '../core/voice/text';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { uid } from './util';
@@ -181,6 +182,11 @@ export interface AskOpts {
    * the chat, only Claude's answer is (Kea 0.102).
    */
   quiet?: boolean;
+  /**
+   * Said by voice (core/voice, Stage 19): it is the person's own message like a typed one; the AI is told it was
+   * heard, not typed, and that its answer is read aloud. Its usage is recorded as "voice:chat:<editor>".
+   */
+  spoken?: boolean;
   /** Research (Kea 0.120): which button sent it ("sidebar:make-suggestions"); typed messages are "sidebar:chat". */
   feature?: string;
   /** Pipelines (Kea 0.131): this model for this request ("default" or missing: the usual choice). */
@@ -456,7 +462,7 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   }
   const focus = focusOf(tabId);
   setFocus(tabId, null);
-  content.push({ type: 'text', text: `${context(tabId, hooks, focus)}${named ? `\n${named}` : ''}\n\n${text || (focus ? 'Help me with this passage.' : 'Here are the files.')}` });
+  content.push({ type: 'text', text: `${context(tabId, hooks, focus)}${named ? `\n${named}` : ''}${opts.spoken ? `\n${spokenHint(setting('voice.speak') !== false)}` : ''}\n\n${text || (focus ? 'Help me with this passage.' : 'Here are the files.')}` });
   // Which model this message needs (the funnel), or the one chosen in Settings when the funnel is off.
   // (On Kea's AI there's no model menu: the heavy tier is Opus. Their own Claude: the model they chose.)
   // (Settings → AI: "Automatic" on Claude Code lets Kea pick per message, the funnel; a model chosen there is used
@@ -492,7 +498,9 @@ async function askRun(tabId: string, text: string, opts: AskOpts, run: { stopped
   const way: Route = via === 'kea' ? forKea(picked, asked) : picked;
   // (Research labels, counts only: which feature, why this model, one conversation per request and its tool loop.)
   const conv = `${hooks?.conv?.() || 'side'}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const feature = opts.feature || hooks?.feature || (opts.quiet ? 'sidebar:button' : chatFeature(tabId));
+  const typedAs = opts.quiet ? 'sidebar:button' : chatFeature(tabId);
+  // (Said by voice: the same label under "voice:", so its usage can be told from typing's.)
+  const feature = opts.feature || hooks?.feature || (opts.spoken ? typedAs.replace(/^sidebar:chat/, 'voice:chat') : typedAs);
   runTags.set(tabId, { feature, reason: `${way.tier} - ${way.why}`, conv, ...(start ? { start } : {}) });
   addItem(tabId, {
     kind: 'user',

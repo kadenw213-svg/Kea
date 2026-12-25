@@ -23,7 +23,8 @@ import { api } from './lib/api';
 import { openEntry, openPaths, openWithDialog, newFile } from './lib/open';
 import { requestCloseTab, requestQuit } from './lib/closing';
 import { modKey } from './lib/util';
-import { VoiceTypingPanel, toggleVoice } from './components/VoiceTyping';
+import { initVoice } from './core/voice';
+import { VoiceNotice } from './core/voice/VoiceButton';
 
 /** Keys a focused editor documents for itself (its menus list them), which then beat the app-wide shortcut. */
 const EDITOR_KEYS: [selector: string, keys: string[]][] = [['.doc-editor .ProseMirror', [',']]];
@@ -37,6 +38,8 @@ export function App() {
 
   // Kea 0.116: a file another device changed reloads in its tab (or keeps both on save, when edited here).
   useEffect(() => watchCloudChanges(), []);
+  // Voice (core/voice, docs/contracts/stage19.md): its keys are read in the main process, in every window Kea has open.
+  useEffect(() => initVoice(), []);
   useEffect(() => {
     initAutosave();
     api.getPendingOpen().then(async (p) => {
@@ -88,12 +91,6 @@ export function App() {
       }
       if (!modKey(e)) return;
       const k = e.key.toLowerCase();
-      if (e.altKey && !e.shiftKey && (k === 'v' || e.code === 'KeyV')) {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleVoice();
-        return;
-      }
       // The places: Ctrl+1 a new chat, 2 Calendar, 5 Files, 6 Pipelines, and the packs' own (3 School, 4 Work), unless
       // the editor uses the keys (like zoom to 100% in the photo editor).
       if (!e.shiftKey && !e.altKey && ['1', '2', '3', '4', '5', '6'].includes(k) && !ownsShortcut(e.target, k) && useTabs.getState().tabs.find((t) => t.id === useTabs.getState().activeId)?.kind !== 'image') {
@@ -218,7 +215,7 @@ export function App() {
       <SettingsDialog />
       <NewCloudDialog />
       <AddBar />
-      <VoiceTypingPanel />
+      <VoiceNotice />
       <VersionHistoryDialog />
       <ControlChip />
       <TermsGate />

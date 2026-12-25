@@ -518,6 +518,50 @@
   await sleep(500);
   await esc();
 
+  // ---------- Voice (docs/contracts/stage19.md): the button on, in Kea's window and in a window Kea opens ----------
+  // (A stand-in for the microphone and the speech model: nothing is recorded, and what "was said" is given here.)
+  const vn = num();
+  await step(`${vn}-voice-first-time`, async () => {
+    // (The real switch in a new profile: the speech model isn't downloaded, so the one card offers it. No microphone opens.)
+    need(tid('new-chat'), 'New chat').click();
+    const b = need(tid('voice-button'), 'the voice button in the header');
+    if (b.dataset.voice !== 'off') throw new Error(`voice was ${b.dataset.voice} at the start`);
+    b.click();
+    const card = need(await waitFor(() => tid('voice-notice'), 8000), 'the one-time download card');
+    if (!/one-time download of the speech model/.test(card.textContent)) throw new Error(`the card says: ${card.textContent.slice(0, 200)}`);
+  }, 500);
+  tid('voice-button')?.click();
+  if (!(await waitFor(() => !tid('voice-notice'), 3000))) failed.push('voice: the download card did not go away when the button was pressed again');
+  await step(`${vn}-voice-on`, async () => {
+    need(window.__keaVoice, 'the voice hook').standIn(true);
+    const b = need(tid('voice-button'), 'the voice button in the header');
+    if (b.dataset.voice !== 'off') throw new Error(`voice was ${b.dataset.voice} before it was turned on`);
+    b.click();
+    need(await waitFor(() => tid('voice-button').dataset.voice === 'on', 5000), 'the button lit after a click');
+  }, 500);
+  // (A tab of Kea's browser, shown: the same switch is in it, lit because voice is on.)
+  await new Promise((res) => {
+    const name = `${vn}-voice-agent-window`;
+    waiting.set(name, res);
+    console.debug(`[walk:window] ${name}`);
+    setTimeout(res, 40000);
+    done.push(name);
+  });
+  await step(`${vn}-voice-take-me-to`, async () => {
+    // (Said, not typed: it goes through the same list as the bar and lands on the Calendar with no AI.)
+    const t0 = performance.now();
+    window.__keaVoice.say('Take me to my calendar.');
+    need(await waitFor(() => tabs().tabs.find((t) => t.id === tabs().activeId)?.kind === 'calendar', 3000), 'the Calendar after “Take me to my calendar.” was said');
+    goTimes['voice-take-me-to'] = Math.round(performance.now() - t0);
+  }, 700);
+  try {
+    tid('voice-button').click();
+    need(await waitFor(() => tid('voice-button').dataset.voice === 'off', 5000), 'the button off after a second click');
+    window.__keaVoice.standIn(false);
+  } catch (e) {
+    failed.push(`voice off: ${String(e?.message || e)}`);
+  }
+
   // ---------- Settings: the first page, then every page of every category ----------
   // (A made-up key with a cap, so Settings → Connections shows what a connection may do and spend. It goes nowhere.)
   try {

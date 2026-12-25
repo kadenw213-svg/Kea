@@ -97,20 +97,35 @@ export async function takeMeTo(text: string, o: { ai?: boolean } = {}): Promise<
 const said = new Map<string, string>();
 export const noteSaid = (chat: string, text: string) => void said.set(chat, text);
 
+/** The one place a message asks for, when going there is all it asks (by itself, or by the AI's one small pick). */
+async function onlyAPlace(text: string): Promise<GoCandidate | null> {
+  if (setting('goto.chat') === false || !looksLikeGo(text) || text.length > 160) return null;
+  const first = await findPlace(text);
+  if (first.how === 'none' || first.work || !first.go) return null;
+  const r = first.sure ? first : await findPlace(text, { ai: true });
+  return r.sure && r.pick ? r.pick : null;
+}
+
+/**
+ * Said by voice with no chat in front (a place, a pack's screen; docs/contracts/stage19.md): the same rule as a chat
+ * message, without a chat. → what was opened, or null: it is the chat AI's.
+ */
+export async function goBySaying(text: string): Promise<GoCandidate | null> {
+  const pick = await onlyAPlace(text);
+  return pick && (await openTarget(pick.target)) ? pick : null;
+}
+
 /**
  * A typed message that only asks to go somewhere ("take me to my exam due tonight"): Kea goes there at once and
  * says so in one line, and no engine runs. True: done. False: it is the chat AI's (it asks for more than a place,
  * nothing fits, or more than one thing fits and the small pick didn't settle it; the AI has `take_me_to`).
  */
 export async function goFromChat(chat: string, text: string): Promise<boolean> {
-  if (setting('goto.chat') === false || !looksLikeGo(text) || text.length > 160) return false;
-  const first = await findPlace(text);
-  if (first.how === 'none' || first.work || !first.go) return false;
-  const r = first.sure ? first : await findPlace(text, { ai: true });
-  if (!r.sure || !r.pick) return false;
+  const pick = await onlyAPlace(text);
+  if (!pick) return false;
   // (Shown before it opens: opening may bring another tab forward.)
-  patchChat(chat, (c) => ({ items: [...c.items, { id: uid(), kind: 'user', text }, { id: uid(), kind: 'added', text: `Opened ${r.pick!.title}` }] }));
-  if (await openTarget(r.pick.target)) return true;
+  patchChat(chat, (c) => ({ items: [...c.items, { id: uid(), kind: 'user', text }, { id: uid(), kind: 'added', text: `Opened ${pick.title}` }] }));
+  if (await openTarget(pick.target)) return true;
   patchChat(chat, (c) => ({ items: c.items.slice(0, -2) }));
   return false;
 }

@@ -288,6 +288,8 @@ pageSite.then((site) => {
     KEA_CAPTURE_DELAY: '3000',
     // (No real account, cloud or AI: an address nothing answers on, and stand-ins for the two command-line tools.)
     KEA_HUB_URL: 'http://127.0.0.1:9',
+    // (Nothing is said out loud: what Kea would read is written to spoken.jsonl beside the screenshots.)
+    KEA_TTS_LOG: path.join(out, 'spoken.jsonl'),
     KEA_SESSIONS_CLAUDE: fake(),
     KEA_SESSIONS_CODEX: fake('--as-codex'),
     // (Stand-ins for the command-line engines: the walk's background job runs on one, and --chat-edit's message. No AI.)

@@ -69,7 +69,7 @@ electron/main.cjs    the main process: the short list of what starts, in order (
 electron/core/       general plumbing: app/ (window, links, updates, background running), account/ (Kea account, Kea cloud,
                      sync), connect/ (connections, web, Google, mail), engine/ (the AIs Kea runs: the engine adapter and its engines: Claude Code,
                      Codex, Gemini CLI, Antigravity CLI; `docs/contracts/stage3.md`), tools/ (the tool registry, the permission gate, the one tool server, built-in tools, outbox), logins/ (Kea's browser and its tools, the password store and its sync, two-step codes, the access order, page reading, site rules; `docs/contracts/stage15.md`), jobs/ (triggers, notifications),
-                     governor/ (usage), vault/ (workspaces, the vault: briefs, notes, attached context, site memory; sources), ipc/ (the guard, and each module's half of window.api)
+                     governor/ (usage), voice/ (the keys and the voice button in every window), vault/ (workspaces, the vault: briefs, notes, attached context, site memory; sources), ipc/ (the guard, and each module's half of window.api)
 electron/editors/    the editors' main side: open and save, printing, fonts, media, local speech and models
 electron/preload.cjs window.api. Generated: one <module>.preload.cjs per module (core ones in electron/core/ipc, the others
                      beside their module), joined by `node scripts/preload.cjs` because a sandboxed preload can't load files.
@@ -96,7 +96,9 @@ src/core/shell/      the window (docs/contracts/stage5.md): the left side, the h
 src/core/chat/       the one chat: the conversation's store, keeping it (core/chats), the chat page and the chat beside
                      a file, the AI chip, background jobs' lines
 src/core/vault/      the vault's screens: the bar (Ctrl+K), the Context panel, notes, about me, the "Saved to" line
-src/components/      settings, connections, the Files browser, voice typing
+src/core/voice/      voice: the switch and the hold-to-talk key, the microphone and the speech model, talking to Kea,
+                     typing what is said (docs/contracts/stage19.md)
+src/components/      settings, connections, the Files browser
 src/core/account/    the Kea account in the window: sign-in, the profile, Kea Plus, Kea cloud's state
 src/core/connect/    connections: saved keys and sign-ins, MCP servers, saved APIs, services and their prices
 src/core/settings/   settings: the registry, the values, the look, and one schema file per section (sections/, listed
@@ -182,6 +184,13 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   is the AI asked one small question (the candidates' names, nothing else; recorded under the feature `take-me-to`).
   It is used by the bar, by a chat message that only asks to go somewhere, and by the chat AI's tool `take_me_to`.
   A new kind of thing to go to is a new source in `goto/index.cjs`.
+- **Voice** (`electron/core/voice/`, `src/core/voice/`, contract in `docs/contracts/stage19.md`): one switch (the
+  button in the header and in every window Kea opens, or Ctrl+Alt+V) and one key held to talk (Ctrl+Space). The
+  microphone and the speech model are in Kea's own window; the main process reads the keys in every window and draws
+  the button over the others. What is said is `ask(chat, text, { spoken: true })`, the same call as a typed message,
+  so it has every tool, "take me to" is instant, and it reaches a run or a job under way; the answer is read aloud.
+  A new window needs nothing to get the button. Tests use a stand-in for the microphone (`window.__keaVoice`) and
+  `KEA_TTS_LOG` so nothing is said out loud.
 - **The terms** people agree to are the Kea account server's (`server/terms/terms.json` in KeaC, numbered there
   each time the file changes; Kea shows only what changed and the person agrees once). `site/terms/index.html` is the
   same text for the web: change both together (`test/repo/terms.test.mjs` compares them when KeaC is beside this

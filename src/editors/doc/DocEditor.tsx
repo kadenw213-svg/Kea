@@ -110,7 +110,7 @@ import { Grammar, GrammarIssue, applyFix, ignoreIssue, recheckGrammar } from './
 import { MathNode, renderAllMath, inlineMathSvgs } from './math';
 import { MathDialog } from './MathDialog';
 import { ReadAloudBar } from './ReadAloud';
-import { toggleVoice } from '../../components/VoiceTyping';
+import { toggleTyping } from '../../core/voice';
 import { Mic, Scissors, Copy, ClipboardPaste } from 'lucide-react';
 import { AppMenuBar, AppMenu, MenuItem, MenuSep, MenuTitle } from '../../components/AppMenuBar';
 
@@ -1196,7 +1196,7 @@ function Toolbar(p: {
           <>
             {ai && <MenuItem close={c} icon={<SpellCheck size={15} />} label="Spelling and grammar check" onClick={() => writingSuggestions(p.tabId)} />}
             <MenuItem close={c} icon={<Volume2 size={15} />} label="Read aloud" kbd="Ctrl+Alt+R" onClick={p.onReadAloud} />
-            <MenuItem close={c} icon={<Mic size={15} />} label="Voice typing" kbd="Ctrl+Alt+V" onClick={() => toggleVoice()} />
+            <MenuItem close={c} icon={<Mic size={15} />} label="Voice typing" onClick={() => toggleTyping()} />
             <MenuItem close={c} icon={<QuoteIcon size={15} />} label="Citations" onClick={p.onCite} />
           </>
         )}
