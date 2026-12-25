@@ -486,7 +486,7 @@ test('no AI of the person’s own: Kea makes what it can itself (new numbers, a 
   // The Study page says it in one line, only then.
   const hub = read('packs/school/ui/StudyHub.tsx');
   assert.match(hub, /setOwnVersions\(!!r\?\.concept && r\.variants === 'code'\)/);
-  assert.match(hub, /\{!empty && ownVersions && <p className="muted hub-versions-note">New versions of a question you have seen are made by Kea itself here/);
+  assert.match(hub, /\{!empty && ownVersions && <p className="muted hub-versions-note">New versions of questions are made by Kea itself here \(new numbers, sides swapped\)\./);
   assert.match(read('packs/school/main/index.cjs'), /return code \? \{ concept: true, variants: questions\.variantsBy\(code\) \} : \{ concept: false \};/);
 });
 

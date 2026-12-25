@@ -752,7 +752,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
         </button>
       </div>
       )}
-      {!empty && ownVersions && <p className="muted hub-versions-note">New versions of a question you have seen are made by Kea itself here: new numbers, or the sides swapped. With an AI of your own connected (Settings → AI), Kea writes new ones.</p>}
+      {!empty && ownVersions && <p className="muted hub-versions-note">New versions of questions are made by Kea itself here (new numbers, sides swapped). Connect an AI of your own in Settings → AI and Kea writes new ones.</p>}
 
       {/* Writing more questions needs Kea's AI: said plainly, and only offered where it can run. */}
       {!scope.itemId && !empty && !onDemand && mode !== null && (
