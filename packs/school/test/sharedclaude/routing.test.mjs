@@ -107,7 +107,7 @@ test('"Use my own Claude" on: no fallback, even at the limit or with no Claude o
   assert.ok(r.error);
   ownClaude = null;
   const none = await lesson();
-  assert.match(none.error, /isn’t installed/);
+  assert.match(none.error, /isn’t set up yet/);
   assert.equal(asked.length, 0);
 });
 
