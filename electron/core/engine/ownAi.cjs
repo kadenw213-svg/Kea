@@ -17,7 +17,7 @@ const { findConn, splitRef, portableBrain } = require('./aiRef.cjs');
 
 // ---------- Free for everyone ----------
 // Connecting and using AI of your own is free and needs nothing else: any API key, a model on this PC, your own Claude
-// plan, Codex, Gemini or Antigravity (owner, 2026-12-24: Kea Plus is gone). The one switch left is below.
+// plan, Codex, Gemini or Antigravity (owner, 2026-12-24). The one switch left is below.
 
 /**
  * Whether the "your own Claude plan" path may be used. It works only through Anthropic's supported sign-in (their own

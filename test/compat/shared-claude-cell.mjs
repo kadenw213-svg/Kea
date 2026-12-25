@@ -203,7 +203,7 @@ async function main(spec) {
           check(t.input === 1200 && t.output === 640 && t.cacheRead === 3000 && t.cacheWrite === 450, `usage ${JSON.stringify(t)}`);
           return { tokens: t.tokens };
         });
-        await step('at the daily lesson limit: a plain refusal naming the limit and the person’s own Claude', async () => {
+        await step('at the daily lesson limit: a plain refusal naming the limit and an AI of the person’s own', async () => {
           ok(await owner('POST', '/owner/settings', { limits: { explainersPerDay: 1 } }));
           let err = null;
           try {
@@ -213,7 +213,7 @@ async function main(spec) {
           }
           check(err && err.status === 429 && err.data?.limit === 'explainersPerDay', `refusal ${err && JSON.stringify({ s: err.status, d: err.data })}`);
           const msg = pc.hub.sharedClaudeMessage(err);
-          check(/lesson/.test(msg) && /own Claude/.test(msg) && !/UTC/.test(msg), msg);
+          check(/lesson/.test(msg) && /own Claude|AI of your own/.test(msg) && !/UTC/.test(msg), msg);
           return msg;
         });
       }

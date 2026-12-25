@@ -907,8 +907,11 @@ async function sectionOf(courseId) {
   return { school: host, code: c.code, term: term || '' };
 }
 
-// ---------- When the shared Claude says no: which limit, when it opens again, and the person's own Claude ----------
-/** A refusal's sentence for the person: the server's words, with the reset time in this PC's time, and a pointer to their own Claude. */
+// ---------- When Kea's included AI says no: which limit, when it opens again, and an AI of the person's own ----------
+/**
+ * A refusal's sentence for the person: the server's words, with the reset time in this PC's time, and a pointer to an AI
+ * of their own when the server's words have none (an older account server says "your own Claude" there).
+ */
 function sharedClaudeMessage(e) {
   const d = e?.data || {};
   let msg = String(e?.message || 'Kea’s shared Claude couldn’t do that.');
@@ -922,7 +925,7 @@ function sharedClaudeMessage(e) {
     if (/at midnight UTC/.test(msg)) msg = msg.replace(/at midnight UTC/, label);
     else msg = `${msg} It opens again ${label}.`;
   }
-  if (!/own Claude/.test(msg)) msg = `${msg} Or use your own Claude: Settings → AI.`;
+  if (!/own Claude|AI of your own/.test(msg)) msg = `${msg} Or connect an AI of your own: Settings → AI.`;
   return msg;
 }
 /** Re-throws a shared-Claude refusal with the person's sentence (the limit's name stays in data.limit). */

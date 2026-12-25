@@ -100,7 +100,7 @@ src/core/voice/      voice: the switch and the hold-to-talk key, the microphone 
                      typing what is said (docs/contracts/stage19.md)
 src/components/      settings, connections, the Files browser
 src/core/account/    the Kea account in the window: sign-in, the profile, which AI runs Kea, Kea cloud's state.
-                     Kea is free (no Kea Plus since 2026-12-24): every AI of the person's own runs with nothing to
+                     Kea is free (since 2026-12-24): every AI of the person's own runs with nothing to
                      pay, and Kea's included AI (the Kea account engine) is a last resort. Its rules are in
                      electron/core/engine/includedAi.cjs (chats and essential School tasks only, nothing behind the
                      screen; the Kea account server holds the same list and the caps). The window leaves it for an

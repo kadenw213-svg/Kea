@@ -23,7 +23,6 @@ const signedOut = () => ({
   ...C.NO_FACTS,
   account: { state: 'none', email: null, signedIn: false, reachable: true, canSignIn: true },
   sync: { kind: 'kea', label: 'Kea cloud', locked: true },
-  plus: { allowed: false, claudePlan: true },
   plan: { loggedIn: false, email: '' },
   ownAi: [],
   google: { configured: true, drive: false, contacts: false, mail: false, email: null },
