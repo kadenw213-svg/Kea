@@ -75,6 +75,9 @@ file), on every engine, through the one registry and the gate:
 
 Saved tools are found with `find_tools` like any other (engines with their own tool search get them by name).
 `find_tools` tells a chat that may write tools to write the missing one instead of answering that it can't be done.
+An engine with the lean list has never seen `save_tool`, so a search that finds nothing answers with `save_tool`
+whole (its description and input) and how to run it (`use_tool` when it isn't in the engine's list); a search that
+finds other tools says in one line where to go when none of them does it.
 A saved tool never shadows one of Kea's own: Kea's come first and the name is refused at save.
 
 The gate treats a saved tool as it treats every tool, by its declared effect: `public` and `spends-money` ask the

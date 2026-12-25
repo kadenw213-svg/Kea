@@ -74,20 +74,35 @@ const shared = (scope) => !scope?.only && !scope?.outside && !(!scope?.tab && (s
  * Every word of the query has to be somewhere in the record.
  */
 function score(r, query) {
-  const q = String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+  const q = wordsOf(query);
   if (!q.length) return 1;
+  const each = wordScores(r, q);
+  return each.every((n) => n > 0) ? each.reduce((a, n) => a + n, 0) : 0;
+}
+const wordsOf = (query) => String(query || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1);
+/** What each word of a search finds in a record (0: nothing). */
+function wordScores(r, q) {
   const id = r.id.toLowerCase().replace(/[_-]+/g, ' ');
   const title = r.title.toLowerCase();
   const tags = r.tags.join(' ');
   const body = r.description.toLowerCase();
-  let total = 0;
-  for (const w of q) {
+  return q.map((w) => {
     const stem = w.length > 4 ? w.replace(/(ing|es|s)$/, '') : w;
-    const n = (id.includes(stem) ? 4 : 0) + (title.includes(stem) ? 3 : 0) + (tags.includes(stem) ? 3 : 0) + (body.includes(stem) ? 1 : 0);
-    if (!n) return 0;
-    total += n;
-  }
-  return total;
+    return (id.includes(stem) ? 4 : 0) + (title.includes(stem) ? 3 : 0) + (tags.includes(stem) ? 3 : 0) + (body.includes(stem) ? 1 : 0);
+  });
+}
+// Words that say nothing about what a tool does: they don't count toward a near match.
+const SMALL = new Set('an and are at be by can do for from get how in is it its me my of on or that the this to what which with'.split(' '));
+/**
+ * How near a record is to a search that no record answers whole: the same counting, over the words it does have
+ * (a search written as a sentence has words no tool has: “the tide height at Akaroa right now” still finds the tide
+ * tool). 0: fewer than two of the words.
+ */
+function nearScore(r, query) {
+  const q = [...new Set(wordsOf(query))].filter((w) => !SMALL.has(w));
+  if (!q.length) return 0;
+  const each = wordScores(r, q);
+  return each.filter((n) => n > 0).length >= Math.min(2, q.length) ? each.reduce((a, n) => a + n, 0) : 0;
 }
 
 /**
@@ -175,11 +190,11 @@ function createRegistry(o = {}) {
 
   const get = async (scope, id) => (await all(scope)).find((r) => r.id === id) || null;
 
-  /** The best matches for a search, best first. */
-  async function find(scope, query, { limit = 12 } = {}) {
+  /** The best matches for a search, best first. `near`: the closest ones, for a search nothing matches whole. */
+  async function find(scope, query, { limit = 12, near = false } = {}) {
     return (await all(scope))
       .filter((r) => r.id !== FIND && r.id !== USE)
-      .map((r) => ({ r, s: score(r, query) }))
+      .map((r) => ({ r, s: near ? nearScore(r, query) : score(r, query) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s || a.r.id.localeCompare(b.r.id))
       .slice(0, Math.max(1, Math.min(50, limit)))

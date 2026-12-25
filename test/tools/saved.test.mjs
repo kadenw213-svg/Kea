@@ -20,6 +20,7 @@ require('../worker/electronStub.cjs');
 const { check, createStore, hashOf } = require('../../electron/core/tools/saved/store.cjs');
 const { createBridge, within } = require('../../electron/core/tools/saved/bridge.cjs');
 const savedIndex = require('../../electron/core/tools/saved/index.cjs');
+const { WRITING } = require('../../electron/core/tools/saved/tools.cjs');
 const { createCaps } = require('../../electron/core/connect/caps.cjs');
 const net = require('../../electron/core/connect/net.cjs');
 const tools = require('../../electron/core/tools/index.cjs');
@@ -307,7 +308,19 @@ test('escape, the sandbox: no Node, no files, no network of its own, nothing of 
 test('save_tool tests the tool in the sandbox, and only then every chat has it: found, called, behind the gate', { skip, timeout: 120_000 }, async () => {
   // Before: no chat has it, and find_tools says a tool can be written.
   assert.equal((await tools.list(B)).some((r) => r.id === 'double_rate'), false);
-  assert.match((await call(A, 'find_tools', { query: 'zebra crossing' })).text, /write one with save_tool/);
+  // (An engine with the lean list has never seen save_tool: the answer gives it whole, with how to run it.)
+  const none = (await call(A, 'find_tools', { query: 'zebra crossing' })).text;
+  assert.match(none, /write one now with save_tool/);
+  assert.match(none, /run it with use_tool: \{"tool": "save_tool", "input": \{…\}\}/);
+  assert.match(none, /^save_tool: Write a new tool and keep it/m);
+  assert.ok(none.includes(WRITING), 'how a tool is written, whole');
+  assert.match(none, /input: \{.*"required":\["name","description","effect","code","test"\]/);
+  // A search that finds other tools says where to go when none of them does it; one that finds save_tool gives it whole.
+  assert.match((await call(A, 'find_tools', { query: 'saved' })).text, /^save_tool: [^]*kea\.fetch/m);
+  const some = (await call(A, 'find_tools', { query: 'edit' })).text;
+  assert.ok(!/^save_tool: /m.test(some) && /If none of these does what was asked, write the missing tool with save_tool/.test(some), some.slice(-300));
+  // Another file's tools or a project's: nothing to write there.
+  assert.doesNotMatch((await call(A, 'find_tools', { query: 'zebra crossing', project: 'C:/nowhere' })).text, /save_tool/);
   // A tool whose test fails is not kept.
   const failing = await call(A, 'save_tool', RATE({ test: 'export default async function ({ run, assert, mock }) { mock("/rate", { value: 14 }); assert.equal(await run({ n: 7 }), "The rate is 15."); }' }));
   assert.equal(failing.ok, false);
@@ -335,6 +348,11 @@ test('save_tool tests the tool in the sandbox, and only then every chat has it: 
   assert.deepEqual({ source: rec.source, host: rec.host, effect: rec.effect, needs: rec.needs, pinned: rec.pinned }, { source: 'saved', host: 'sandbox', effect: 'read', needs: [], pinned: undefined });
   assert.equal((await tools.list(B, { mode: 'lean' })).some((r) => r.id === 'double_rate'), false, 'not in the lean list: found through find_tools');
   assert.match((await call(B, 'find_tools', { query: 'rate for a number' })).text, /^double_rate: Doubles a number/);
+  // A search written as a sentence, with words no tool has: the closest tools, and still how to write one.
+  const near = (await call(B, 'find_tools', { query: 'current doubled rate of a number, station or predictions for Akaroa' })).text;
+  assert.match(near, /^No tool matches all of “[^”]+”\. The closest:\ndouble_rate: Doubles a number/);
+  assert.equal(near.match(/^save_tool: /gm).length, 1, 'save_tool is given once');
+  assert.match((await call(B, 'find_tools', { query: 'zebra crossing' })).text, /^No tool matches “zebra crossing”\. Try other words/);
   assert.deepEqual(await call(B, 'double_rate', { n: 21 }), { ok: true, text: 'The rate is 42.' });
   assert.deepEqual(await call(B, 'use_tool', { tool: 'double_rate', input: { n: 5 } }), { ok: true, text: 'The rate is 10.' });
   assert.deepEqual(hits.map((h) => h.url), ['/rate?n=21', '/rate?n=5']);

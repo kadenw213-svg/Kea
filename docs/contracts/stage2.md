@@ -78,7 +78,9 @@ chat's own scope only (`tab`, without `only`); the pages Kea shows (`browser_rea
   loaded and the rest are listed by name until it looks one up.
 - **lean**: the pinned records only. For engines without tool search (Codex, Gemini CLI, the API loops in Stage 3).
   - `find_tools({ query, file?, project? })`: up to 12 matching records with their input schemas. `file`: another
-    open file (tab id or name) to search that file's editor tools. `project`: a project folder's tools.
+    open file (tab id or name) to search that file's editor tools. `project`: a project folder's tools. A match has
+    every word of the query; when nothing does (a query written as a sentence), the answer gives the closest five
+    (at least two of its words) and says they are only the closest.
   - `use_tool({ tool, input, file?, project? })`: runs any record in scope through the gate.
   - Both are also in the full list (first): they are how a chat reaches a tool outside its own scope (another open
     file's editor, a project). They replace `editor_tools`/`use_editor` and `project_tool`.

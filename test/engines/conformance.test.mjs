@@ -424,6 +424,23 @@ for (const v of variants) {
       saved.remove(name);
     });
 
+    // (The real check on Codex, 2026-12-25: find_tools said only “write one with save_tool”, a tool that wasn't in
+    // Codex's list, and Codex answered that Kea had no tool to create one.)
+    test('a chat with no tool for it is told by find_tools how to write one, and does', { skip: noSandbox }, async () => {
+      const name = `conf_missing_${variants.indexOf(v)}`;
+      rateHits.length = 0;
+      const { events, outcome } = await turn(engine, `SCENARIO:missing NAME:${name} HOST:${RATE_HOST} What is the conformance rate of 21?`, { chat: 'tab-3' });
+      assert.equal(outcome.error, undefined, outcome.error);
+      assert.deepEqual(of(events, 'tool').map((t) => t.name), ['find_tools', 'use_tool', 'use_tool'], outcome.text);
+      assert.match(outcome.text, new RegExp(`Saved: .*Saved ${name} \\(version 1\\); its test passed\\..* It said: .*The rate is 42\\.`, 's'));
+      assert.deepEqual(rateHits, ['/rate?n=21']);
+      // Another chat asks for it the way real Codex did, as a sentence with words the tool doesn't have: it is still found.
+      const b = await turn(engine, `SCENARIO:usesaved NAME:${name} ASK:current-conformance-rate-of-a-number,-station-or-predictions-for-Akaroa What is it for 21?`, { chat: 'tab-4' });
+      assert.equal(b.outcome.error, undefined, b.outcome.error);
+      assert.match(b.outcome.text, new RegExp(`Found: ${name}\\. It said: .*The rate is 42\\.`));
+      saved.remove(name);
+    });
+
     test('a public action is refused with no one to ask, asked in Kea when someone is there, and never by the engine', async () => {
       posted.length = 0;
       asks.length = 0;

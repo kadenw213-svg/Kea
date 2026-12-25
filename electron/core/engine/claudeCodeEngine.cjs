@@ -696,4 +696,12 @@ function stop(id) {
   return true;
 }
 
-module.exports = { id: 'claude-code', capabilities, start, stop, send: sendMore, usage: () => readUsage(), refreshUsage, register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };
+/** Whether Claude Code is installed and signed in (`claude auth status`: Kea never reads the sign-in itself). */
+async function status() {
+  const claude = await findClaude();
+  if (!claude) return { installed: false, loggedIn: false, method: '', version: '', account: '', plan: '', help: 'Claude Code isn’t installed. Use “Sign in to Claude” in the Claude tab to set it up.' };
+  const [a, v] = await Promise.all([claudeCode.claudeAccount(claude), require('./cli.cjs').runShort([claude], ['--version'])]);
+  return { installed: true, loggedIn: !!a.loggedIn, method: a.method || '', version: (/(\d+\.\d+\.\d+)/.exec(v.out) || [])[1] || '', account: a.email || '', plan: a.plan || '', help: a.loggedIn ? '' : 'Claude Code isn’t signed in. Use “Sign in to Claude” in the Claude tab (or Settings → AI).' };
+}
+
+module.exports = { id: 'claude-code', capabilities, start, stop, send: sendMore, usage: () => readUsage(), refreshUsage, status, register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };
