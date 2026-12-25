@@ -42,7 +42,7 @@ const waitedOn = (r) => r.waited.map((w) => w.text.replace(/^Waiting for you: /,
 
 let ran = null;
 // (Seven Electron copies at once, each with its own test site and data folder, to keep the wait short.)
-const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'plan', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages']), scenarios(['front']), scenarios(['pay'])]).then((parts) => Object.assign({}, ...parts)));
+const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'plan', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages']), scenarios(['front']), scenarios(['pay', 'frames'])]).then((parts) => Object.assign({}, ...parts)));
 
 test('no account: Kea makes one and enters the emailed code itself, the person only does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).signup;
@@ -318,6 +318,20 @@ test('paying: Don’t buys nothing; a total that changed after it was shown canc
   // A prices page: the plan's own price, and one approval carried on to its checkout for the same total.
   assert.deepEqual(r.plans, { card: { price: '$22.00', every: 'month', needsCard: false }, tool: [true, true], afterPlans: 2 });
   assert.deepEqual(r.none, [false, 'Kea can’t find the pay button on this page. Get to the checkout page that shows the total and the final button that pays, read it (so its controls are numbered), then call this again with `button`.']);
+});
+
+test('paying: the card goes only into the page, a frame of its own site and a known payment provider’s frame; a frame from anywhere else gets nothing', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).frames;
+  const unknown = 'This page asks for your card in a part Kea doesn’t recognise, so Kea won’t fill it in.';
+  // A hostile frame beside the page's own card boxes: the page is paid with the card, the frame was given nothing.
+  assert.deepEqual(r.hostileBeside, { frames: 2, unknownCard: false, needsCard: true, answer: 'taken: paid', tool: true, paid: 1, paidWithCard: true, frameGot: [], frameGotCard: false });
+  // The only card boxes are in the hostile frame: the approval card says so, Approve is refused even with the
+  // person's own press, nothing is filled in and nothing is paid.
+  assert.deepEqual(r.hostileOnly, { frames: 2, unknownCard: true, needsCard: false, answer: unknown, tool: false, paid: 0, paidWithCard: false, frameGot: [], frameGotCard: false });
+  // A frame of the page's own site, and a (stand-in) payment provider's frame: the card goes in.
+  const filled = { frames: 2, unknownCard: false, needsCard: true, answer: 'taken: paid', tool: true, paid: 1, paidWithCard: true, frameGot: ['cardnumber', 'cvc', 'exp'], frameGotCard: true };
+  assert.deepEqual(r.sameSite, filled);
+  assert.deepEqual(r.provider, filled);
 });
 
 test('paying: a pipeline’s step, a background job and a chat nobody is looking at only queue; the person approves from the queue', { skip, timeout: 300_000 }, async () => {

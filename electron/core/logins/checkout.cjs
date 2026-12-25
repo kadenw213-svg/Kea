@@ -32,7 +32,10 @@ const NOT_YET = 'The person hasn’t answered the approval card yet. Nothing is 
 const NO_BUTTON = 'Kea can’t find the pay button on this page. Get to the checkout page that shows the total and the final button that pays, read it (so its controls are numbered), then call this again with `button`.';
 const NO_PRICE = 'Kea couldn’t read one total on this page, so it won’t ask the person to approve a price it isn’t sure of. Get to the page that shows the total for this one purchase beside its pay button (not a page of several prices), then call this again.';
 const SAID_NO = 'The person said no to this purchase. Nothing was bought. Don’t try it another way; ask what they would like instead.';
+const UNKNOWN_PART = 'This page asks for your card in a part Kea doesn’t recognise, so Kea won’t fill it in.';
 const ENDED_MS = 60 * 60_000;
+/** The page shows card boxes only in a frame that is neither its own site's nor a known payment provider's. */
+const strange = (look) => !!(look && look.cardElsewhere && !(look.cardBoxes || []).includes('number'));
 const hostOf = (u) => {
   try {
     return new URL(String(u)).hostname.toLowerCase().replace(/^www\./, '');
@@ -104,7 +107,7 @@ function createCheckout(o = {}) {
   };
 
   // ---------- Queued purchases, kept between starts ----------
-  const QUEUE_FIELDS = ['id', 'state', 'origin', 'chat', 'host', 'vendor', 'url', 'button', 'item', 'amount', 'every', 'cardBoxes', 'from', 'createdAt'];
+  const QUEUE_FIELDS = ['id', 'state', 'origin', 'chat', 'host', 'vendor', 'url', 'button', 'item', 'amount', 'every', 'cardBoxes', 'unknownCard', 'from', 'createdAt'];
   const saveQueue = () => {
     if (!o.file) return;
     try {
@@ -137,6 +140,8 @@ function createCheckout(o = {}) {
       needsCard: a.cardBoxes.includes('number'),
       needsCvc: a.cardBoxes.includes('cvc'),
       ...(a.card ? { card: a.card } : {}),
+      // (Card boxes only in a part of the page Kea doesn't recognise: the card says so, and can't be approved.)
+      ...(a.unknownCard ? { unknownCard: true } : {}),
       ...(a.from ? { from: a.from } : {}),
       ...(a.error ? { error: a.error } : {}),
       ...(a.why ? { why: a.why } : {}),
@@ -217,6 +222,7 @@ function createCheckout(o = {}) {
         amount: { cents: total.cents, currency: total.currency, text: total.text },
         every,
         cardBoxes: look.cardBoxes || [],
+        unknownCard: strange(look),
         from: '',
         error: '',
         why: '',
@@ -227,7 +233,7 @@ function createCheckout(o = {}) {
       const queue = () => {
         const twin = [...book.values()].find((x) => x.state === 'queued' && x.host === a.host && x.item === a.item && price.same(x.amount, a.amount) && x.every === a.every);
         if (twin) {
-          Object.assign(twin, { tab: a.tab, url: a.url, button: a.button, cardBoxes: a.cardBoxes });
+          Object.assign(twin, { tab: a.tab, url: a.url, button: a.button, cardBoxes: a.cardBoxes, unknownCard: a.unknownCard });
           return twin;
         }
         Object.assign(a, { state: 'queued', origin: 'queue', from: line(o.who ? o.who(chat) : '', 120) });
@@ -288,6 +294,7 @@ function createCheckout(o = {}) {
     if (!look.ok && a.origin === 'queue') look = await b.checkoutLook(a.tab, '');
     if (!look.ok) return end(a, 'cancelled', a.origin === 'queue' ? 'That checkout isn’t there any more. Ask Kea to buy it again.' : 'The pay button is no longer on the page.');
     if (hostOf(look.url) !== a.host) return end(a, 'cancelled', `The page moved to another site (${hostOf(look.url) || 'unknown'}) after the purchase was shown.`);
+    if (strange(look)) return end(a, 'cancelled', UNKNOWN_PART);
     // (The price at the moment of the Approve: it must be the one the person was shown.)
     let total = price.totalOf(look);
     if (!price.same(total, a.amount)) return changed(a, total);
@@ -321,6 +328,8 @@ function createCheckout(o = {}) {
       // (That page had no card boxes. When its button only led to the page that asks for the card, the same
       // approval goes on there, for the same price and nothing else.)
       const next = b.alive(a.tab) ? await b.checkoutLook(a.tab, '') : { ok: false };
+      // (The page it led to asks for the card somewhere Kea doesn't recognise: nothing is filled in there.)
+      if (next.ok && strange(next)) return end(a, 'cancelled', `${UNKNOWN_PART} Kea pressed “${look.button}” and stopped there.`);
       if (!next.ok || !next.cardBoxes.includes('number') || !next.cardEmpty) break;
       const t2 = price.totalOf(next);
       if (!price.same(t2, a.amount)) return changed(a, t2);
@@ -342,6 +351,7 @@ function createCheckout(o = {}) {
     const a = book.get(String(id || ''));
     if (!a || !['waiting', 'queued'].includes(a.state)) throw new Error('That purchase isn’t waiting any more.');
     if (d.approve !== true) return view(end(a, 'declined'));
+    if (a.unknownCard) throw new Error(UNKNOWN_PART);
     // (Only a real press on Kea's own window, just now.)
     o.press.require('Approve');
     let card = null;
@@ -492,6 +502,7 @@ module.exports = {
   NO_PRICE,
   NO_BUTTON,
   SAID_NO,
+  UNKNOWN_PART,
   // (Tests with no Kea page: the card counts as on screen. It approves nothing: that still takes a real press.)
   _test: { sighted: (id) => sightings.get(String(id))?.() }
 };

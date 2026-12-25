@@ -26,6 +26,8 @@
 //            "approved, pay now" pays nothing; Approve with no real press, with a script's click and with the voice
 //            key pays nothing; a real press pays once; Don't pays nothing; a total that changed cancels; a
 //            pipeline's step and a background job only queue; nothing an AI was given, and no file, holds the card.
+//   frames   where a card may be typed: a frame from another site gets nothing (and a page whose only card boxes
+//            are there can't be approved); a frame of the page's own site and a payment provider's frame get it.
 //   plan     the receiving end of needsPurchase: a plan's checkout got ready by the connecting run, the approval
 //            card, the person's Approve, paid once.
 //   unknown  a service Kea doesn't know.
@@ -774,6 +776,49 @@ app.whenReady().then(async () => {
       });
       clearInterval(looking);
       browser.close(tab);
+      endKea();
+    }
+
+    if (on('frames')) {
+      // Where a card may go (keaBrowser.cardFrames): the page itself, a frame of its own site, a known payment
+      // provider's frame. A frame from anywhere else gets nothing, and a page whose only card boxes are there
+      // can't be approved. (`localhost` and 127.0.0.1 are two hosts: the same stand-in server under another origin.)
+      const BT = R('electron/core/logins/browserTools.cjs');
+      BT._test.setDeps({ engine: () => 'claude-code', waitMs: 60_000 });
+      await kea();
+      const card = cardId();
+      const looking = setInterval(() => checkout.main().list().forEach((x) => x.chat === 'chat-2' && x.state === 'waiting' && checkout._test.sighted(x.id)), 40);
+      const T = (name, input) => tools.call({ tab: 'chat-2' }, name, input, { chat: 'chat-2' });
+      const root = `${site.base}/site/brightwave`;
+      const other = encodeURIComponent(site.base.replace('127.0.0.1', 'localhost'));
+      const own = encodeURIComponent(site.base);
+      const buy = async (query) => {
+        site.state.frameGot = {};
+        const before = site.state.payments.length;
+        const o = await T('browser_open', { url: `${root}/checkout?${query}` });
+        const tab = Number((/^Tab (\d+)/.exec(o.text) || [])[1]);
+        const frames = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().includes(`checkout?${query}`)).webContents.mainFrame.framesInSubtree.length;
+        const w = T('browser_checkout', { tab, button: 'Subscribe', item: 'Brightwave Pro' });
+        const c = await cardUp();
+        await pressKea();
+        const answer = await refusedWith(c.id, { approve: true, card, cvc: CARD.cvc });
+        if (c.unknownCard) await checkout.main().decide(c.id, { approve: false });
+        const r = await w;
+        await sleep(400);
+        const got = site.state.frameGot;
+        const pay = site.state.payments[before] || {};
+        browser.close(tab);
+        return { frames, unknownCard: !!c.unknownCard, needsCard: c.needsCard, answer, tool: r.ok, paid: site.state.payments.length - before, paidWithCard: pay.number === CARD.number, frameGot: Object.keys(got).sort(), frameGotCard: got.cardnumber === CARD.number && got.cvc === CARD.cvc };
+      };
+      const hostileBeside = await buy(`frame=${other}`);
+      const hostileOnly = await buy(`frame=${other}&only=1`);
+      const sameSite = await buy(`frame=${own}&only=1`);
+      // (A stand-in for a payment provider's host; the real list is fixed in keaBrowser.CARD_PROVIDERS.)
+      browser._test.cardProviders(['localhost']);
+      const provider = await buy(`frame=${other}&only=1`);
+      browser._test.cardProviders([]);
+      clearInterval(looking);
+      out({ scenario: 'frames', hostileBeside, hostileOnly, sameSite, provider });
       endKea();
     }
 

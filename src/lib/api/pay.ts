@@ -37,6 +37,8 @@ export interface Purchase {
   needsCard: boolean;
   needsCvc: boolean;
   card?: { brand: string; last4: string };
+  /** The page asks for the card in a part Kea doesn't recognise: Kea won't fill it in, and this can't be approved. */
+  unknownCard?: boolean;
   /** Who asked, for a queued one: "the pipeline “Weekly order”". */
   from?: string;
   why?: string;

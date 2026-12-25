@@ -898,6 +898,50 @@ async function signUp(id, email) {
 // Nothing here is a tool: an AI reaches a purchase only through browser_checkout, which shows the person the
 // approval card. These run in the main process, before the card (the look) and after the person's Approve (the rest).
 /** Every frame of a tab's page, the main one first: a checkout often keeps its card boxes in frames of their own. */
+// Where on a checkout page Kea may type a card (2026-12-25): the page itself, a frame of the page's own site, and
+// a frame of a payment provider on this short fixed list (the hosts their card boxes are served from). Any other
+// frame gets nothing, whatever boxes it shows: an advert or an embedded page that draws card boxes is not paid.
+// (Stripe's and Square's are the frame hosts their own Content Security Policy pages name; Braintree's hosted
+// fields are served from assets.braintreegateway.com.)
+const CARD_PROVIDERS = ['js.stripe.com', '.js.stripe.com', '.braintreegateway.com', '.adyen.com', '.paypal.com', 'pay.google.com', '.squareup.com', 'web.squarecdn.com'];
+let standInProviders = []; // (tests: a stand-in provider's host on this PC)
+const hostIn = (host, list) => list.some((p) => (p.startsWith('.') ? host.endsWith(p) && host.length > p.length : host === p));
+/**
+ * May a card go into a frame of `frameOrigin` on a page of `topOrigin`? → 'site' (the page's own site: its host,
+ * or a subdomain of it, over the same kind of connection), 'provider', or '' (no).
+ */
+function cardFrameKind(topOrigin, frameOrigin) {
+  let top;
+  let f;
+  try {
+    top = new URL(String(topOrigin));
+    f = new URL(String(frameOrigin));
+  } catch {
+    return '';
+  }
+  if (!/^https?:$/.test(f.protocol) || !/^https?:$/.test(top.protocol)) return '';
+  const host = f.hostname.toLowerCase();
+  const own = top.hostname.toLowerCase().replace(/^www\./, '');
+  if (f.protocol === top.protocol && (host === own || host === `www.${own}` || host.endsWith(`.${own}`))) return 'site';
+  if (f.protocol === 'https:' && hostIn(host, CARD_PROVIDERS)) return 'provider';
+  if (standInProviders.length && testing() && hostIn(host, standInProviders)) return 'provider';
+  return '';
+}
+/** A tab's frames with which of them a card may go into: [{ frame, ok }]. The page itself is first. */
+const cardFrames = (t) => {
+  const all = framesOf(t);
+  const top = all[0] ? String(all[0].origin || '') : '';
+  return all.map((frame, i) => {
+    let ok = i === 0;
+    try {
+      // (A frame's true origin, not its address: an empty or made-up frame has none of its own and gets nothing.)
+      if (i > 0) ok = !!cardFrameKind(top, String(frame.origin || ''));
+    } catch {
+      ok = false;
+    }
+    return { frame, ok };
+  });
+};
 const framesOf = (t) => {
   try {
     const main = t.win.webContents.mainFrame;
@@ -924,12 +968,18 @@ async function checkoutLook(id, target) {
   if (!r || !r.ok) return { ok: false, tab: t.id, url: (r && r.url) || t.win.webContents.getURL() };
   const has = new Set();
   let empty = false;
-  for (const f of framesOf(t)) {
-    const b = await inFrame(f, PAGE.cardBoxes());
+  // (Card boxes in a part of the page Kea doesn't recognise: never counted, never filled. The person is told.)
+  let elsewhere = false;
+  for (const { frame, ok } of cardFrames(t)) {
+    const b = await inFrame(frame, PAGE.cardBoxes());
+    if (!ok) {
+      if (b && b.has && b.has.some((k) => /^(number|cvc|exp)/.test(k))) elsewhere = true;
+      continue;
+    }
     for (const k of (b && b.has) || []) has.add(k);
     if (b && b.has && b.has.includes('number') && b.empty) empty = true;
   }
-  return { ok: true, tab: t.id, url: r.url, title: scrub(t, r.title), button: r.button, link: !!r.link, near: scrub(t, r.near), text: scrub(t, r.text), cardBoxes: [...has], cardEmpty: empty };
+  return { ok: true, tab: t.id, url: r.url, title: scrub(t, r.title), button: r.button, link: !!r.link, near: scrub(t, r.near), text: scrub(t, r.text), cardBoxes: [...has], cardEmpty: empty, cardElsewhere: elsewhere };
 }
 /**
  * Fill the person's card into the checkout's boxes, in whichever frames they are. `card`: a whole line of the
@@ -950,8 +1000,10 @@ async function checkoutFill(id, card, cvc) {
   clearTimeout(t.fillingOff);
   t.fillingOff = setTimeout(() => (t.filling = false), 30_000);
   const filled = new Set();
-  for (const f of framesOf(t)) {
-    const r = await inFrame(f, PAGE.fillCard(values));
+  // (Only the page itself, a frame of its own site and a known payment provider's frame: cardFrames.)
+  for (const { frame, ok } of cardFrames(t)) {
+    if (!ok) continue;
+    const r = await inFrame(frame, PAGE.fillCard(values));
     for (const k of (r && r.filled) || []) filled.add(k);
   }
   return { filled: [...filled] };
@@ -1146,4 +1198,4 @@ const windowOf = (id) => {
 /** Whether the person shut a tab's window (it hides; the tab stays until it is closed). */
 const shutByPerson = (id) => !!(tabs.get(Number(id)) || {}).personDone;
 
-module.exports = { register, PAGE, acts, handsIn, adopt, front, pick, ownOf, PAYS_AFTER_APPROVAL, checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };
+module.exports = { _test: { cardProviders: (list) => (standInProviders = Array.isArray(list) ? list.map(String) : []) }, cardFrameKind, CARD_PROVIDERS, register, PAGE, acts, handsIn, adopt, front, pick, ownOf, PAYS_AFTER_APPROVAL, checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };

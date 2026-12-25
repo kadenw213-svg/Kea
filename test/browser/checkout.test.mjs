@@ -238,7 +238,7 @@ function fakeBrowser() {
     checkoutLook: async (tab, button) => {
       const p = tabs.get(tab);
       if (!p || !p.alive || !p.button || (button && String(button) !== p.button)) return { ok: false };
-      return { ok: true, tab, url: p.url, title: p.title, text: p.text, button: p.button, near: p.near || '', cardBoxes: p.boxes, cardEmpty: !p.filled };
+      return { ok: true, tab, url: p.url, title: p.title, text: p.text, button: p.button, near: p.near || '', cardBoxes: p.boxes, cardEmpty: !p.filled, cardElsewhere: !!p.elsewhere };
     },
     checkoutFill: async (tab, card, cvc) => {
       const p = tabs.get(tab);
@@ -556,6 +556,52 @@ test('waiting on the person: “not yet” keeps the same card; an answer after 
   t.mouse();
   await assert.rejects(t.kea.decide(w.id, { approve: true, card: t.card.id, cvc: '737' }), /isn’t waiting any more/);
   assert.equal(t.browser.did.presses.length, 0);
+});
+
+test('where a card may be typed: the page’s own site and a fixed list of payment providers’ card frames, over https; nowhere else', () => {
+  const B = require('../../electron/core/logins/keaBrowser.cjs');
+  const k = (frame, top = 'https://shop.example') => B.cardFrameKind(top, frame);
+  assert.deepEqual(B.CARD_PROVIDERS, ['js.stripe.com', '.js.stripe.com', '.braintreegateway.com', '.adyen.com', '.paypal.com', 'pay.google.com', '.squareup.com', 'web.squarecdn.com']);
+  for (const o of ['https://js.stripe.com', 'https://b.js.stripe.com', 'https://assets.braintreegateway.com', 'https://checkoutshopper-live.adyen.com', 'https://checkoutshopper-test.adyen.com', 'https://www.paypal.com', 'https://pay.google.com', 'https://connect.squareup.com', 'https://web.squarecdn.com']) assert.equal(k(o), 'provider', o);
+  for (const o of ['https://shop.example', 'https://www.shop.example', 'https://pay.shop.example', 'https://shop.example:8443']) assert.equal(k(o), 'site', o);
+  assert.equal(k('https://shop.example', 'https://www.shop.example'), 'site');
+  // Not the page's site and not a provider: an advert, a look-alike, a sibling on a shared host, a provider's
+  // name inside another host, plain http, a frame with no origin of its own, something that isn't an address.
+  for (const o of ['https://ads.example', 'https://xshop.example', 'https://shop.example.evil.test', 'https://js.stripe.com.evil.test', 'https://stripe.com', 'https://hooks.stripe.com', 'https://evil.squarecdn.com', 'https://evil-adyen.com', 'https://adyen.com.evil.test', 'http://js.stripe.com', 'http://shop.example', 'null', '', 'about:blank', 'data:text/html,x', 'file:///c:/x.html']) assert.equal(k(o), '', o);
+  assert.equal(k('https://b.pages.example', 'https://a.pages.example'), '', 'a sibling host is not the page’s own site');
+  // (The stand-in provider the Electron tests add is only taken in a development copy with local pages allowed.)
+  B._test.cardProviders(['localhost']);
+  assert.equal(k('http://localhost:5000', 'http://127.0.0.1:5000'), '');
+  B._test.cardProviders([]);
+});
+
+test('card boxes only in a part of the page Kea doesn’t recognise: the card says so, Approve is refused, nothing is filled or pressed', async () => {
+  const s = setup();
+  s.browser.put(1, { boxes: [], elsewhere: true });
+  const a = await s.ask();
+  assert.equal(s.kea.view(a.id).unknownCard, true);
+  assert.equal(s.kea.view(a.id).needsCard, false);
+  s.mouse();
+  await assert.rejects(s.kea.decide(a.id, { approve: true, card: s.card.id, cvc: '737' }), /asks for your card in a part Kea doesn’t recognise, so Kea won’t fill it in/);
+  assert.equal(s.kea.view(a.id).state, 'waiting');
+  assert.equal((await s.kea.decide(a.id, { approve: false })).state, 'declined');
+  assert.deepEqual([s.browser.did.fills.length, s.browser.did.presses.length], [0, 0]);
+  // Such a frame turns up after the card was shown: cancelled at Approve, before anything is filled in.
+  const t = setup();
+  t.browser.put(1);
+  const b = await t.ask();
+  Object.assign(t.browser.tabs.get(1), { boxes: [], elsewhere: true });
+  t.mouse();
+  const v = await t.kea.decide(b.id, { approve: true, card: t.card.id, cvc: '737' });
+  assert.deepEqual([v.state, v.why], ['cancelled', K.UNKNOWN_PART]);
+  assert.deepEqual([t.browser.did.fills.length, t.browser.did.presses.length], [0, 0]);
+  // Beside the page's own card boxes it changes nothing: the page's boxes are filled (the browser fills no other).
+  const u = setup();
+  u.browser.put(1, { elsewhere: true });
+  const c = await u.ask();
+  assert.equal(u.kea.view(c.id).unknownCard, undefined);
+  u.mouse();
+  assert.equal((await u.kea.decide(c.id, { approve: true, card: u.card.id, cvc: '737' })).state, 'paid');
 });
 
 // ---------- The gate ----------

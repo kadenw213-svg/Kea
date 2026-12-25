@@ -61,7 +61,11 @@ export function PurchaseCard({ id, ended }: { id: string; ended?: string }) {
         {p.every ? ` a ${p.every}` : ', charged once'} <span className="pay-vendor">to {p.vendor}</span>
       </p>
       {p.from && <p className="pay-from">Asked for by {p.from}.</p>}
-      {(adding || mustAdd) && cards !== null ? (
+      {p.unknownCard ? (
+        <p className="pay-error" data-testid="purchase-unknown-part">
+          This page asks for your card in a part Kea doesn’t recognise, so Kea won’t fill it in.
+        </p>
+      ) : (adding || mustAdd) && cards !== null ? (
         <CardForm
           askCvc={p.needsCvc}
           onSaved={(c, typed) => {
@@ -100,7 +104,7 @@ export function PurchaseCard({ id, ended }: { id: string; ended?: string }) {
       )}
       <div className="pay-actions">
         {/* (Only the person's own press: a click a script made is dropped here, and the main process checks again.) */}
-        <button className="btn primary sm" disabled={busy || adding || mustAdd || (needCvc && cvc.length < 3)} onClick={(e) => e.nativeEvent.isTrusted && void answer(true)} data-testid="purchase-approve">
+        <button className="btn primary sm" disabled={busy || adding || mustAdd || !!p.unknownCard || (needCvc && cvc.length < 3)} onClick={(e) => e.nativeEvent.isTrusted && void answer(true)} data-testid="purchase-approve">
           Approve
         </button>
         <button className="btn sm" disabled={busy} onClick={() => void answer(false)} data-testid="purchase-decline">
