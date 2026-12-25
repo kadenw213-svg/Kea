@@ -9,7 +9,8 @@
 //                            pipeline the person approved (the approval is the permission); otherwise asks once in
 //                            the chat, with what and where. Deleting something big that can't be brought back (a
 //                            repository, a whole account, a cloud folder) asks once even then;
-//   spends-money             always asks; with no one to ask, both are refused.
+//   spends-money             always asks; with no one to ask, both are refused. A purchase in the Kea browser asks
+//                            with its own card (logins/checkout.cjs): the price read by code, the person's own press.
 // Before any of that, the outside-text rule (outsideText.cjs): a step that has read a web page, an email or a comment
 // is refused the password store and sign-in codes, and never sends email by itself.
 // Tools an engine brings itself (Claude Code's shell and file tools, the person's own Claude connectors) come here
@@ -196,6 +197,9 @@ function createGate(o = {}) {
     const outside = rule.verdict(stepOf(chat, scope), record);
     if (outside && outside.refuse) return { allow: false, asked: false, text: outside.refuse };
     if (effect === 'read' || effect === 'write-local') return { allow: true, asked: false };
+    // (A purchase in the Kea browser has an approval of its own, stricter than a question here: the price read from
+    // the page, and only the person's own press on its card pays. logins/checkout.cjs. The tool itself buys nothing.)
+    if (effect === 'spends-money' && record.approval === 'purchase') return { allow: true, asked: false };
     // (Where it happens: the connection, or the pack or server the tool is from. One of Kea's own tools: nowhere to name.)
     const where = record.needs[0] || (/^(core|saved)$/.test(record.source) ? '' : record.source.replace(/^(connector|mcp|api|pack):/, ''));
     if (effect === 'write-external') {

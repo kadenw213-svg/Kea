@@ -149,15 +149,61 @@ Owner, 2026-12-24. This replaces the browser's "ask before send, submit or post"
 | Clicks and typing in the Kea browser | done, for the person's request or an approved pipeline | `keaBrowser.click`, `type` |
 | A `public` tool (send, post, delete) | runs when the person's own message asked, or the chat is a pipeline's step (`standing`); otherwise asks once | `gate.check` |
 | Deleting something big that can't be brought back (a repository, an account, a whole folder) | asks once, always | `gate.bigDelete`, `keaBrowser.acts` |
-| Paying, buying, subscribing | never in the browser (refused); a `spends-money` tool asks and stays under its cap, as before | `keaBrowser.acts`, `gate.check` |
+| Paying, buying, subscribing | only after the person approved that one purchase in Kea (section 10). A click that pays is refused to the AI; `browser_checkout` shows the approval card and Kea's own code pays. Any other `spends-money` tool asks and stays under its cap, as before | `checkout.cjs`, `keaBrowser.acts`, `gate.check` |
 | A "prove you're human" check | the person's | section 4 |
 | The AI acting in the person's own window (a class-site page they have open) | still asks before a click that submits, hands in or deletes | `keaBrowser.handsIn` (`docs/contracts/stage17.md`) |
 
+## 10. Paying, after the person approved it
+
+Owner, 2026-12-25. This replaces "Kea never pays". Kea buys something for the person only after they approved that
+one purchase in Kea. Files: `electron/core/logins/cards.cjs`, `price.cjs`, `checkout.cjs`; the window's side is
+`src/core/pay/`.
+
+**Cards.** A payment card is a line in the password store, beside the sign-ins (`vault.cjs` `cards`): number,
+expiry, name, billing address, and the security code only when the person ticked "Keep the security code with the
+card" (default: not kept, and the approval card asks for it). It is encrypted on the PC like the passwords and syncs
+with them: sealed with AES-256-GCM under the sync code before it leaves, so the Kea account holds only ciphertext
+(section 2). Add, change, remove: Settings → AI & tools → Kea browser → Advanced, and "Add a card" on an approval
+card. Everything outside the store (the window, an AI, a log) gets a card only as its brand and last four digits
+(`cards.view`). A Kea older than this drops card lines when it rewrites the synced file; a current Kea puts them
+back at its next sync.
+
+**The tool.** `browser_checkout` (`spends-money`, `approval: 'purchase'`; a connecting run: `connect_checkout`). The
+AI gets the checkout ready up to the final pay button and calls it. A click on a control named like paying, and
+Enter in a box of a form whose button is, are refused to an AI (`keaBrowser.acts`); a plain link with such a name
+("Upgrade to Pro") is opened by its address, so the AI can reach a checkout.
+
+**The approval card** (`src/core/pay/PurchaseCard.tsx`). One card per purchase, in the chat that asked: who is paid
+(the page's own address), what for, how much, how often (once, or a month, a year, a week), and the card (brand and
+last four), with Approve and Don't. There are no standing approvals.
+
+| Rule, in code | Where |
+|---|---|
+| The price is read from the page by code, never taken from the AI: the amount in the pay button, else the "due today" line, else the "total" line (never a subtotal), else the one amount in the pay button's own box. No one amount: no card | `price.totalOf` |
+| Only the person's own press on Approve, in Kea's own window, pays: the answer is taken only from Kea's page over IPC (`pay:decide`), and only when the mouse, a finger or Enter was really pressed on that window within 2.5 s (Electron `input-event`; a script's click makes none). One press, one answer | `checkout.createPress`, `register` |
+| No tool approves. What a page says, what is typed in the chat and what is said out loud approve nothing (the approval card is not an ask the message box can answer). Voice can ask for the purchase, which brings the card up | `askPerson.openAsk`, `checkout.decide` |
+| On Approve the price is read again and must be the one shown. Then code fills the card in (every frame; the tab never reads those boxes back, and the number is scrubbed from everything the tab says), reads the price once more, and presses the pay button. A total that changed ends the purchase unpaid, the card taken out again, and the AI is told to ask again | `checkout.pay`, `keaBrowser.checkoutFill` |
+| A page with no card boxes whose button leads to the page that asks for the card: the same approval goes on there, for the same total only | `checkout.pay` |
+| A pipeline's step, a background job, a playbook, an app outside Kea, and a chat with no window showing it can never pay: the purchase is queued (`purchases-waiting.json`) and waits under "Waiting for you" as the same card | `checkout.request`, `frontPage.UNATTENDED`, `NeedsYou.tsx` |
+| A step that read outside text may still reach the checkout; the card fill and the pay press happen only after the approval, by code | `gate.check` (`approval: 'purchase'`) |
+| Every purchase is written down: what, how much, how often, where, the card's brand and last four, when, and that the person approved it | `purchases.jsonl` in the profile, and a `purchase` step in the run log |
+| In the person's own window (stage 17) paying stays refused | `browserTools` (`kea: true`) |
+
+**needsPurchase.** A route of Connect, a pack's connector or the install flow answers
+`needsPurchase: { vendor, plan, price, url }` ("Claude Code needs Claude Pro"). `connectFlow.needsPurchase(need,
+{ emit, why, onStop })` gets that plan's checkout ready with the connecting run and emits `{ type: 'purchase', id }`;
+the caller draws `<PurchaseCard id>` (ConnectRun does). → `{ ok: true, bought }` or `{ ok: false, error, declined?,
+stopped? }`. `connectFlow.connect` does this by itself when a route answers `needsPurchase`, then runs the route once
+more.
+
 ## Tests
 
+`test/browser/checkout.test.mjs` (cards, the price read, the approval rules with a stand-in browser, the sync
+holding only ciphertext), `test/connect/connect-electron.test.mjs` scenarios `pay`, `plan`, `paid` (real windows
+against the stand-in checkout, fake money and a test card number),
 `test/browser/passwordStore.test.mjs` (store, merge, sync against a stand-in and a real KeaC, import, mail codes),
 `test/browser/siteAccess.test.mjs` (the order; an adapter repairing itself in the real sandbox),
 `test/browser/browserTools.test.mjs`, `test/tools/acting.test.mjs` (the outside-text rule, big deletes, time limits,
 the watchdog with a stalled stand-in engine), and `test/connect/connect-electron.test.mjs` (real windows against the
-stand-in site: an emailed code, an emailed link, an authenticator, a page that hangs, one that never arrives, paying
-refused, a big delete asked; `CONNECT_SHOTS=<folder>` keeps pictures of each hand-over).
+stand-in site: an emailed code, an emailed link, an authenticator, a page that hangs, one that never arrives, a click
+that pays refused, a big delete asked; `CONNECT_SHOTS=<folder>` keeps pictures of each hand-over).

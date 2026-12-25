@@ -15,6 +15,7 @@ import { credentials, must, type Credential, type KeyService } from '../../core/
 import { toolLabel, useMcpServers } from '../../core/connect/mcpServers';
 import { ConnectRun } from '../../core/connect/ConnectRun';
 import { startConnect } from '../../core/connect/connectFlow';
+import { PurchaseCard } from '../../core/pay/PurchaseCard';
 import { toast } from '../../store';
 import './quick.css';
 
@@ -261,13 +262,16 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
   const [error, setError] = useState('');
   const [showAll, setShowAll] = useState<string | null>(null);
   const [doing, setDoing] = useState('');
+  // (What is being connected needs a paid plan: the purchase whose approval card is drawn below the line.)
+  const [buying, setBuying] = useState('');
   /** A server from the short list: Kea signs in or gets its key by itself (connectFlow). */
   const connectKnown = async (k: Known) => {
     setBusy(k.url);
     setError('');
-    const r = await startConnect({ mcpUrl: k.url, label: k.name, name: k.name }, (ev) => setDoing(ev.type === 'ask' ? '' : ev.text)).done;
+    const r = await startConnect({ mcpUrl: k.url, label: k.name, name: k.name }, (ev) => (ev.type === 'purchase' ? setBuying(ev.id) : setDoing(ev.type === 'ask' ? '' : ev.text))).done;
     setBusy('');
     setDoing('');
+    setBuying('');
     if (!r.ok) return setError(r.error);
     onConnected?.(k.url);
     toast(`${r.words} They’re in the step list under “Your MCP tools”.`, 'success');
@@ -372,6 +376,7 @@ export function McpPanel({ initialUrl = '', onConnected }: { initialUrl?: string
           </button>
         )}
       </div>
+      {buying && <PurchaseCard id={buying} />}
       {doing && (
         <span className="qc-run-line working" role="status">
           <Loader2 size={14} className="spin" /> {doing}

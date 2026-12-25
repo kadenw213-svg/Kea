@@ -91,6 +91,7 @@ let deps = null;
 function defaults() {
   return {
     browser: require('../logins/keaBrowser.cjs'),
+    checkout: () => require('../logins/checkout.cjs').main(),
     adapter: require('../engine/adapter.cjs'),
     engine: () => require('../engine/engineChoice.cjs').chosen(),
     quickAdd: (input) => require('./credentials.cjs').quickAdd(input),
@@ -111,9 +112,31 @@ function defaults() {
 }
 const D = () => (deps ||= defaults());
 
+/** The same, for a run that only buys a plan the person was offered (connectFlow.cjs needsPurchase). */
+function planPrompt(run) {
+  const s = run.service;
+  const lines = [
+    `You are getting “${s.plan}” from ${s.name} for the person, in a browser window they can see. ${run.why ? `It is needed ${run.why}. ` : ''}The goal: get its checkout ready up to the final button that pays, and call connect_checkout. Kea then shows the person the price it reads from the page, and pays only if they approve it there; Kea fills in their card and presses the button itself. You never see a card and you can’t approve.`,
+    '',
+    'How to work:',
+    `- Start with connect_open on ${s.start}. Read pages with connect_read, click with connect_click, type with connect_type. Work by the numbered controls.`,
+    '- Signing in: on a page with a password box, call connect_sign_in. Kea fills in the saved user name and password itself. If the person has no account, find the sign-up page and call connect_sign_up. Never type into a password box and never ask for a password.',
+    '- A code or a “confirm your email” link: connect_verify. A “prove you’re human” check, or a consent that is theirs: connect_hand_over.',
+    `- Choose exactly “${s.plan}”${s.price ? ` (expected: ${s.price})` : ''}: no other plan, no add-ons, no longer term than was asked. If the site only offers something else, call connect_fail and say what it offers.`,
+    '- A click that pays, buys or subscribes is refused: that button is Kea’s to press. When the page shows the total and that button, call connect_checkout.',
+    '- When connect_checkout says the person approved and Kea pressed the button, read the page. If it shows the plan is active or the payment went through, answer with one short line. If it shows the payment failed, call connect_fail with what the page says.',
+    '- If the person says no, or it can’t be done, call connect_fail with one plain sentence. Don’t keep trying the same thing.',
+    RULE
+  ];
+  if (run.person.email || run.person.name) lines.push('', `The person: ${[run.person.name, run.person.email].filter(Boolean).join(', ')}. Use this for a name or an email a form asks for.`);
+  if (run.memory) lines.push('', 'Kea’s notes about this site from before:', run.memory);
+  return { system: lines.join('\n'), first: `Get ${s.plan} from ${s.name}.` };
+}
+
 /** The engine's first message and its guidelines for one run. */
 function promptFor(run) {
   const s = run.service;
+  if (s.kind === 'plan') return planPrompt(run);
   const g = s.guide;
   const lines = [
     `You are connecting the service “${s.name}” to Kea for the person, in a browser window they can see. The goal: ${s.kind === 'address' ? `get the secret web address (a webhook) ${s.name} gives` : `get an API key (or token) for ${s.name}`} and hand it to Kea with connect_save_key. Kea then keeps it encrypted; you never see it.`,
@@ -127,7 +150,7 @@ function promptFor(run) {
     '- A wait for the person can come back as “hasn’t done it yet”: make the same call again. That is not a failure.',
     `- Then find where ${s.name} makes ${s.kind === 'address' ? 'the address' : 'API keys'} (API keys, Developers, Tokens, Integrations, Settings), make one named “Kea” with the least access that does the job, and call connect_save_key with the number of the [secret N] the page shows for it.`,
     '- Keys and tokens on a page are shown to you as [secret N]. That is on purpose: pass the number to connect_save_key.',
-    '- Never pay, buy, subscribe, start a trial that needs a card, or add a payment method. If the service can’t give a key without that, call connect_fail and say so plainly.',
+    '- Paying is never yours to do: a click that pays, buys or subscribes is refused, and you never see a card. Only when the service can’t give a key without a paid plan: pick the cheapest plan that gives one, get its checkout ready up to the final button that pays, and call connect_checkout. Kea shows the person the price it reads from the page, and pays only if they approve it there. If they say no, call connect_fail and say the service needs a paid plan. Never start a paid plan, a trial that needs a card or an add-on the key doesn’t need.',
     '- Note what would save time next time with connect_remember (where the key page is, what to watch for). Never a password, a code or a key.',
     '- If it can’t be done, call connect_fail with one plain sentence the person can read. Don’t keep trying the same thing.',
     '- When connect_save_key has saved the key you are done: answer with one short line.',
@@ -191,6 +214,10 @@ function start(o) {
 
   const end = (out) => {
     runs.delete(id);
+    // (A purchase the run was waiting on the person for is over with it: nothing is paid for a run that has ended.)
+    try {
+      d.checkout().release(run.chat);
+    } catch {}
     try {
       if (run.tab != null) d.browser.close(run.tab);
     } catch {}
@@ -213,10 +240,12 @@ function start(o) {
     });
     const out = (await run.engineRun.done) || {};
     if (run.result) return { ok: true, ...run.result };
+    // (A plan that was paid for, and nothing after it said it failed: bought.)
+    if (o.service.kind === 'plan' && run.paid && !run.failed && !run.stopped && !out.stopped) return { ok: true, paid: run.paid };
     if (run.stopped || out.stopped) return { ok: false, stopped: true, error: run.failed || 'Stopped.' };
     if (run.failed) return { ok: false, error: run.failed };
     if (out.error) return { ok: false, error: out.errorKind === 'signed_out' ? `Kea’s AI isn’t signed in, so it couldn’t set ${o.service.name} up. ${out.error}` : out.errorKind === 'limit' ? `Your AI is at its limit, so Kea couldn’t finish setting ${o.service.name} up. ${out.error}` : `Kea couldn’t finish setting ${o.service.name} up: ${out.error}` };
-    return { ok: false, error: `Kea got as far as it could on ${o.service.name}’s site but didn’t get a key.${out.text ? ` ${String(out.text).trim().slice(0, 300)}` : ''}` };
+    return { ok: false, error: `Kea got as far as it could on ${o.service.name}’s site but didn’t ${o.service.kind === 'plan' ? `get to the checkout for ${o.service.plan}` : 'get a key'}.${out.text ? ` ${String(out.text).trim().slice(0, 300)}` : ''}` };
   })()
     .catch((e) => ({ ok: false, error: String((e && e.message) || e) }))
     .then(end);
@@ -313,13 +342,13 @@ const records = [
     id: 'connect_click',
     title: 'Click',
     effect: 'write-external',
-    description: 'Click a button, link, checkbox or tab by its number from the last read (or its visible name). Returns the page after. Anything that pays, buys or subscribes is refused.',
+    description: 'Click a button, link, checkbox or tab by its number from the last read (or its visible name). Returns the page after. A click that pays, buys or subscribes is refused: that is connect_checkout’s, after the person approves.',
     input_schema: { type: 'object', properties: { target: { type: 'string', description: 'The control’s number from the last read, or its visible name' } }, required: ['target'] },
     async run({ target }, ctx) {
       const run = await ready(ctx);
       const b = D().browser;
       const r = await b.click(run.tab, target);
-      if (r.refused === 'pay') return { ok: false, text: 'Kea never pays, buys or subscribes while connecting a service. If there is no free way to get a key, call connect_fail and say the service needs a paid plan.' };
+      if (r.refused === 'pay') return { ok: false, text: `Not clicked: that pays, buys or subscribes, and Kea pays only after the person approves the purchase. ${run.service.kind === 'plan' ? 'When the page shows the total and the final button that pays, call connect_checkout.' : 'If there is a free way to get a key, use it. If the key needs a paid plan, get the cheapest one’s checkout ready up to the final button that pays and call connect_checkout; Kea asks the person.'}` };
       // (Connecting a service never deletes an account or anything else that can't be brought back.)
       if (r.ask) return { ok: false, text: 'Not clicked: that would delete something for good, which connecting a service never does.' };
       if (r.error) return { ok: false, text: r.error };
@@ -498,6 +527,36 @@ const records = [
         if (where && /^https?:\/\//.test(url)) d.memory().add('site', where, { note: `Kea made the key saved as “${run.result.connection}” here on ${new Date().toISOString().slice(0, 10)}.`, section: 'What worked', url, title: s.kind === 'address' ? 'Webhook address' : 'API keys' });
       } catch {}
       return `Saved as “${run.result.connection}”.${run.result.note ? ` ${run.result.note}` : ''} You are done: answer with one short line.`;
+    }
+  },
+  {
+    id: 'connect_checkout',
+    title: 'Ask the person to approve a purchase',
+    effect: 'spends-money',
+    approval: 'purchase',
+    description: 'On the checkout page that shows the total and the final button that pays: Kea reads the total from the page itself and shows the person one approval card (who is paid, what for, how much, how often, which of their saved cards). Only their own press on Approve buys it; Kea then fills in their card and presses the button itself. You never see a card and you can’t approve. `button`: the pay button’s number from the last read, or its name (left out: the page’s own). `item`: what is being bought, in a few words. A wait can come back as “hasn’t answered yet”: make the same call again. Returns the page after, or that the person said no.',
+    input_schema: { type: 'object', properties: { button: { type: 'string', description: 'The pay button’s number from the last read, or its visible name' }, item: { type: 'string', description: 'What is being bought, in a few words: “Creator plan”' }, every: { type: 'string', enum: ['once', 'month', 'year'], description: 'How often it is charged, when the page doesn’t say' } } },
+    async run({ button, item, every }, ctx) {
+      const run = await ready(ctx);
+      const d = D();
+      const s = run.service;
+      const what = String(item || '').trim() || (s.kind === 'plan' ? s.plan : `${s.name} paid plan`);
+      strip(run, 'waiting for your approval in Kea');
+      const r = await waiting(run, 'Waiting for you: approve the purchase, or say no', () =>
+        d.checkout().request({ chat: run.chat, scope: ctx.scope }, { tab: run.tab, button, item: what, every }, { origin: 'connect', waitMs: d.waitMs, onCard: (card) => run.emit({ type: 'purchase', id: card.id }) })
+      );
+      strip(run, r.state === 'paid' ? 'carrying on' : 'on the checkout');
+      if (r.state === 'paid') {
+        run.paid = { item: what };
+        run.line(`Bought ${what}`);
+        return `${r.text}\n${say(run, r.page || (await d.browser.read(run.tab).catch(() => null)))}`;
+      }
+      if (r.state === 'declined') {
+        run.failed = s.kind === 'plan' ? `You said no to buying ${what}, so nothing was bought.` : `${s.name} needs a paid plan for this, and you said no to buying it.`;
+        return { ok: false, text: `${r.text} Stop now.` };
+      }
+      if (r.state === 'waiting') return `${NOT_YET}\n${say(run, await d.browser.read(run.tab))}`;
+      return { ok: false, text: `${r.text}\n${say(run, await d.browser.read(run.tab).catch(() => null))}` };
     }
   },
   {

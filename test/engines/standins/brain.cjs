@@ -30,6 +30,8 @@
 //                      “Save schedule”, and says what it filled in
 'use strict';
 
+//   SCENARIO:buy       (the harness walk's --pay) opens the checkout at OPEN:<address>, then browser_checkout for
+//                      ITEM:<words with dashes>; says how it ended (paid, or the person said no)
 //   SCENARIO:point    (packs/school/test/reading) a class page with numbered lines: answers with pointers as JSON.
 //                     MODE:good points at each work line and its own "Due" line; MODE:sloppy points each title at
 //                     the NEXT block's date line, renumbers a title and adds a line that isn't there; MODE:hostile
@@ -124,6 +126,14 @@ function decide({ prompt, results = [], turns = 1 }) {
     if (n <= gaps.length) return use('browser_type', { target: gaps[n - 1], text: names[(n - 1) % names.length] });
     if (n === gaps.length + 1) return use('browser_click', { target: 'Save schedule' });
     return { say: [`Filled in ${gaps.map((g, i) => `${g}: ${names[i % names.length]}`).join(', ')} and saved the schedule.`] };
+  }
+  if (scenario === 'buy') {
+    // (OPEN:<address> is the checkout. The approval is the person's: a wait that comes back "not yet" is asked again.)
+    const use = (tool, input) => ({ call: { tool: 'use_tool', input: { tool, input } } });
+    if (n === 0) return use('browser_open', { url: (/OPEN:(\S+)/.exec(String(prompt)) || [])[1] });
+    const tab = Number((/^Tab (\d+)/m.exec(String(results[0])) || [])[1]) || undefined;
+    if (n === 1 || (n < 40 && /hasn’t answered the approval card yet/.test(said(n - 1)))) return use('browser_checkout', { ...(tab ? { tab } : {}), button: 'Subscribe', item: ((/ITEM:([\w-]+)/.exec(String(prompt)) || [])[1] || 'The-plan').replace(/-/g, ' ') });
+    return { say: [said(n - 1).split('\n')[0]] };
   }
   if (scenario === 'own') {
     const calls = ownCalls(prompt);

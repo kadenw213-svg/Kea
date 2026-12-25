@@ -17,8 +17,10 @@
 //   Kea doesn't know yet (asked once, then kept), and a code when no mailbox is connected. The window comes up with
 //   that one thing outlined and Kea's line at the bottom saying what it is; Kea watches for it to be done and carries on.
 // - Acting (owner, 2026-12-24): Kea clicks, types and submits on its own for what the person asked for or approved.
-//   It never pays (`acts()` says which clicks pay: refused). Deleting something big that can't be brought back (an
-//   account, a repository, a whole folder) asks the person once.
+//   Deleting something big that can't be brought back (an account, a repository, a whole folder) asks the person once.
+// - Paying (owner, 2026-12-25): only after the person approved that one purchase in Kea (checkout.cjs). A click that
+//   pays is refused to an AI (`acts()` says which clicks pay); Kea's own code fills the saved card and presses the
+//   pay button, after the Approve. The card is never read back from a page.
 // - Nothing on a local network or this PC, no downloads, no camera or other permissions. Pop-ups open as new tabs.
 // - The person's own pages (Stage 17, docs/contracts/stage17.md): a window Kea shows that isn't one of these tabs
 //   (a class-site page, the school library) is taken in as a tab (`adopt`), so the same tools read it and work in
@@ -38,8 +40,35 @@ const CONTROLS_MAX = 120;
 
 // ---------- The page scripts (run in the page's main frame) ----------
 const VIS = `const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };`;
-const NAME = `const name = (e) => (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || e.innerText || (e.type !== 'password' ? e.value : '') || e.title || e.placeholder || e.name || e.id || '').replace(/\\s+/g, ' ').trim().slice(0, 80);`;
+const NAME = `const name = (e) => (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || e.innerText || (e.type !== 'password' && !e.hasAttribute('data-kea-card') ? e.value : '') || e.title || e.placeholder || e.name || e.id || '').replace(/\\s+/g, ' ').trim().slice(0, 80);`;
 const CONTROLS = `[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=checkbox],[role=tab],[role=menuitem],summary,[contenteditable=true]')].filter(vis)`;
+// A control whose name says it pays, buys or subscribes (`acts()`; the page's own pay button in PAGE.checkout).
+const PAYS = /\b(pay|buy|purchase|place (my |your |the )?order|order now|check ?out|subscribe|donate|add (a |your )?(card|payment)|start (my |your )?(paid|pro|premium)|upgrade( to| now|$)|complete (purchase|order)|confirm (purchase|payment|order)|transfer|withdraw)\b/i;
+const PAYS_SOURCE = String(PAYS);
+// The boxes a checkout has for a card, by what the page says they are (autocomplete first, then their names). Runs
+// in a page; gives the elements by kind and never reads what is in one.
+const CARD_FIND = `
+  const sig = (e) => [e.name, e.id, e.placeholder, e.getAttribute('aria-label'), e.labels && e.labels[0] && e.labels[0].innerText].join(' ').toLowerCase();
+  const find = () => {
+    const boxes = [...document.querySelectorAll('input, select')].filter(vis).filter((e) => !/^(hidden|checkbox|radio|submit|button|file|image|reset)$/.test(e.type || 'text'));
+    const by = (ac, re, not) => boxes.find((e) => ac.includes(String(e.autocomplete || '').toLowerCase().split(' ').pop())) || boxes.find((e) => e.type !== 'password' && re.test(sig(e)) && !(not && not.test(sig(e)))) || null;
+    const out = {};
+    const put = (k, el) => { if (el && !Object.values(out).includes(el)) out[k] = el; };
+    put('number', by(['cc-number'], /card.?(number|no\\b|num)|cc.?num|cardnumber|ccnumber/));
+    put('cvc', boxes.find((e) => String(e.autocomplete || '').toLowerCase() === 'cc-csc') || boxes.find((e) => /cvc|cvv|csc|security.?code|card.?code/.test(sig(e))) || null);
+    put('expMonth', by(['cc-exp-month'], /exp.{0,12}month|\\bmonth\\b/));
+    put('expYear', by(['cc-exp-year'], /exp.{0,12}year|\\byear\\b/));
+    put('exp', by(['cc-exp'], /exp|mm ?\\/ ?yy/, /month|year/));
+    put('name', by(['cc-name'], /name.?on.?card|card.?holder|cc.?name|cardname/));
+    if (!out.number) return out;
+    put('line1', by(['address-line1', 'street-address'], /address.?(line)?.?1|street|billing.?address|^address|\\baddress\\b/, /line.?2|address.?2|email/));
+    put('line2', by(['address-line2'], /address.?(line)?.?2|apartment|suite|unit/));
+    put('city', by(['address-level2'], /\\bcity\\b|town/));
+    put('region', by(['address-level1'], /\\bstate\\b|province|region|county/));
+    put('postal', by(['postal-code'], /zip|postal|post.?code/));
+    put('country', by(['country', 'country-name'], /country/));
+    return out;
+  };`;
 const PAGE = {
   /** The page as the AI sees it: its text and its numbered controls (the numbers click and type), and what stops it. */
   read: (offset = 0) => `(() => {
@@ -49,7 +78,7 @@ const PAGE = {
     const controls = els.map((e, i) => {
       const tag = e.tagName.toLowerCase();
       const kind = tag === 'input' ? 'input:' + (e.type || 'text') : tag === 'a' ? 'link' : tag === 'select' ? 'choice' : tag === 'textarea' ? 'textbox' : e.isContentEditable ? 'textbox' : 'button';
-      const extra = tag === 'select' ? ' [' + [...e.options].slice(0, 12).map((o) => o.text.trim()).join(' | ') + ']' : (e.type === 'checkbox' || e.type === 'radio') ? (e.checked ? ' [checked]' : ' [not checked]') : (tag === 'input' || tag === 'textarea') && e.type !== 'password' && e.value ? ' = "' + String(e.value).slice(0, 60) + '"' : '';
+      const extra = e.hasAttribute('data-kea-card') ? '' : tag === 'select' ? ' [' + [...e.options].slice(0, 12).map((o) => o.text.trim()).join(' | ') + ']' : (e.type === 'checkbox' || e.type === 'radio') ? (e.checked ? ' [checked]' : ' [not checked]') : (tag === 'input' || tag === 'textarea') && e.type !== 'password' && e.value ? ' = "' + String(e.value).slice(0, 60) + '"' : '';
       return { n: i + 1, kind, name: name(e) + extra };
     }).filter((c) => c.name || c.kind.startsWith('input'));
     const text = (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n');
@@ -78,7 +107,9 @@ const PAGE = {
     if (!el) return { ok: false };
     const form = el.form || el.closest('form');
     const search = el.type === 'search' || !!(form && form.getAttribute('role') === 'search') || /search|query|^q$/i.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' '));
-    return { ok: true, name: name(el), tag: el.tagName.toLowerCase(), type: el.type || '', search, inForm: !!form, get: !!(form && String(form.getAttribute('method') || 'get').toLowerCase() === 'get'), submits: !!(form && (el.type === 'submit' || (el.tagName === 'BUTTON' && (!el.type || el.type === 'submit')))) };
+    // (The button Enter in this box would press: the form's own.)
+    const sends = form ? form.querySelector('button[type=submit], input[type=submit], button:not([type])') : null;
+    return { ok: true, sends: sends ? name(sends) : '', name: name(el), tag: el.tagName.toLowerCase(), href: el.tagName === 'A' && /^https?:/i.test(el.href || '') && !el.closest('form') ? el.href : '', type: el.type || '', search, inForm: !!form, get: !!(form && String(form.getAttribute('method') || 'get').toLowerCase() === 'get'), submits: !!(form && (el.type === 'submit' || (el.tagName === 'BUTTON' && (!el.type || el.type === 'submit')))) };
   })()`,
   click: (target) => `(() => { ${PAGE.find(target)}
     if (!el) return { ok: false };
@@ -224,13 +255,92 @@ const PAGE = {
       if (t.length >= 16 && t.length <= 160 && key.test(t)) return t;
     }
     return '';
+  })()`,
+  /**
+   * A checkout as Kea's own code sees it (never an AI): the pay button (the one named, or the page's own), the
+   * page's text for the price (price.cjs), the text of the box the button is in, and whether the page has boxes
+   * for a card. Only the main frame's: `cardBoxes` is asked of every frame.
+   */
+  checkout: (target) => `(() => {
+    ${VIS} ${NAME}
+    const PAYS = ${PAYS_SOURCE};
+    const all = ${CONTROLS};
+    const want = ${JSON.stringify(target === undefined || target === null ? '' : target)};
+    const isButton = (e) => e.tagName === 'BUTTON' || e.type === 'submit' || e.type === 'button' || e.getAttribute('role') === 'button';
+    let el = null;
+    if (typeof want === 'number') el = (window.__keaEls || [])[want - 1] || null;
+    else if (want) { const w = String(want).toLowerCase().trim(); el = all.find((e) => name(e).toLowerCase() === w) || all.find((e) => name(e).toLowerCase().includes(w)) || null; }
+    else {
+      const pays = all.filter((e) => isButton(e) && PAYS.test(name(e)));
+      const boxed = (e) => { const f = e.form || e.closest('form'); return !!(f && f.querySelector('input[autocomplete^=cc-], input[name*=card i], input[id*=card i]')); };
+      el = pays.find(boxed) || pays.find((e) => e.type === 'submit' || (e.tagName === 'BUTTON' && !e.getAttribute('type'))) || pays[0] || null;
+    }
+    if (el && !document.contains(el)) el = null;
+    if (!el) return { ok: false, url: location.href };
+    window.__keaPay = el;
+    // (The box the button is in: the smallest one around it that names a price and holds no other button that pays.)
+    const money = /[$€£¥]\\s?\\d|\\d\\s?(USD|EUR|GBP|CAD|AUD)\\b/;
+    let near = '';
+    for (let p = el.parentElement, n = 0; p && p !== document.body && n < 6; p = p.parentElement, n++) {
+      const others = [...p.querySelectorAll('button, input[type=submit], [role=button], a[href]')].filter((e) => e !== el && vis(e) && PAYS.test(name(e)));
+      if (others.length) break;
+      if (money.test(p.innerText || '')) { near = (p.innerText || '').slice(0, 600); break; }
+    }
+    const text = (document.body ? document.body.innerText : '').slice(0, 30000);
+    return { ok: true, url: location.href, title: document.title, button: name(el), link: el.tagName === 'A', near, text };
+  })()`,
+  /** Which card boxes a frame shows (their kinds, never what is in them), and whether the number box is empty. */
+  cardBoxes: () => `(() => { ${VIS} ${CARD_FIND}
+    const b = find();
+    return { has: Object.keys(b), empty: !b.number || !b.number.value };
+  })()`,
+  /**
+   * A card filled in by Kea after the person approved the purchase (the values never come back): each box this
+   * frame shows for a card. Every box filled is marked, so no read ever says what is in it. → { filled: [kinds] }.
+   */
+  fillCard: (card) => `(() => { ${VIS} ${CARD_FIND}
+    const c = ${JSON.stringify(card)};
+    const set = (el, v) => {
+      el.focus();
+      if (el.tagName === 'SELECT') {
+        const w = String(v).toLowerCase();
+        const o = [...el.options].find((o) => o.value.toLowerCase() === w || o.text.trim().toLowerCase() === w) || [...el.options].find((o) => o.value.replace(/^0/, '') === w.replace(/^0/, '') || o.text.toLowerCase().includes(w) || (w.length === 2 && o.value.endsWith(w)));
+        if (!o) return false;
+        el.value = o.value;
+      } else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v);
+      el.setAttribute('data-kea-card', '1');
+      el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true }));
+      return true;
+    };
+    const b = find();
+    const filled = [];
+    for (const k of Object.keys(b)) {
+      // (A year box that takes four digits gets four.)
+      const v = k === 'expYear' && b[k].tagName === 'INPUT' && (b[k].maxLength === 4 || /yyyy/i.test(b[k].placeholder || '')) ? c.expYear4 : c[k];
+      if (v !== undefined && v !== '' && set(b[k], v)) filled.push(k);
+    }
+    return { filled };
+  })()`,
+  /** Empty the card boxes Kea filled (a purchase that ended unpaid leaves no card behind in the page). */
+  clearCard: () => `(() => { for (const el of document.querySelectorAll('[data-kea-card]')) { try { if (el.tagName === 'SELECT') el.selectedIndex = 0; else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } catch {} } return true; })()`,
+  /** Press the pay button the checkout was read with (only ever run after the person approved). */
+  pressPay: (button) => `(() => {
+    ${VIS} ${NAME}
+    let el = window.__keaPay && document.contains(window.__keaPay) && vis(window.__keaPay) ? window.__keaPay : null;
+    const want = ${JSON.stringify(String(button || ''))}.toLowerCase();
+    if (!el || name(el).toLowerCase() !== want) el = ${CONTROLS}.find((e) => name(e).toLowerCase() === want) || null;
+    if (!el) return { ok: false };
+    if (el.disabled) return { ok: false, disabled: true };
+    el.scrollIntoView({ block: 'center' });
+    el.click();
+    return { ok: true, name: name(el) };
   })()`
 };
 
-// What a click does, for the two things Kea doesn't just do (owner, 2026-12-24): paying, which never happens, and
-// deleting something big that can't be brought back, which asks the person once. Everything else the person asked for
+// What a click does, for the two things Kea doesn't just do (owner, 2026-12-24 and 25): paying, which happens only
+// after the person approved that one purchase in Kea (checkout.cjs; never from a click an AI asked for), and deleting
+// something big that can't be brought back, which asks the person once. Everything else the person asked for
 // (sending, posting, submitting, signing up, agreeing to a site's terms) Kea does on its own.
-const PAYS = /\b(pay|buy|purchase|place (my |your |the )?order|order now|check ?out|subscribe|donate|add (a |your )?(card|payment)|start (my |your )?(paid|pro|premium)|upgrade( to| now|$)|complete (purchase|order)|confirm (purchase|payment|order)|transfer|withdraw)\b/i;
 const BIG_DELETE = /\b(delete|remove|erase|destroy|close|deactivate|terminate|purge|wipe)\b.{0,30}\b(account|repository|repo|organi[sz]ation|workspace|project|channel|page|site|blog|server|team|drive|folder|album|library|everything|all (my |your )?(data|files|posts|messages|photos|videos))\b|\bpermanently delete\b|\bdelete forever\b|\bempty (trash|bin)\b/i;
 /** '' (Kea just does it), 'pay' (never) or 'big-delete' (the person is asked once). `d`: what PAGE.describe gave. */
 function acts(d) {
@@ -239,7 +349,8 @@ function acts(d) {
   if (BIG_DELETE.test(name)) return 'big-delete';
   return '';
 }
-const NEVER_PAYS = 'Kea never pays, buys or subscribes for the person. Tell them what it costs and where; paying is theirs to do.';
+// (What an AI is told when it tries the click itself. The press is Kea's own, after the person's Approve.)
+const PAYS_AFTER_APPROVAL = 'Not clicked: this pays, buys or subscribes, and Kea pays only after the person approves that purchase. Get the checkout ready up to this button, then call browser_checkout: Kea shows the person the price it reads from the page, and presses the button itself when they approve.';
 
 // The person's own window (a class-site page, the school library) has their own work in it: a quiz, a hand-in, a
 // message half written. A click there that hands in, sends or deletes is theirs to say yes to, and so is a form
@@ -377,9 +488,10 @@ function makeTab() {
     if (/^https?:\/\//i.test(url)) setImmediate(() => open(url).catch(() => {}));
     return { action: 'deny' };
   });
-  // (Closing a shown tab hides it: the person is done there. The AI closes tabs with `close`.)
+  // (Closing a shown tab hides it: the person is done there. The AI closes tabs with `close`. When Kea itself is
+  // quitting, the tab closes: a tab that only hid would keep Kea from ever ending.)
   win.on('close', (e) => {
-    if (!t.closing) {
+    if (!t.closing && !global.keaQuitting) {
       e.preventDefault();
       win.hide();
       t.personDone = true;
@@ -519,6 +631,12 @@ async function read(id, offset = 0) {
   }
   // (What Kea typed there itself, a password it made, a code, an authenticator's secret, is never read back.)
   if (t.hidden.length) r = { ...r, text: scrub(t, r.text), title: scrub(t, r.title), controls: (r.controls || []).map((c) => ({ ...c, name: scrub(t, c.name) })) };
+  // (A tab Kea filled a card into: while a page in it has boxes for a card, no box's contents are read from it,
+  // whatever the site did with the boxes. The card's number is scrubbed from every page of the tab besides.)
+  if (t.cardFilled) {
+    const b = await call(t, PAGE.cardBoxes()).catch(() => null);
+    if (!b || !Array.isArray(b.has) || b.has.some((k) => /^(number|cvc|exp)/.test(k))) r = { ...r, controls: (r.controls || []).map((c) => (/^input|^textbox/.test(c.kind) ? { ...c, name: c.name.replace(/ = ".*"$/, '') } : c)) };
+  }
   return { tab: t.id, ...(t.own ? { own: t.own } : {}), ...r, saved: !!(r.signIn && loginFor(r.url)) };
 }
 async function open(url, id) {
@@ -549,13 +667,21 @@ async function open(url, id) {
   await settle(t);
   return read(t.id);
 }
+/** A link named like the last step of a purchase is never followed for an AI, whatever it is. */
+const FINAL = /\b(pay now|buy now|place (your |my )?order|complete (your |my )?(purchase|order)|confirm (and|&) pay|confirm (your |my )?(purchase|order|payment))\b/i;
 async function click(id, target, { approved = false } = {}) {
   const t = tabOf(id);
   target = targetOf(target);
   const d = await call(t, PAGE.describe(target));
   if (!d.ok) return { error: `Nothing on the page matches “${target}”. Read the page again (browser_read) to see its numbered controls.` };
   const act = acts(d);
-  if (act === 'pay') return { refused: 'pay', error: NEVER_PAYS };
+  // (A click that pays is never an AI's: Kea presses it itself, after the person approved the purchase: checkout.cjs.
+  // A plain link with such a name, "Upgrade to Pro", only goes to another page: Kea opens its address itself, so
+  // no script of the page runs with the click and nothing is sent. That is how an AI reaches a checkout.)
+  if (act === 'pay') {
+    if (!d.href || t.own || FINAL.test(String(d.name || ''))) return { refused: 'pay', error: PAYS_AFTER_APPROVAL };
+    return { clicked: d.name, page: await open(d.href, t.id) };
+  }
   if (act === 'big-delete' && !approved) return { ask: { what: `click “${d.name || target}” (it can’t be undone)`, where: t.win.webContents.getURL() } };
   if (t.own && !approved && handsIn(d)) return { ask: { what: `click “${d.name || target}” in your ${t.own} window`, where: t.win.webContents.getURL() } };
   const r = await call(t, PAGE.click(target));
@@ -568,6 +694,8 @@ async function type(id, target, text, { enter = false, approved = false } = {}) 
   const d = await call(t, PAGE.describe(target));
   if (!d.ok) return { error: `No box on the page matches “${target}”. Read the page again to see its numbered controls.` };
   if (d.type === 'password') return { error: 'Kea never types into a password box for the AI. Use browser_sign_in: Kea fills in the saved password itself.' };
+  // (Enter in a box of a form whose button pays would pay: refused like the click.)
+  if (enter && !d.search && acts({ name: d.sends }) === 'pay') return { refused: 'pay', error: PAYS_AFTER_APPROVAL };
   if (t.own && enter && !approved && handsIn(d, { enter: true })) return { ask: { what: `fill in “${d.name || target}” in your ${t.own} window and send the form`, where: t.win.webContents.getURL() } };
   const r = await call(t, PAGE.type(target, String(text ?? '').slice(0, 5000), enter));
   if (!r.ok) return { error: r.refused ? 'Kea never fills in password or file boxes for the AI.' : r.options ? `No choice like that. The choices are: ${r.options.join(' | ')}` : 'That box couldn’t be filled in.' };
@@ -766,6 +894,90 @@ async function signUp(id, email) {
   return { filled: r.filled, username: saved.username, site: saved.site };
 }
 
+// ---------- A checkout, for Kea's own code (checkout.cjs) ----------
+// Nothing here is a tool: an AI reaches a purchase only through browser_checkout, which shows the person the
+// approval card. These run in the main process, before the card (the look) and after the person's Approve (the rest).
+/** Every frame of a tab's page, the main one first: a checkout often keeps its card boxes in frames of their own. */
+const framesOf = (t) => {
+  try {
+    const main = t.win.webContents.mainFrame;
+    return [main, ...main.framesInSubtree.filter((f) => f !== main)].slice(0, 30);
+  } catch {
+    return [];
+  }
+};
+const inFrame = (frame, js, ms = 6000) => {
+  let timer;
+  return Promise.race([Promise.resolve().then(() => frame.executeJavaScript(js, true)), new Promise((res) => (timer = setTimeout(() => res(null), ms)))])
+    .catch(() => null)
+    .finally(() => clearTimeout(timer));
+};
+/**
+ * A checkout page as code reads it: its pay button (`target`: the one an AI named, or none for the page's own), the
+ * text the price is read from, and which card boxes it shows.
+ * → { ok, tab, url, button, link, near, text, cardBoxes: [kinds], cardEmpty } or { ok: false, url }.
+ */
+async function checkoutLook(id, target) {
+  const t = tabOf(id);
+  if (t.own) throw new Error(`Tab ${t.id} is the person’s own ${t.own} window: paying there is theirs to do.`);
+  const r = await call(t, PAGE.checkout(target === undefined || target === null || target === '' ? '' : targetOf(target)));
+  if (!r || !r.ok) return { ok: false, tab: t.id, url: (r && r.url) || t.win.webContents.getURL() };
+  const has = new Set();
+  let empty = false;
+  for (const f of framesOf(t)) {
+    const b = await inFrame(f, PAGE.cardBoxes());
+    for (const k of (b && b.has) || []) has.add(k);
+    if (b && b.has && b.has.includes('number') && b.empty) empty = true;
+  }
+  return { ok: true, tab: t.id, url: r.url, title: scrub(t, r.title), button: r.button, link: !!r.link, near: scrub(t, r.near), text: scrub(t, r.text), cardBoxes: [...has], cardEmpty: empty };
+}
+/**
+ * Fill the person's card into the checkout's boxes, in whichever frames they are. `card`: a whole line of the
+ * store (vault.cjs cards.secret); `cvc`: the security code for this purchase. What is typed is never read back from
+ * the tab. → { filled: [kinds] }.
+ */
+async function checkoutFill(id, card, cvc) {
+  const t = tabOf(id);
+  const [mm, yy] = String(card.exp || '').split('/');
+  const a = card.address || {};
+  const values = { number: card.number, cvc: String(cvc || ''), exp: `${mm}/${yy}`, expMonth: mm, expYear: yy, expYear4: `20${yy}`, name: card.name, line1: a.line1 || '', line2: a.line2 || '', city: a.city || '', region: a.region || '', postal: a.postal || '', country: a.country || '' };
+  hideKey(t, card.number);
+  if (String(cvc || '').length >= 4) hide(t, cvc);
+  t.cardFilled = true;
+  // (What goes off with the form is Kea's own filling: nothing of it is kept as a sign-in the person typed.)
+  t.filling = true;
+  t.seen = null;
+  clearTimeout(t.fillingOff);
+  t.fillingOff = setTimeout(() => (t.filling = false), 30_000);
+  const filled = new Set();
+  for (const f of framesOf(t)) {
+    const r = await inFrame(f, PAGE.fillCard(values));
+    for (const k of (r && r.filled) || []) filled.add(k);
+  }
+  return { filled: [...filled] };
+}
+/** Empty the card boxes Kea filled: a purchase that ended unpaid leaves no card behind in the page. */
+async function checkoutClear(id) {
+  const t = tabs.get(Number(id));
+  if (!t || t.win.isDestroyed()) return false;
+  for (const f of framesOf(t)) await inFrame(f, PAGE.clearCard());
+  return true;
+}
+/** Press the pay button the checkout was read with. Only checkout.cjs calls this, after the person's Approve. → the page after. */
+async function checkoutPress(id, button) {
+  const t = tabOf(id);
+  const r = await call(t, PAGE.pressPay(button));
+  if (!r || !r.ok) return { ok: false, disabled: !!(r && r.disabled) };
+  await settle(t);
+  t.seen = null;
+  return { ok: true, pressed: r.name, page: await read(t.id).catch(() => null) };
+}
+/** Whether a tab is still there. */
+const alive = (id) => {
+  const t = tabs.get(Number(id));
+  return !!t && !t.win.isDestroyed();
+};
+
 // ---------- Kea's line in a window, and handing over ----------
 const testing = () => {
   try {
@@ -905,6 +1117,13 @@ function register() {
         }
         case 'signOutAll':
           return { ok: true, value: await signOutAll() };
+        // (Payment cards, in the same store: only the brand and the last four digits come back, ever.)
+        case 'cards':
+          return { ok: true, value: logins().cards.list() };
+        case 'saveCard':
+          return { ok: true, value: logins().cards.save(a.card && typeof a.card === 'object' ? a.card : {}, String(a.id || '')) };
+        case 'removeCard':
+          return { ok: true, value: logins().cards.remove(String(a.id || '')) };
         // (The page in front of the person, for the chat they are typing in: frontPage.cjs. Its address only.)
         case 'front':
           return { ok: true, value: require('./frontPage.cjs').context() };
@@ -927,4 +1146,4 @@ const windowOf = (id) => {
 /** Whether the person shut a tab's window (it hides; the tab stays until it is closed). */
 const shutByPerson = (id) => !!(tabs.get(Number(id)) || {}).personDone;
 
-module.exports = { register, PAGE, acts, handsIn, adopt, front, pick, ownOf, NEVER_PAYS, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };
+module.exports = { register, PAGE, acts, handsIn, adopt, front, pick, ownOf, PAYS_AFTER_APPROVAL, checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };

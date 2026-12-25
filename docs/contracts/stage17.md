@@ -70,13 +70,13 @@ tab used last (`keaBrowser.pick`).
 |---|---|
 | Reading, a link, a search, typing into a box | done |
 | A click that hands in, sends or deletes (`handsIn`: its name, or a button that submits a form that isn't a search), and Enter in a box of such a form | asks the person in the chat, every time (`ctx.approve`); no means stop |
-| Paying | refused, as everywhere |
+| Paying | refused there: a purchase is made in a Kea browser tab, after the person approved it (stage 15, section 10) |
 | Signing in, a code, a "prove you're human" check (`browser_sign_in`, `browser_verify`, `browser_show`) | theirs: the AI is told to say what the page needs |
 | Loading another address into it (`browser_open` with its tab), closing it (`browser_tabs`) | refused |
 | A page that stops answering | said plainly within 8 s; never loaded again (it may hold unsaved work) |
 | The AI included with the Kea account | may read and work in it (the browser's own tabs still need the person's own AI) |
 
-**A Kea browser tab that is showing** follows stage 15: Kea acts on what was asked, never pays, and asks once before
+**A Kea browser tab that is showing** follows stage 15: Kea acts on what was asked, pays only after the person approved that purchase, and asks once before
 deleting something big.
 
 **Who reaches the person's own windows** (`frontPage.mayUse`): a chat the person is in, and an app of theirs outside

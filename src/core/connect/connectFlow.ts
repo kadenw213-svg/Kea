@@ -23,7 +23,8 @@ export interface ConnectInput {
   /** An MCP step's own sign-in, used as it is. */
   connection?: string;
 }
-export type ConnectEvent = { type: 'line' | 'waiting'; text: string } | { type: 'ask'; ask: string; question: string };
+/** `purchase`: what is being connected needs a paid plan; `id` is the purchase whose approval card to draw. */
+export type ConnectEvent = { type: 'line' | 'waiting'; text: string } | { type: 'ask'; ask: string; question: string } | { type: 'purchase'; id: string };
 export type ConnectResult =
   | { ok: true; route: 'already' | 'oauth' | 'mcp' | 'agent'; connection: string; words: string; mcp?: { url: string; name: string; tools: any[]; connection: string } }
   | { ok: false; error: string; stopped?: boolean; needsKey?: boolean };
@@ -67,11 +68,13 @@ export interface ConnectState {
   /** The line to show now: what Kea is doing, or what it is waiting on the person for. */
   line: string;
   ask: { id: string; question: string } | null;
+  /** A purchase waiting for the person's approval (core/pay/PurchaseCard.tsx draws its card). */
+  purchase: string;
   result: ConnectResult | null;
 }
 /** One Connect in a component: start(), stop(), answer(), and what to show. */
 export function useConnect(input: ConnectInput, onDone?: (r: ConnectResult & { ok: true }) => void) {
-  const [st, setSt] = useState<ConnectState>({ state: 'idle', line: '', ask: null, result: null });
+  const [st, setSt] = useState<ConnectState>({ state: 'idle', line: '', ask: null, purchase: '', result: null });
   const run = useRef<ReturnType<typeof startConnect> | null>(null);
   const live = useRef(true);
   const done = useRef(onDone);
@@ -86,16 +89,17 @@ export function useConnect(input: ConnectInput, onDone?: (r: ConnectResult & { o
   );
   const start = useCallback((more: Partial<ConnectInput> = {}) => {
     if (run.current) return;
-    setSt({ state: 'working', line: 'Starting', ask: null, result: null });
+    setSt({ state: 'working', line: 'Starting', ask: null, purchase: '', result: null });
     const r = startConnect({ ...inputRef.current, ...more }, (ev) => {
       if (!live.current) return;
-      if (ev.type === 'ask') setSt((s) => ({ ...s, state: 'waiting', ask: { id: ev.ask, question: ev.question }, line: ev.question }));
+      if (ev.type === 'purchase') setSt((s) => ({ ...s, purchase: ev.id }));
+      else if (ev.type === 'ask') setSt((s) => ({ ...s, state: 'waiting', ask: { id: ev.ask, question: ev.question }, line: ev.question }));
       else setSt((s) => ({ ...s, state: ev.type === 'waiting' ? 'waiting' : 'working', line: ev.text, ask: ev.type === 'waiting' ? s.ask : null }));
     });
     run.current = r;
     void r.done.then((result) => {
       run.current = null;
-      if (live.current) setSt({ state: result.ok ? 'done' : 'failed', line: result.ok ? result.words : result.error, ask: null, result });
+      if (live.current) setSt((s) => ({ state: result.ok ? 'done' : 'failed', line: result.ok ? result.words : result.error, ask: null, purchase: s.purchase, result }));
       if (result.ok) done.current?.(result);
     });
   }, []);

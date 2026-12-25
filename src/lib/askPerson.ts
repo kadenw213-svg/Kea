@@ -22,6 +22,11 @@ export interface AskSpec {
   answers?: (string | null)[];
   /** A "Connect" card instead of a question (connect_service): Kea connects the service itself, in its own window. */
   connect?: ConnectSpec;
+  /**
+   * A purchase's approval card instead of a question (core/pay/PurchaseCard.tsx): its id in the main process. Only
+   * the person's own press on its Approve answers it; the message box and the AI can't.
+   */
+  purchase?: string;
 }
 /** What the AI asked Kea to connect. The key goes straight to Kea's encrypted store; the AI only hears the name. */
 export interface ConnectSpec {
@@ -104,7 +109,7 @@ export function answerAsk(tabId: string, itemId: string, answer: string | null |
 export function openAsk(items: { id: string; kind: string; ask?: AskSpec }[]): string | null {
   // (Only a single question: several are answered in their card. Never a Connect card (Kea 0.150): a key typed in the
   // message box would go to the AI, so it's answered only by the card itself.)
-  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && !items[i].ask?.connect && waiting.has(items[i].id)) return items[i].id;
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].kind === 'ask' && items[i].ask?.state === 'waiting' && !items[i].ask?.questions && !items[i].ask?.connect && !items[i].ask?.purchase && waiting.has(items[i].id)) return items[i].id;
   return null;
 }
 

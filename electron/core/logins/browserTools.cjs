@@ -4,8 +4,10 @@
 // They run here, in the main process, so every run has them on every engine: a chat, a background job, a pipeline's
 // step, with Kea's window open or not. (Until Stage 15 they ran in the window: src/lib/browserTools.ts.)
 // - Kea acts on its own for what the person asked: opening, clicking, typing, sending a form, signing in, making an
-//   account, agreeing to a site's terms. It never pays (refused). Deleting something big that can't be brought back
-//   asks the person once.
+//   account, agreeing to a site's terms. Deleting something big that can't be brought back asks the person once.
+// - Paying: only after the person approved that one purchase in Kea. A click that pays is refused; browser_checkout
+//   shows them the approval card (the price read from the page by code), and Kea fills in their card and presses the
+//   pay button itself when they press Approve (checkout.cjs). The AI never sees a card and has nothing that approves.
 // - Passwords and two-step codes: Kea's password store (vault.cjs). Kea fills in the saved password, the account's
 //   authenticator code, or the code or link the site emailed, itself. The AI never types into a password box and
 //   never sees a password or a code.
@@ -29,7 +31,7 @@ const NOT_YET = 'The person hasn’t done it yet. Call the same tool again to ke
 const SAID_NO = 'The person said no. Don’t do it another way; ask what they would like instead.';
 const { pageContent } = require('../tools/builtin/outside.cjs');
 
-let deps = { browser: () => require('./keaBrowser.cjs'), engine: () => require('../engine/engineChoice.cjs').chosen().engine, mayOwn: (ctx) => require('./frontPage.cjs').mayUse(ctx), waitMs: 240_000, verifyMs: 90_000, callMs: 270_000 };
+let deps = { checkout: () => require('./checkout.cjs').main(), browser: () => require('./keaBrowser.cjs'), engine: () => require('../engine/engineChoice.cjs').chosen().engine, mayOwn: (ctx) => require('./frontPage.cjs').mayUse(ctx), waitMs: 240_000, verifyMs: 90_000, callMs: 270_000 };
 const B = () => deps.browser();
 
 /** A page as the AI reads it: what stops it first, then the text, then the numbered controls. */
@@ -156,7 +158,7 @@ const records = [
     title: 'Click on the page',
     effect: 'write-external',
     description:
-      'Click a button, link, checkbox or tab in a Kea browser tab, by its number from the last read (or its visible name). Returns the page after. Do what the person asked for without asking again: sending a form, posting, signing up, agreeing to a site’s terms. Kea never pays: a click that pays, buys or subscribes is refused. Deleting something big that can’t be brought back (an account, a repository, a whole folder) asks the person once; if they say no, don’t try it another way. In the person’s own window (a read says so), a click that hands in, sends, deletes or submits asks them first.',
+      'Click a button, link, checkbox or tab in a Kea browser tab, by its number from the last read (or its visible name). Returns the page after. Do what the person asked for without asking again: sending a form, posting, signing up, agreeing to a site’s terms. A click that pays, buys or subscribes is refused: use browser_checkout for that, which asks the person. Deleting something big that can’t be brought back (an account, a repository, a whole folder) asks the person once; if they say no, don’t try it another way. In the person’s own window (a read says so), a click that hands in, sends, deletes or submits asks them first.',
     input_schema: { type: 'object', properties: { ...tabProp, target: { type: 'string', description: 'The control’s number from the last read, or its visible name' } }, required: ['target'] },
     run: tool(async ({ tab, target }, ctx) => {
       let r = await B().click(tab, target);
@@ -217,6 +219,20 @@ const records = [
         return `Kea kept the authenticator for ${r.username} in its password store${r.filled ? ' and entered the first code' : '; there was no code box to fill yet'}.\n${pageText(r.page)}`;
       }
       return verify(ctx, tab, what === 'link' ? 'link' : 'code');
+    }, { kea: true })
+  },
+  {
+    id: 'browser_checkout',
+    title: 'Ask the person to approve a purchase',
+    effect: 'spends-money',
+    approval: 'purchase',
+    tags: ['pay', 'buy', 'purchase', 'subscribe', 'checkout', 'order', 'card', 'payment'],
+    description:
+      'Buy something or start a subscription for the person, on the checkout page open in a Kea browser tab. First get the checkout ready: the right item or plan, signed in, on the page that shows the total and the final button that pays. Then call this. Kea reads the total from the page itself and shows the person one approval card in the chat: who is paid, what for, how much, how often, and which of their saved cards. Only their own press on Approve there buys it: Kea then fills in their card and presses the pay button itself. You never see a card, you can’t approve, and nothing typed or said in the chat approves; never ask for card details. `button`: the pay button’s number from the last read, or its name (left out: the page’s own pay button). `item`: what is being bought, in a few words. `every`: how often it is charged, when the page doesn’t say. A wait can come back as “hasn’t answered yet”: make the same call again. If they say no, don’t try another way. In a run with no one at it (a pipeline, a background job) the purchase is only queued for the person.',
+    input_schema: { type: 'object', properties: { ...tabProp, button: { type: 'string', description: 'The pay button’s number from the last read, or its visible name' }, item: { type: 'string', description: 'What is being bought, in a few words: “Claude Pro”' }, every: { type: 'string', enum: ['once', 'month', 'year'], description: 'How often it is charged, when the page doesn’t say' } }, required: ['item'] },
+    run: tool(async ({ tab, button, item, every }, ctx) => {
+      const r = await deps.checkout().request(ctx, { tab, button, item, every }, { waitMs: deps.waitMs });
+      return { ok: r.ok, text: `${r.text}${r.page ? `\n${pageText(r.page)}` : ''}` };
     }, { kea: true })
   },
   {

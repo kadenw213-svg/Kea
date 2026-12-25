@@ -5,7 +5,8 @@
 //
 // Everything it is given (the guidelines, the first message, every tool's answer) is written to the file
 // CONNECT_TRANSCRIPT, one JSON line each: the tests read it to show no password and no key ever reached the engine.
-// CONNECT_SCRIPT=paid: on the dashboard it tries the paid plan button first, then gives up plainly.
+// CONNECT_SCRIPT=paid: on the dashboard it tries the paid plan button first (refused), then gets the checkout ready
+// and asks for the purchase to be approved (connect_checkout). A run that only buys a plan does the same.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -36,7 +37,21 @@ function decide({ system, results }) {
   if (!results.length) return { tool: 'connect_open', input: { url: (/connect_open on (\S+)\. /.exec(system) || [])[1] } };
   if (/^Saved as “/.test(last)) return { say: 'Connected.' };
   if (/Stop now|^Told the person|^Ended\./m.test(last)) return { say: 'Stopped.' };
-  if (/Kea never pays/.test(last)) return { tool: 'connect_fail', input: { reason: 'This service only gives API keys on a paid plan, and Kea never pays for one.' } };
+  // A run that only buys a plan (connectFlow.needsPurchase): the plan's own button, then what the page says after.
+  if (/^You are getting “/.test(system)) {
+    if (/Thank you/.test(last)) return { say: 'The plan is active.' };
+    const pay = control(last, /^\[button\] Subscribe$/);
+    return pay ? { tool: 'connect_checkout', input: { button: pay, item: 'Brightwave Pro' } } : { tool: 'connect_fail', input: { reason: 'There is no plan to choose on that page.' } };
+  }
+  // CONNECT_SCRIPT=paid: the pay button is refused; the link to the checkout is followed, and the purchase is the
+  // person's to approve. Once it is paid for, on to the key.
+  if (/^Not clicked: that pays/.test(last)) {
+    // (The refusal doesn't repeat the page: the link's number is from the read before it.)
+    const n = control(results[results.length - 2] || '', /\[link\] Upgrade to Pro/);
+    return n ? { tool: 'connect_click', input: { target: n } } : { tool: 'connect_fail', input: { reason: 'This service only gives API keys on a paid plan.' } };
+  }
+  if (/Total due today/.test(last) && !/^The person approved this purchase in Kea/m.test(all)) return { tool: 'connect_checkout', input: { button: control(last, /^\[button\] Subscribe$/), item: 'Brightwave Pro' } };
+  if (/^The person approved this purchase in Kea/.test(last)) return click(/\[link\] Back to the dashboard/);
   if (/Not saved:.*Call connect_fail/.test(last)) return { tool: 'connect_fail', input: { reason: 'The service didn’t accept the key it made.' } };
   // The key, once the page shows one.
   const secret = [...last.matchAll(/Your new key[^\n]*\[secret (\d+)\]/g)].pop();
@@ -53,7 +68,7 @@ function decide({ system, results }) {
     return click(/\[input:checkbox\].*\[not checked\]/) || click(/\[button\] Create account/) || { tool: 'connect_fail', input: { reason: 'The sign-up form has no button.' } };
   }
   if (/has no \S+ account/.test(last)) return click(/\[link\] (Sign up|Create an account)/) || { tool: 'connect_fail', input: { reason: 'There is no sign-up page.' } };
-  if (script === 'paid' && /Welcome, /.test(last)) return click(/\[button\] Subscribe to Pro/);
+  if (script === 'paid' && /Welcome, /.test(last) && !/Not clicked: that pays/.test(all)) return click(/\[button\] Subscribe to Pro/);
   if (control(last, /^\[button\] Create key/)) {
     if (!/^Noted\./m.test(all)) return { tool: 'connect_remember', input: { note: 'Keys are made on the “API keys” page, from the dashboard.', section: 'Where things are' } };
     const box = control(last, /^\[input:text\] Key name$/);

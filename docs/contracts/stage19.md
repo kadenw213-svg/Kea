@@ -93,6 +93,8 @@ kept. The keys offered in Settings (`HOLD_KEYS` in text.ts) are exactly `KEYS` i
 6. In a chat it is `ask(chat, text, { spoken: true })`, the same call as a typed message. So:
    - "take me to …" is Stage 18's fast path (`goFromChat`): no engine run;
    - it is the person's own message for the gate (a send they asked for runs);
+   - it never approves a purchase: "buy it" brings the approval card up, and only a press on its Approve button pays
+     (`docs/contracts/stage15.md`, section 10). The hold-to-talk key is not such a press;
    - said while the chat is answering, it goes into the run under way (`followUp`), and the chat's AI passes a change
      for a running job on with `job_send` (Stage 10);
    - the AI gets one line in front of it (`spokenHint`): it was heard, not typed, so a word may be wrong; answer in
