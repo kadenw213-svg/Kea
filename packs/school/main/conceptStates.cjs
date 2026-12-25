@@ -33,7 +33,10 @@
 // A new or replaced study guide only adds (the owner, 2026-12-25; conceptMaps.cjs keepOld): the chapter's ideas and
 // lines stay, each with what was earned on it. A line that is new from the guide has no answer, so it is Not started,
 // and the bar falls by the share that is new. An idea that gains a new line is Learning until that line is right in
-// a quiz. A line reworded (most of the same topic words) is the same line and keeps what it earned.
+// a quiz. A line reworded (the same topic words, none swapped for another) is the same line and keeps what it earned;
+// a line about something else, however alike it reads, is a new one. Progress follows the line: answers are kept
+// under an idea's id and a line's id, so a line stays under the idea it was under even when the AI groups or splits
+// the chapter's ideas another way (conceptMaps.cjs mergeIds).
 //
 // A lesson finished in Teach me this is saved as tag 't' under lessonKey() (chunks.cjs): the concept is Learning. So
 // is "Teach me this" opened from a question (tag 't' on the question). A saved lesson file by itself says nothing: a

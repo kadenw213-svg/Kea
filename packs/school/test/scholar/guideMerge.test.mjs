@@ -237,7 +237,7 @@ test('an idea that gains a new line from the guide is no longer Mastered until t
   assert.deepEqual(bar(ws, [...rows, quiz]).counts, { m: 1, l: 0, x: 0, n: 0 }, 'Mastered again with only the new line answered: the old lines kept theirs');
 });
 
-test('still taken off the list (hidden, progress kept): the teacher said it is not on the test; its file is another chapter’s now; its lines were put under other ideas', async () => {
+test('still taken off the list (hidden, progress kept): the teacher said it is not on the test; its file is another chapter’s now', async () => {
   // 1. Not on the test.
   {
     const { ws, map: first } = await mastered([OSMOSIS, TRANSPORT]);
@@ -257,17 +257,6 @@ test('still taken off the list (hidden, progress kept): the teacher said it is n
     const third = await build(ws);
     assert.deepEqual(third.concepts.map((c) => c.id), first.concepts.map((c) => c.id), 'the line left with its file');
     assert.ok(third.dropped[ideaOf(second, /thermodynamics/).id]);
-  }
-  // 3. Regrouped: both lines are still listed, under one idea now.
-  {
-    const { ws, map: first } = await mastered([OSMOSIS, TRANSPORT]);
-    put(ws, GUIDE, [OSMOSIS, TRANSPORT, TONICITY]);
-    mapReply = (params) => ({ concepts: [concept(1, 'Movement across membranes', mLines(params).map((l) => l.id))], notIdeas: [] });
-    const second = await build(ws);
-    assert.equal(second.concepts.length, 1);
-    assert.equal(second.lines.length, 3, 'no line is listed twice');
-    assert.ok(first.concepts.some((c) => c.id === second.concepts[0].id), 'the idea is one of the old two');
-    assert.equal(Object.keys(second.dropped).length, 1, 'the other is hidden: its line is under the first');
   }
 });
 
@@ -292,4 +281,187 @@ test('keepOld by itself: lines from a test follow the test; an idea with no line
   // Nothing saved before, or nothing to keep: the build as it is.
   assert.equal(MT.keepOld(m, null).concepts, m.concepts);
   assert.equal(MT.keepOld(m, { ...prev, lines: [line('l1', OSMOSIS)], covers: { a: ['l1'] }, concepts: [idea('a')] }).lines, m.lines);
+});
+
+// ---------- Progress follows the line: nothing earned is lost, renamed away or handed to another topic ----------
+const MITOSIS = 'Define mitosis and name its phases';
+const MEIOSIS = 'Define meiosis and name its phases';
+const ids = (map) => map.concepts.map((c) => c.id);
+
+test('a different topic that reads almost the same is a new topic: the old one stays with what was earned, the new one is Not started', async () => {
+  const { ws, map: first, rows } = await mastered([OSMOSIS, MITOSIS]);
+  put(ws, GUIDE, [OSMOSIS, MEIOSIS]);
+  const second = await build(ws);
+  await write(ws, second);
+  assert.ok(lineOf(second, /mitosis/)?.kept, 'the mitosis line is still in the map, kept');
+  assert.equal(lineOf(second, /mitosis/).id, lineOf(first, /mitosis/).id);
+  assert.notEqual(lineOf(second, /meiosis/).id, lineOf(first, /mitosis/).id, 'meiosis is not mitosis reworded');
+  assert.notEqual(ideaOf(second, /meiosis/).id, ideaOf(first, /mitosis/).id);
+  const b = bar(ws, rows);
+  assert.equal(stateOf(b, second, /meiosis/), 'n', 'meiosis was never studied');
+  assert.equal(stateOf(b, second, /mitosis/), 'm', 'mitosis keeps what was earned');
+  assert.deepEqual(b.counts, { m: 2, l: 0, x: 0, n: 1 });
+  // The bar for "the same line reworded": no topic word swapped. A task word may change; a little may be added.
+  assert.equal(MT.reword(MITOSIS, MEIOSIS), 0);
+  assert.equal(MT.reword('Know the structure of DNA', 'Know the structure of RNA'), 0);
+  assert.equal(MT.reword(PUMP, 'Explain how the sodium calcium exchanger works'), 0);
+  assert.ok(MT.reword(MITOSIS, 'Describe mitosis and list its phases'), 'only the task words changed');
+  assert.ok(MT.reword(MOSAIC, 'Describe the fluid mosaic model of the cell membrane and its parts'), 'a little more said');
+  assert.equal(MT.reword(OSMOSIS, 'Explain how osmosis, diffusion and active transport move water, ions and sugar across a membrane'), 0, 'much more said: a new line');
+});
+
+test('the AI groups two old ideas into one when the guide adds a line: both old ideas stay Mastered as they were, and only the new line is a new idea', async () => {
+  const { ws, map: first, rows } = await mastered([OSMOSIS, TRANSPORT]);
+  const before = Object.fromEntries(first.concepts.map((c) => [c.id, questions(ws, c)]));
+  put(ws, GUIDE, [OSMOSIS, TRANSPORT, TONICITY]);
+  mapReply = (params) => {
+    const l = mLines(params);
+    return { concepts: [concept(1, 'Movement across membranes', l.filter((x) => !/tonicity/i.test(x.text)).map((x) => x.id)), concept(2, 'Tonicity', l.filter((x) => /tonicity/i.test(x.text)).map((x) => x.id))], notIdeas: [] };
+  };
+  const second = await build(ws);
+  assert.deepEqual(ids(second).slice(0, 2), ids(first), 'the old ideas, under their ids, in their places');
+  assert.equal(second.concepts.length, 3);
+  assert.ok(!second.dropped, 'nothing is hidden');
+  assert.equal(second.lines.length, 3, 'no line is listed twice');
+  for (const c of first.concepts) {
+    assert.deepEqual(second.concepts.find((x) => x.id === c.id), c, `${c.name}: not renamed`);
+    assert.deepEqual(second.covers[c.id], first.covers[c.id]);
+    assert.ok(second.mustKnow.includes(c.id));
+  }
+  // No AI call for the lines that were there, and the same questions.
+  const n = calls.length;
+  for (const c of first.concepts) {
+    assert.equal(Q.current(CODE, second, c, { ws }), true);
+    assert.deepEqual(questions(ws, c), before[c.id]);
+  }
+  assert.equal(calls.length, n);
+  await write(ws, second);
+  const b = bar(ws, rows);
+  assert.deepEqual(b.counts, { m: 2, l: 0, x: 0, n: 1 }, 'Mastered 2 of 2 became 2 of 3');
+  assert.equal(stateOf(b, second, /tonicity/), 'n');
+  // The whole chapter under one new idea: the same.
+  put(ws, GUIDE, [OSMOSIS, TRANSPORT, TONICITY, PUMP]);
+  mapReply = (params) => ({ concepts: [concept(1, 'Everything about membranes', mLines(params).map((x) => x.id))], notIdeas: [] });
+  const third = await build(ws);
+  await write(ws, third);
+  assert.ok(!third.dropped);
+  assert.deepEqual(ids(third).slice(0, 3), ids(second));
+  assert.deepEqual(third.covers[ideaOf(third, /pump/).id], [lineOf(third, /pump/).id], 'the new idea holds only the line that is new');
+  assert.deepEqual(bar(ws, rows).counts, { m: 2, l: 0, x: 0, n: 2 });
+});
+
+test('no list changed (new slides were posted) and the AI regroups the ideas: Mastered stays Mastered', async () => {
+  const { ws, map: first, rows } = await mastered([OSMOSIS, TRANSPORT]);
+  put(ws, 'Ch 7 slides.txt', ['Slide text about membranes and water.'], 'slides');
+  mapReply = (params) => ({ concepts: [concept(1, 'Movement across membranes', mLines(params).map((x) => x.id))], notIdeas: [] });
+  const second = await build(ws);
+  await write(ws, second);
+  assert.deepEqual(ids(second), ids(first), 'the two ideas as they were; the idea that only regrouped them is not written');
+  assert.deepEqual(second.covers, first.covers);
+  assert.ok(!second.dropped);
+  assert.deepEqual(bar(ws, rows).counts, { m: 2, l: 0, x: 0, n: 0 });
+});
+
+test('the AI splits an old idea when the guide is replaced: the line still listed keeps its Mastered, under the idea it was under', async () => {
+  const ws = fixture([OSMOSIS, TRANSPORT]);
+  mapReply = (params) => ({ concepts: [concept(1, 'Movement across membranes', mLines(params).map((l) => l.id))], notIdeas: [] });
+  const first = await build(ws);
+  await write(ws, first);
+  const rows = [quizRight(ws, first.concepts)];
+  assert.deepEqual(bar(ws, rows).counts, { m: 1, l: 0, x: 0, n: 0 });
+  put(ws, GUIDE, [OSMOSIS, TONICITY]);
+  mapReply = autoMap; // one idea per line, no id copied
+  const second = await build(ws);
+  await write(ws, second);
+  const b = bar(ws, rows);
+  assert.equal(ideaOf(second, /osmosis/).id, first.concepts[0].id);
+  assert.equal(ideaOf(second, /passive/).id, first.concepts[0].id, 'the line the guide no longer has is kept with it');
+  assert.equal(stateOf(b, second, /osmosis/), 'm', 'osmosis was Mastered and its line never changed');
+  assert.equal(stateOf(b, second, /tonicity/), 'n');
+  assert.deepEqual(b.counts, { m: 1, l: 0, x: 0, n: 1 });
+  // Both lines still listed, each given an idea of its own: the old idea, whole.
+  put(ws, GUIDE, [OSMOSIS, TRANSPORT, TONICITY]);
+  const third = await build(ws);
+  await write(ws, third);
+  assert.deepEqual(third.covers[first.concepts[0].id], first.covers[first.concepts[0].id]);
+  assert.ok(!lineOf(third, /passive/).kept);
+  assert.deepEqual(bar(ws, rows).counts, { m: 1, l: 0, x: 0, n: 1 });
+});
+
+test('the AI gives one idea’s line to another idea, or sorts it as not an idea: the line stays under its idea, with what was earned', async () => {
+  const { ws, map: first, rows } = await mastered([OSMOSIS, TRANSPORT, MOSAIC]);
+  put(ws, 'Ch 7 slides.txt', ['Slide text about membranes and water.'], 'slides');
+  const [a, b2, c] = first.concepts;
+  // The first idea, under its own id, takes the second idea's line; the second is not written; the third's line is "not an idea".
+  mapReply = (params) => {
+    const l = mLines(params);
+    const ref = (re) => l.find((x) => re.test(x.text)).id;
+    return { concepts: [concept(1, a.name, [ref(/osmosis/), ref(/passive/)], a.id), { ...concept(2, c.name, [], c.id), mustKnow: false }], notIdeas: [ref(/mosaic/)] };
+  };
+  const second = await build(ws);
+  await write(ws, second);
+  assert.deepEqual(ids(second), [a.id, b2.id, c.id]);
+  assert.deepEqual(second.covers, first.covers);
+  assert.deepEqual(second.notIdeas, []);
+  assert.deepEqual([...second.mustKnow].sort(), [...first.mustKnow].sort());
+  assert.ok(!second.dropped);
+  assert.deepEqual(bar(ws, rows).counts, { m: 3, l: 0, x: 0, n: 0 });
+});
+
+test('the teacher reuses one file name for the next chapter’s guide: the old chapter keeps its topics', async () => {
+  const ws = path.join(dir, `ws${++wsN}`);
+  put(ws, 'Study Guide.txt', [OSMOSIS, TRANSPORT]);
+  put(ws, 'Ch 7 slides.txt', ['Slide text about membranes and water.'], 'slides');
+  const first = await build(ws);
+  await write(ws, first);
+  const rows = [quizRight(ws, first.concepts)];
+  assert.deepEqual(bar(ws, rows).counts, { m: 2, l: 0, x: 0, n: 0 });
+  // The same file, written over with chapter 8's guide; chapter 7's slides change too.
+  put(ws, 'Study Guide.txt', ['State the first law of thermodynamics'], 'study guide', 'Chapter 8');
+  put(ws, 'Ch 7 slides.txt', ['Slide text about membranes and water, edited.'], 'slides');
+  mapReply = () => ({ concepts: [{ ...concept(1, 'Membranes and water', []), mustKnow: false }], notIdeas: [] });
+  const second = await build(ws);
+  for (const c of first.concepts) assert.ok(second.concepts.some((x) => x.id === c.id), `${c.name}: still an idea of chapter 7`);
+  assert.ok(!second.dropped);
+  assert.ok(lineOf(second, /osmosis/).kept && lineOf(second, /passive/).kept);
+  assert.deepEqual(bar(ws, rows).counts, { m: 2, l: 0, x: 0, n: 0 });
+  // A line that did go to chapter 8 with the file (the file has it now) leaves chapter 7.
+  put(ws, 'Study Guide.txt', ['State the first law of thermodynamics', TRANSPORT], 'study guide', 'Chapter 8');
+  put(ws, 'Ch 7 slides.txt', ['Slide text about membranes and water, edited again.'], 'slides');
+  const third = await build(ws);
+  assert.ok(third.concepts.some((x) => x.id === ideaOf(first, /osmosis/).id));
+  assert.ok(third.dropped[ideaOf(first, /passive/).id], 'its line is in chapter 8’s file');
+});
+
+test('the class’s chapters can’t be read for one check: no map is built, and the chapter keeps its topics', async () => {
+  const ws = path.join(dir, `ws${++wsN}`);
+  // A guide that is chapter 7's by its name (no chapter saved on the file), and the chapter's slides.
+  put(ws, GUIDE, [OSMOSIS, TRANSPORT], 'study guide', '');
+  put(ws, 'Ch 7 slides.txt', ['Slide text about membranes and water.'], 'slides');
+  const first = await build(ws);
+  assert.equal(first.concepts.length, 2, 'the guide was read as chapter 7’s');
+  await write(ws, first);
+  const rows = [quizRight(ws, first.concepts)];
+  const was = MT.deps.classInfo;
+  try {
+    mapReply = () => ({ concepts: [{ ...concept(1, 'Membranes and water', []), mustKnow: false }], notIdeas: [] });
+    for (const info of [async () => { throw new Error('database is locked'); }, async () => ({ chapters: [], tests: [] })]) {
+      MT.deps.classInfo = info;
+      const n = calls.length;
+      const r = await maps.build(CODE, CH, { ws, force: true });
+      assert.equal(r.skipped, 'class');
+      assert.deepEqual(r.map, first, 'the saved map, as it was');
+      assert.equal(calls.length, n, 'no AI call');
+      assert.deepEqual(maps.get(CODE, CH, { ws }), first);
+      assert.deepEqual(bar(ws, rows).counts, { m: 2, l: 0, x: 0, n: 0 });
+    }
+    // The daily check: nothing built, and the chapters are not counted as done.
+    MT.deps.classInfo = async () => { throw new Error('database is locked'); };
+    const n = calls.length;
+    assert.deepEqual(await maps.buildChanged(CODE, { ws }), { built: 0, waiting: 0, skipped: 'class', stopped: true });
+    assert.equal(calls.length, n);
+    assert.ok(logs.some((l) => /chapters couldn't be read \(database is locked\); the saved maps? (is|are) kept/.test(l)), logs.join('\n'));
+  } finally {
+    MT.deps.classInfo = was;
+  }
 });

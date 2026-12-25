@@ -231,6 +231,8 @@ function named(d) {
   if (!F.ENGINES.includes(c.engine)) return d;
   for (const s of d.steps) {
     if (s && typeof s === 'object' && !F.engineOf(s.engine)) {
+      // (Saved on Kea's included AI: its model is not one of the chosen AI's.)
+      if (s.engine) s.model = '';
       s.engine = c.engine;
       if (!s.model) s.model = c.model || '';
     }

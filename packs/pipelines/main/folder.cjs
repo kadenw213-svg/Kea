@@ -99,7 +99,8 @@ function check(d, { strict = true } = {}) {
       title,
       about: clip(String(s.about || '').replace(/\s+/g, ' ').trim(), 200),
       engine,
-      model: clip(String(s.model || '').trim(), 80),
+      // (A step saved on Kea's included AI runs on the AI chosen in Kea now: the model named for the old one goes with it.)
+      model: engine !== String(s.engine ?? '') ? '' : clip(String(s.model || '').trim(), 80),
       ...(EFFORTS.includes(s.effort) ? { effort: s.effort } : {}),
       ...(SIZES.includes(s.size) ? { size: s.size } : {}),
       ...(Array.isArray(s.after) ? { after: s.after.map((a) => slug(a, '')).filter(Boolean) } : {})

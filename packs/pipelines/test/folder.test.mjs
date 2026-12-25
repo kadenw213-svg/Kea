@@ -124,3 +124,8 @@ test('the folder as it travels: instructions and scripts as text; footage and bi
   assert.equal(fs.existsSync(path.join(tmp, 'Desktop', 'evil.txt')), false);
   assert.throws(() => F.unpack(path.join(tmp, 'Desktop', 'Half'), [{ path: 'PIPELINE.md', text: 'x' }]), /didn’t come through whole/);
 });
+
+test('a step saved on Kea’s included AI with its model: the model goes with the engine, so the step runs on the AI chosen in Kea', () => {
+  const p = F.check({ name: 'Old', steps: [{ title: 'Write', engine: 'kea-account', model: 'claude-sonnet-5-5' }, { title: 'Cut', engine: 'codex', model: 'gpt-5.5' }, { title: 'Post', engine: '', model: 'claude-opus-5-5' }] }, { strict: false });
+  assert.deepEqual(p.steps.map((s) => [s.engine, s.model]), [['', ''], ['codex', 'gpt-5.5'], ['', 'claude-opus-5-5']]);
+});

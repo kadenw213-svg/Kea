@@ -679,6 +679,24 @@ const overlap = (a, b) => {
   const both = a.filter((w) => b.includes(w)).length;
   return both / (a.length + b.length - both);
 };
+/** The words that say what to do with a topic, not what the topic is: a line that only changes these is the same line. */
+const TASK = new Set('define describe explain compare contrast name list identify state discuss understand recognize recall summarize outline illustrate distinguish differentiate give tell show label'.split(' '));
+/**
+ * How surely one line is another reworded: 0 when it is not. A rewording names the same things: no topic word of
+ * either line is swapped for another ("Define mitosis…" and "Define meiosis…" are two topics, however alike the rest
+ * is). One line may say a little more or less than the other, and the task word may change ("Explain" for "Describe").
+ */
+const REWORD = 0.6;
+function reword(a, b) {
+  const wa = topicWords(a).filter((w) => !TASK.has(w));
+  const wb = topicWords(b).filter((w) => !TASK.has(w));
+  if (!wa.length || !wb.length) return 0;
+  const onlyA = wa.some((w) => !wb.includes(w));
+  const onlyB = wb.some((w) => !wa.includes(w));
+  if (onlyA && onlyB) return 0;
+  const s = overlap(wa, wb);
+  return s >= REWORD ? s : 0;
+}
 /**
  * Give this build's ideas and lines their lasting ids, matched to the chapter's previous map by meaning and never by
  * position (H5: ids used to be the lines' places, m1…mN, so one new line ahead of the others renamed all of them and
@@ -686,9 +704,17 @@ const overlap = (a, b) => {
  *   `lines`: this build's lines ({ id: the call's own ref, text, from, source }); `r`: check()'s result (covers and
  *   notIdeas by ref); `prev`: the saved map or null.
  * A line: the id it had when its text is the same; the id of the old line it rewords (same idea, the old line gone,
- * most of the same topic words); else a new id made from its text. An idea: the id the model carried over (check());
- * else, when it covers most of the lines one old idea covered and that id is free, that idea's id.
- * Returns { lines, covers, notIdeas, concepts, mustKnow, renamed: { new id → old id }, changes: { kept, reworded, added, dropped } }.
+ * the same topic words: reword()); else a new id made from its text. An idea: the id the model carried over (check());
+ * else, when it covers most of the lines one old idea covered, no line of another old idea, and that id is free, that
+ * idea's id.
+ *
+ * Progress follows the line. A question, and every answer given on it, is kept under its idea's id and
+ * its line's id (questions.cjs idFor), so a line that was under an idea stays under that idea whatever the model does
+ * with it: an idea that takes another idea's line does not get it, and a new idea made by grouping or splitting old
+ * ones holds only the lines that are new (with none, it is not written). keepOld() puts each such line back under the
+ * idea it was under. The model still names and orders what is new; it can't move what the student already earned.
+ * Returns { lines, covers, notIdeas, concepts, mustKnow, renamed: { new id → old id }, refs: { the call's ref → lasting
+ * id }, changes: { kept, reworded, added, dropped } }.
  */
 function mergeIds(lines, r, prev) {
   const old = Array.isArray(prev?.lines) ? prev.lines : [];
@@ -702,6 +728,10 @@ function mergeIds(lines, r, prev) {
   // Ideas first: a new idea that covers what an old one covered is that idea.
   const oldCovers = prev?.covers || {};
   const liveBefore = new Set((prev?.concepts || []).map((c) => c.id));
+  const oldLine = new Map(old.map((l) => [l.id, l]));
+  // (Where each old line was: the ideas that covered it. It stays there.)
+  const home = new Map();
+  for (const id of liveBefore) for (const l of new Set(oldCovers[id] || [])) if (oldLine.has(l)) home.set(l, [...(home.get(l) || []), id]);
   const taken = new Set(r.concepts.map((c) => c.id));
   const renamed = {};
   for (const c of r.concepts) {
@@ -714,19 +744,29 @@ function mergeIds(lines, r, prev) {
       const same = ls.filter((x) => mine.has(x)).length;
       if (same * 2 > ls.length && same * 2 >= mine.size && (!best || same > best.same)) best = { oid, same };
     }
-    if (best) {
+    // (With a line of another old idea among its lines it is a regrouping, not that idea: it gets none of them.)
+    if (best && [...mine].every((l) => !home.has(l) || home.get(l).includes(best.oid))) {
       renamed[c.id] = best.oid;
       taken.add(best.oid);
     }
   }
+  // A line that was under an idea stays under it: no other idea of this build gets it.
+  const cov = {};
+  const emptied = new Map(); // an idea left with no line → the old idea its first line went back to
+  for (const c of r.concepts) {
+    const refs = r.covers[c.id] || [];
+    const me = renamed[c.id] || c.id;
+    const mine = refs.filter((ref) => !home.has(idOf.get(ref)) || home.get(idOf.get(ref)).includes(me));
+    if (mine.length) cov[c.id] = mine;
+    else if (refs.length && !liveBefore.has(me)) emptied.set(c.id, home.get(idOf.get(refs[0]))[0]);
+  }
   // An idea whose lines were all reworded shares no line with its old self: it is matched by how close its new lines
   // are to the old idea's lines that are gone.
   const present = new Set(lines.map((l) => key(l.text)));
-  const oldLine = new Map(old.map((l) => [l.id, l]));
   const textOfRef = new Map(lines.map((l) => [l.id, l.text]));
   for (const c of r.concepts) {
     if (liveBefore.has(c.id) || prev?.ids?.[c.id] || renamed[c.id]) continue;
-    const fresh = (r.covers[c.id] || []).filter((ref) => !idOf.has(ref)).map((ref) => topicWords(textOfRef.get(ref) || ''));
+    const fresh = (cov[c.id] || []).filter((ref) => !idOf.has(ref)).map((ref) => textOfRef.get(ref) || '');
     if (!fresh.length) continue;
     let best = null;
     for (const [oid, ls] of Object.entries(oldCovers)) {
@@ -734,8 +774,8 @@ function mergeIds(lines, r, prev) {
       for (const id of ls) {
         const o = oldLine.get(id);
         if (!o || used.has(id) || present.has(key(o.text))) continue;
-        const s = Math.max(...fresh.map((w) => overlap(w, topicWords(o.text))));
-        if (s >= 0.5 && (!best || s > best.s)) best = { oid, s };
+        const s = Math.max(...fresh.map((t) => reword(t, o.text)));
+        if (s && (!best || s > best.s)) best = { oid, s };
       }
     }
     if (best) {
@@ -749,14 +789,14 @@ function mergeIds(lines, r, prev) {
   for (const c of r.concepts) {
     const gone = (oldCovers[cid(c.id)] || []).filter((id) => !used.has(id) && oldLine.has(id) && !present.has(key(oldLine.get(id).text)));
     if (!gone.length) continue;
-    for (const ref of r.covers[c.id] || []) {
+    for (const ref of cov[c.id] || []) {
       if (idOf.has(ref)) continue;
-      const words = topicWords(lines.find((l) => l.id === ref)?.text || '');
+      const text = textOfRef.get(ref) || '';
       let best = null;
       for (const id of gone) {
         if (used.has(id)) continue;
-        const s = overlap(words, topicWords(oldLine.get(id).text));
-        if (s >= 0.5 && (!best || s > best.s)) best = { id, s };
+        const s = reword(text, oldLine.get(id).text);
+        if (s && (!best || s > best.s)) best = { id, s };
       }
       if (best) idOf.set(ref, best.id), used.add(best.id), reworded++;
     }
@@ -770,74 +810,119 @@ function mergeIds(lines, r, prev) {
     used.add(id);
     added++;
   }
-  const concepts = r.concepts.map((c) => ({ ...c, id: cid(c.id), prereqs: (c.prereqs || []).map(cid) }));
-  const covers = Object.fromEntries(Object.entries(r.covers).map(([id, refs]) => [cid(id), refs.map((ref) => idOf.get(ref))]));
+  // (An idea that needed one left with no line: it needs the old idea that line is under.)
+  const pre = (c) => [...new Set((c.prereqs || []).map((p) => cid(emptied.get(p) || p)))].filter((p) => p !== cid(c.id));
+  const concepts = r.concepts.filter((c) => !emptied.has(c.id)).map((c) => ({ ...c, id: cid(c.id), prereqs: pre(c) }));
+  const covers = Object.fromEntries(Object.entries(cov).map(([id, refs]) => [cid(id), refs.map((ref) => idOf.get(ref))]));
   const now = new Set(concepts.map((c) => c.id));
   return {
     lines: lines.map((l) => ({ id: idOf.get(l.id), text: l.text, from: l.from, source: l.source })),
     covers,
     notIdeas: (r.notIdeas || []).map((ref) => idOf.get(ref)).filter(Boolean),
     concepts,
-    mustKnow: r.mustKnow.map(cid),
+    mustKnow: r.mustKnow.filter((id) => !emptied.has(id)).map(cid),
     renamed,
+    refs: Object.fromEntries(idOf),
     changes: { kept: lines.length - added - reworded, reworded, added, dropped: [...liveBefore].filter((id) => !now.has(id)).length },
   };
 }
 
 /**
- * Written again only adds (the owner, 2026-12-25): what the chapter had from the teacher's lists stays when a new or
- * replaced list no longer has it. `m`: mergeIds()'s result; `prev`: the saved map; `off`: what the teacher said is not
- * on the test; `elsewhere`: the titles of the teacher's lists that are another chapter's now; `at`: the time, as text.
- *   - A line is kept when it came from one of the teacher's lists (a study guide, objectives, vocabulary, a review
- *     sheet), an idea covered it, this build did not gather it (and no line of this build took its id as its
- *     rewording), the teacher has not said it is off the test, and its file was not moved to another chapter. It
- *     keeps its id, so its question and the answers given on it stay as they are. It is marked `kept` with the time.
- *   - Its idea, when the idea is in this build: the line is listed under it again.
- *   - Its idea, when the idea is not in this build: the idea is kept as it was, with its kept lines, in its old place
+ * Written again only adds (the owner, 2026-12-25): what the chapter had stays, each line under the idea it was under.
+ * `m`: mergeIds()'s result; `prev`: the saved map; `off`: what the teacher said is not on the test; `elsewhere`: the
+ * titles of the teacher's lists that are another chapter's now; `inFile(title, text)`: whether that list has this
+ * line now (a teacher who puts the next chapter's guide under the old one's name has not moved the old lines: they
+ * are in no file any more, and stay); `at`: the time, as text.
+ *   - A line this build gathered that was under an old idea is under that idea again (mergeIds took it out of any
+ *     other): its question and the answers given on it are kept under the two ids.
+ *   - A line this build did not gather is kept when it came from one of the teacher's lists (a study guide,
+ *     objectives, vocabulary, a review sheet), an idea covered it, no line of this build took its id as its rewording,
+ *     the teacher has not said it is off the test, and it did not move to another chapter with its file. It keeps its
+ *     id, and is marked `kept` with the time.
+ *   - Their idea, when it is in this build: the lines are listed under it.
+ *   - Their idea, when it is not in this build: the idea is put back as it was, with those lines, in its old place
  *     after the idea it used to follow, and must-know if it was.
- * Lines from a test (its study focus, the teacher's note about it, its real questions) are not kept: they follow the
- * test. Returns `m` with lines, covers, concepts and mustKnow added to, and carried: { ideas: [ids], lines: [ids] }.
+ * Lines from a test (its study focus, the teacher's note about it, its real questions) are not kept once the test no
+ * longer has them: they follow the test. Returns `m` with lines, covers, concepts and mustKnow added to; carried:
+ * { ideas: [ids put back with a kept line], lines: [kept ids] }; held: [ids put back for lines still listed].
  */
-function keepOld(m, prev, { off = [], elsewhere = [], at = '' } = {}) {
+function keepOld(m, prev, { off = [], elsewhere = [], inFile = () => true, at = '' } = {}) {
   const carried = { ideas: [], lines: [] };
-  if (!prev || !Array.isArray(prev.lines) || !Array.isArray(prev.concepts)) return { ...m, carried };
+  const held = [];
+  if (!prev || !Array.isArray(prev.lines) || !Array.isArray(prev.concepts)) return { ...m, carried, held };
   const listed = new Set(m.lines.map((l) => l.id));
   const offWords = off.map((t) => topicWords(t)).filter((w) => w.length);
   const moved = new Set(elsewhere);
-  const stays = (l) => !!l && !listed.has(l.id) && MUST_KINDS.includes(l.from) && !moved.has(l.source) && !offWords.some((o) => sameTopic(topicWords(l.text), o));
+  const stays = (l) => !!l && !listed.has(l.id) && MUST_KINDS.includes(l.from) && !(moved.has(l.source) && inFile(l.source, l.text)) && !offWords.some((o) => sameTopic(topicWords(l.text), o));
   const oldLine = new Map(prev.lines.map((l) => [l.id, l]));
   const live = new Set(m.concepts.map((c) => c.id));
   const lines = [...m.lines];
   const covers = { ...m.covers };
   const concepts = [...m.concepts];
+  const mustKnow = [...m.mustKnow];
   const added = new Set();
+  const again = new Set(); // ideas of this build that must be must-know as they were: a line of theirs is back
+  let changed = false;
   prev.concepts.forEach((c, i) => {
-    const mine = [...new Set(prev.covers?.[c.id] || [])].map((id) => oldLine.get(id)).filter(stays);
-    if (!mine.length) return;
+    const ids = [...new Set(prev.covers?.[c.id] || [])].filter((id) => oldLine.has(id));
+    const mine = ids.map((id) => oldLine.get(id)).filter(stays);
+    const here = ids.filter((id) => listed.has(id) || mine.some((l) => l.id === id));
+    if (!here.length) return;
     for (const l of mine) {
       if (added.has(l.id)) continue;
       added.add(l.id);
       lines.push({ id: l.id, text: l.text, from: l.from, source: l.source, kept: l.kept || at });
     }
-    if (live.has(c.id)) return void (covers[c.id] = [...new Set([...(covers[c.id] || []), ...mine.map((l) => l.id)])]);
+    if (live.has(c.id)) {
+      const back = here.filter((id) => !(covers[c.id] || []).includes(id));
+      if (!back.length) return;
+      changed = true;
+      covers[c.id] = [...(covers[c.id] || []), ...back];
+      if ((prev.mustKnow || []).includes(c.id) && !mustKnow.includes(c.id)) mustKnow.push(c.id), again.add(c.id);
+      return;
+    }
+    changed = true;
     // (Where it was: after the nearest idea before it that the chapter still has.)
     let after = -1;
     for (let j = i - 1; j >= 0 && after < 0; j--) after = concepts.findIndex((x) => x.id === prev.concepts[j].id);
     concepts.splice(after + 1, 0, c);
-    covers[c.id] = mine.map((l) => l.id);
-    carried.ideas.push(c.id);
+    covers[c.id] = here;
+    (mine.length ? carried.ideas : held).push(c.id);
+    if ((prev.mustKnow || []).includes(c.id)) mustKnow.push(c.id);
   });
   carried.lines = [...added];
-  if (!added.size) return { ...m, carried };
+  if (!changed) return { ...m, carried, held };
   const ids = new Set(concepts.map((c) => c.id));
-  const back = new Set(carried.ideas);
+  const back = new Set([...carried.ideas, ...held]);
+  const under = new Set(Object.values(covers).flat());
   return {
     ...m,
     lines,
     covers,
-    concepts: concepts.map((c) => (back.has(c.id) ? { ...c, prereqs: (c.prereqs || []).filter((p) => ids.has(p)) } : c)),
-    mustKnow: [...m.mustKnow, ...carried.ideas.filter((id) => (prev.mustKnow || []).includes(id))],
+    notIdeas: (m.notIdeas || []).filter((id) => !under.has(id)),
+    concepts: concepts.map((c) => (back.has(c.id) ? { ...c, prereqs: (c.prereqs || []).filter((p) => ids.has(p)) } : again.has(c.id) ? { ...c, mustKnow: true } : c)),
+    mustKnow,
     carried,
+    held,
+  };
+}
+
+/**
+ * Whether one of the teacher's lists that is another chapter's now has a line: (title, text) → boolean. Read only
+ * when a line's file went to another chapter, and each file once.
+ */
+function listsHave(code, label, { ws, chapters, tests }) {
+  const seen = new Map();
+  return (title, text) => {
+    if (!seen.has(title)) {
+      const keys = new Set();
+      for (const f of lib.read(code, ws).files.filter((x) => x.text && MUST_KINDS.includes(x.kind) && x.title === title && !chaptersOfFile(x, chapters, tests).includes(label))) {
+        const got = itemsOf(lib.textOf(f, ws), Infinity);
+        for (const s of [...got.items, ...got.off]) keys.add(key(s));
+      }
+      seen.set(title, keys);
+    }
+    return seen.get(title).has(key(text));
   };
 }
 
@@ -860,12 +945,24 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
   if (!validCode(code) || !chapter) return { map: null, skipped: 'nothing' };
   // (Another computer writes this class's maps: the copy it shared, as it is.)
   if (deps.follower()) return { map: readMap(code, chapter, ws), skipped: 'follower' };
-  if (!chapters || !tests) {
-    const info = await deps.classInfo(code).catch(() => ({ chapters: [], tests: [] }));
-    chapters = chapters || info.chapters;
-    tests = tests || info.tests;
-  }
   const prev = readMap(code, chapter, ws);
+  if (!chapters || !tests) {
+    // (The class's chapters decide which lists are this chapter's. When they can't be read, or come back empty for a
+    // chapter that has a map, nothing is built: a map built without them would lose the chapter's lists.)
+    let info = null;
+    try {
+      info = await deps.classInfo(code);
+    } catch (err) {
+      log(`Concept map ${code} ${chapter}: the class's chapters couldn't be read (${String(err?.message || err).slice(0, 120)}); the saved map is kept.`);
+      return { map: prev, skipped: 'class' };
+    }
+    chapters = chapters || info.chapters || [];
+    tests = tests || info.tests || [];
+    if (prev && !chapters.length) {
+      log(`Concept map ${code} ${chapter}: the class's chapters came back empty; the saved map is kept.`);
+      return { map: prev, skipped: 'class' };
+    }
+  }
   const input = inputsFor(code, chapter, { ws, chapters, tests });
   if (prev && !force && prev.version === VERSION && prev.fingerprint === input.fingerprint) return { map: prev, built: false };
   // (A chapter with no list from the teacher and no file with text has nothing to map yet.)
@@ -916,19 +1013,21 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
   if (r.missing.length) log(`Concept map ${code} ${chapter}: ${r.missing.length} line${r.missing.length === 1 ? ' is' : 's are'} still in no idea after the re-ask: ${r.missing.map((c) => `“${c.text}”`).join('; ')}`);
   if (input.cut) log(`Concept map ${code} ${chapter}: ${input.cut} line${input.cut === 1 ? '' : 's'} past Kea's safety bound for one chapter were left out (saved with the map as "cut").`);
   // The merge: every idea and line matched to its old self, so progress and written questions stay with them.
-  // Then what the chapter had from the teacher's lists and the lists no longer have is put back: only added to.
+  // Then every line is put back under the idea it was under, with what the chapter had from the teacher's lists and
+  // the lists no longer have: only added to.
   const at = new Date(now()).toISOString();
-  const m = keepOld(mergeIds([...input.candidates, ...input.maybe], r, prev), prev, { off: input.off, elsewhere: input.listsElsewhere, at });
+  const m = keepOld(mergeIds([...input.candidates, ...input.maybe], r, prev), prev, { off: input.off, elsewhere: input.listsElsewhere, inFile: listsHave(code, chapter, { ws, chapters, tests }), at });
   const nowIds = new Set(m.concepts.map((c) => c.id));
   const hidden = (prev?.concepts || []).filter((c) => !nowIds.has(c.id)).length;
-  // Ideas the chapter had and no longer has (off the test, moved to another chapter, or regrouped: keepOld): hidden,
-  // never deleted. Their questions and the student's answers stay where they are, and an idea that comes back under
+  // Ideas the chapter had and no longer has (off the test, moved to another chapter with their file, or from a test
+  // that no longer has them: keepOld): hidden, never deleted. Their questions and the student's answers stay where they are, and an idea that comes back under
   // its id has them again.
   const dropped = Object.fromEntries(Object.entries(prev?.dropped || {}).filter(([id]) => !nowIds.has(id)));
   for (const c of prev?.concepts || []) if (!nowIds.has(c.id)) dropped[c.id] = { name: c.name, at, mustKnow: (prev.mustKnow || []).includes(c.id), lines: (prev.covers?.[c.id] || []).slice(0, 40) };
-  if (prev) log(`Concept map ${code} ${chapter}: merged with the saved map: ${m.changes.kept} line${m.changes.kept === 1 ? '' : 's'} unchanged, ${m.changes.reworded} reworded, ${m.changes.added} new; ${m.carried.lines.length} line${m.carried.lines.length === 1 ? '' : 's'} the teacher's lists no longer have kept${m.carried.ideas.length ? ` (${m.carried.ideas.length} idea${m.carried.ideas.length === 1 ? '' : 's'} with them)` : ''}; ${hidden} idea${hidden === 1 ? '' : 's'} no longer listed (hidden, progress kept)${Object.keys(m.renamed).length ? `; ${Object.keys(m.renamed).length} matched to an old idea by its lines` : ''}.`);
+  if (prev) log(`Concept map ${code} ${chapter}: merged with the saved map: ${m.changes.kept} line${m.changes.kept === 1 ? '' : 's'} unchanged, ${m.changes.reworded} reworded, ${m.changes.added} new; ${m.carried.lines.length} line${m.carried.lines.length === 1 ? '' : 's'} the teacher's lists no longer have kept${m.carried.ideas.length ? ` (${m.carried.ideas.length} idea${m.carried.ideas.length === 1 ? '' : 's'} with them)` : ''}; ${hidden} idea${hidden === 1 ? '' : 's'} no longer listed (hidden, progress kept)${m.held.length ? `; ${m.held.length} idea${m.held.length === 1 ? '' : 's'} the AI regrouped kept as ${m.held.length === 1 ? 'it was' : 'they were'}` : ''}${Object.keys(m.renamed).length ? `; ${Object.keys(m.renamed).length} matched to an old idea by its lines` : ''}.`);
   if (m.notIdeas.length) log(`Concept map ${code} ${chapter}: ${m.notIdeas.length} line${m.notIdeas.length === 1 ? ' was' : 's were'} sorted as not an idea (headings, labels, other chapters); they are saved with the map.`);
-  r = { ...r, concepts: m.concepts, mustKnow: m.mustKnow, covers: m.covers };
+  const under = new Set(Object.values(m.covers).flat());
+  r = { ...r, concepts: m.concepts, mustKnow: m.mustKnow, covers: m.covers, missing: r.missing.filter((c) => !under.has(m.refs[c.id])) };
   const map = {
     version: VERSION,
     prompt: PROMPT_ID,
@@ -959,7 +1058,7 @@ async function buildNow(code, chapter, { ws, chapters = null, tests = null, forc
   };
   lib.writeJson(mapFile(code, chapter, ws), map);
   log(`Concept map ${code} ${chapter}: ${map.concepts.length} concepts, ${map.mustKnow.length} must-know, from ${input.candidates.length} line${input.candidates.length === 1 ? '' : 's'} and ${Object.keys(message.files).length} file${Object.keys(message.files).length === 1 ? '' : 's'} (${model}${asks > 1 ? ', asked twice' : ''}).`);
-  return { map, built: true, changes: { ...m.changes, dropped: hidden, keptLines: m.carried.lines.length, keptIdeas: m.carried.ideas.length } };
+  return { map, built: true, changes: { ...m.changes, dropped: hidden, keptLines: m.carried.lines.length, keptIdeas: m.carried.ideas.length, heldIdeas: m.held.length } };
 }
 
 // ---------- A chapter whose map can't be written (Kea 0.179) ----------
@@ -1003,9 +1102,17 @@ async function buildChanged(code, { ws = deps.workspace(), chapters = null, test
   if (!deps.online()) return { built: 0, waiting: 0, skipped: 'offline' };
   const cap = Math.max(0, Math.floor(Number(max ?? settings.get('scholar.conceptMapsPerDay', PER_DAY))) || 0);
   if (!chapters || !tests) {
-    const info = await deps.classInfo(code).catch(() => ({ chapters: [], tests: [] }));
-    chapters = chapters || info.chapters;
-    tests = tests || info.tests;
+    // (When the class's chapters can't be read, nothing is built and the saved maps stay: buildNow. `stopped`: the
+    // chapters still wait, so a class being set up is not counted as done.)
+    let info = null;
+    try {
+      info = await deps.classInfo(code);
+    } catch (err) {
+      log(`Concept maps ${code}: the class's chapters couldn't be read (${String(err?.message || err).slice(0, 120)}); the saved maps are kept.`);
+      return { built: 0, waiting: 0, skipped: 'class', stopped: true };
+    }
+    chapters = chapters || info.chapters || [];
+    tests = tests || info.tests || [];
   }
   const today = dayOf(now());
   const saved = lib.readJson(dayFile(ws), null);
@@ -1181,4 +1288,4 @@ async function promptFor({ ws, code, chapter, chapters = null, tests = null, dbF
   };
 }
 
-module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SYSTEM, SCHEMA, COUNT, get, list, ensure, build, buildChanged, fromOutline, inputsFor, userMessage, check, promptFor, conceptId, mapFile, _test: { deps, itemsOf, sectionFor, chaptersOfFile, topicWords, sameTopic, fixMessage, paramsFor, ask, OLD_KIND, dayFile, mergeIds, keepOld, skipFile, chapterId, BUDGET, MAX_TRIES } };
+module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SYSTEM, SCHEMA, COUNT, get, list, ensure, build, buildChanged, fromOutline, inputsFor, userMessage, check, promptFor, conceptId, mapFile, _test: { deps, itemsOf, sectionFor, chaptersOfFile, topicWords, sameTopic, fixMessage, paramsFor, ask, OLD_KIND, dayFile, mergeIds, keepOld, reword, listsHave, skipFile, chapterId, BUDGET, MAX_TRIES } };
