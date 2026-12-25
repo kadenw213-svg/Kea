@@ -1,4 +1,4 @@
-// Worker mode (KEA_WORKER_JOB set): this copy of Kea runs one shared-Claude job for someone else, on the Hub owner's
+// Worker mode (KEA_WORKER_JOB set): this copy of Kea runs one account job for someone else, on the Hub owner's
 // PC, and never touches the class site itself. Every class-site read (Kea's own checks and Claude's tools) goes
 // through the Hub's relay to that person's own Kea, which is signed in with their own password and answers with page
 // text. Their Kea folder on the Hub is reached through the owner console, only while their job runs.
@@ -80,7 +80,7 @@ function syncClient() {
 
 /** The running job as the Hub has it: { job: { kind, course, chapter, detail, target, batchSize }, members }. */
 const jobInfo = async () => (await owner('GET', '')).json();
-/** The course section's shared material (what the shared Claude made for it): list, read, add. */
+/** The course section's shared material (what the Kea account's worker made for it): list, read, add. */
 const courseFiles = async (prefix = '') => (await (await owner('GET', `/course-files?prefix=${encodeURIComponent(prefix)}`)).json()).files;
 const courseFile = async (p) => Buffer.from(await (await owner('GET', `/course-file?path=${encodeURIComponent(p)}`)).arrayBuffer());
 const putCourseFile = async (p, data) => (await owner('PUT', `/course-file?path=${encodeURIComponent(p)}`, { raw: data })).json();

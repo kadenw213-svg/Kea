@@ -106,7 +106,7 @@ const stateFile = () => path.join(profiles.paths().dir, 'devices.json');
 /**
  * Whether this device may take its classes from a primary that isn't itself. Only when the student chose it ("Use
  * these classes", which names the other device), when this device was already part of the sync (Kea remembers the
- * primary it last followed or was: scholar.lastPrimary), or when the primary is Kea's shared Claude running this
+ * primary it last followed or was: scholar.lastPrimary), or when the primary is the Kea account's worker running this
  * student's own job. A Devices folder that just happens to be in the drive under the same profile name is never
  * joined by itself: its classes would replace this computer's.
  */
@@ -304,7 +304,7 @@ async function decide(dir) {
   const p = primaryInfo(dir);
   const hasDb = fs.existsSync(profiles.paths().db);
   if (p?.id === me()) return 'primary';
-  // Kea's shared Claude ran a job as this profile's primary and handed the role back when it finished: the student's
+  // The Kea account's worker ran a job as this profile's primary and handed the role back when it finished: the student's
   // own device (one with the classes) takes it again.
   if (p?.worker && p.released && hasDb && !require('./remote.cjs').active()) return claim(dir), 'primary';
   if (p?.id && !joined(p)) return 'offer';
@@ -891,7 +891,7 @@ function claimHere() {
   const dir = folder();
   if (!dir) throw new Error('No sync folder.');
   fs.mkdirSync(dir, { recursive: true });
-  claim(dir, me(), 'Kea’s shared Claude', { worker: true });
+  claim(dir, me(), 'A job for your Kea account', { worker: true });
 }
 /** Worker mode, at the end of the job: hand the primary role back (the student's own device takes it at its next step). */
 function releaseHere() {

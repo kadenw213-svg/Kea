@@ -2,7 +2,7 @@
 // had "Run AI features on" with a separate model for Claude, another for "another AI", a switch that picked the model
 // per message, and an effort. The older settings become the new ones, so the same AI answers after the update:
 //   assistant.provider  kea → ai.engine kea-account;  plan → claude-code;  api → api;  own → api
-//                       (never set, with "Never fall back to Kea's shared Claude" on from before Kea's own AI: claude-code)
+//                       (never set, with the old "Never fall back" switch on from before Kea's own AI: claude-code)
 //   assistant.model, assistant.funnel   the Claude model: "auto" while Kea picked per message (a Fable choice is kept
 //                       as it is), else the model. Kept for Claude Code; on an API key it is that model on the Claude key
 //   assistant.ownModel  → ai.model when "another AI" ran everything

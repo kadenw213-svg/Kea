@@ -32,6 +32,12 @@
 //                      test/engines/fixtures/setupStandin.cjs): no AI yet, the chat's set-up offer, Claude, the plan
 //                      it needs ("Claude Code needs Claude Pro, $20/month. Set it up?") over the approval card, a
 //                      real click on Approve, paid once at the stand-in shop, and the chat ready on Claude
+//   --own-ai           a short walk of what Kea says where work needs an AI of the person's own, with no AI set up:
+//                      School → Add a class → From your school (the class site linked with no AI, and the offer to
+//                      set an AI up), the chat that offer opens, Make your own class, Settings → AI (and its advanced settings), the AI a
+//                      pipeline's builder can run on, a spreadsheet's Tools menu and a document's selection menu.
+//                      With --account-server, the walk's account is one the owner marked "May use my plan": it signs
+//                      in and Add a class offers the scan through the Kea account.
 //   --engine <id>      the stand-in engine the walk's jobs, pipeline, --chat-edit and --page run on: codex (the default),
 //                      gemini-cli or antigravity. (Claude Code has no stand-in a running Kea can be pointed at, and
 //                      the API and Kea-account engines need a server: test/engines covers those.)
@@ -68,6 +74,7 @@ const ENGINE = opt('engine', 'codex');
 if (!['codex', 'gemini-cli', 'antigravity'].includes(ENGINE)) throw new Error('--engine is codex, gemini-cli or antigravity (the engines with a stand-in program).');
 const PAY = args.includes('--pay') || args.includes('--pay-only');
 const SETUP = args.includes('--setup');
+const OWN_AI = args.includes('--own-ai');
 const name = opt('name', 'walk').replace(/[^\w.-]+/g, '-');
 const out = opt('out') ? outPath(opt('out'), '--out') : keaBuild('walk', name);
 const work = keaBuild('walk', '_work', name);
@@ -133,8 +140,8 @@ const settings = {
   // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
   // (The walk stays on Kea's included AI, which nothing answers for: without this, Kea would move to an AI of the
   // person's own that is ready on this PC, and Claude Code has no stand-in here.)
-  // (--setup: nothing is chosen and nothing is kept, so the chat's first card is the set-up offer.)
-  'ai.keepIncluded': !SETUP,
+  // (--setup and --own-ai: nothing is chosen and nothing is kept, so the chat's first card is the set-up offer.)
+  'ai.keepIncluded': !(SETUP || OWN_AI),
   ...(args.includes('--chat-edit') || args.includes('--page') || PAY ? { 'ai.engine': ENGINE } : {}),
   ...(args.includes('--real-claude') ? { 'ai.engine': 'claude-code', 'ai.effort': 'low' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
@@ -288,7 +295,7 @@ if (!study && opt('profile')) {
 // (--page: a local stand-in site with a class-site page and a sheet-like page, for the chat to work in. Never a real site.)
 const pageSite = args.includes('--page') || PAY ? require('../test/connect/fixtures/fakeService.cjs').start({}) : Promise.resolve(null);
 pageSite.then((site) => {
-  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site && args.includes('--page') ? site.base : '', pay: site && PAY ? site.base : '', payOnly: args.includes('--pay-only'), setup: SETUP, chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
+  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site && args.includes('--page') ? site.base : '', pay: site && PAY ? site.base : '', payOnly: args.includes('--pay-only'), setup: SETUP, ownAi: OWN_AI, chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
   const evalFile = path.join(work, 'eval.js');
   fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -350,7 +357,7 @@ pageSite.then((site) => {
   // (--account-server: the scratch account server is up, with its account made, before Kea starts.)
   let accountServer = null;
   if (opt('account-server')) {
-    accountServer = spawn(process.execPath, [path.join(__dirname, 'walk', 'accountServer.mjs'), path.resolve(opt('account-server')), work], { env: { ...env, NODE_OPTIONS: '' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    accountServer = spawn(process.execPath, [path.join(__dirname, 'walk', 'accountServer.mjs'), path.resolve(opt('account-server')), work], { env: { ...env, NODE_OPTIONS: '', WALK_MARKED: OWN_AI ? '1' : '' }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     accountServer.stdout.on('data', (d) => (log.write(d), process.stdout.write(d)));
     accountServer.stderr.on('data', (d) => log.write(d));
     const file = path.join(work, 'account.json');

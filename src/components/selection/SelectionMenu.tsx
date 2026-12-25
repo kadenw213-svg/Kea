@@ -1,5 +1,5 @@
 // The small menu above highlighted text (documents) or a highlighted range of cells (spreadsheets): Copy, Cut, Paste,
-// a few formatting buttons, and Ask Claude, which opens the Claude sidebar with the highlight attached as a chip.
+// a few formatting buttons, and Ask the AI, which opens the chat with the highlight attached as a chip.
 // It shows a moment after the mouse is released (Settings → Documents, 0.35 s by default), sits just above the
 // highlight (below it when there's no room), and goes away as soon as the person types, clicks elsewhere or scrolls.
 // The normal right-click menu is unchanged.
@@ -84,8 +84,8 @@ export function SelectionMenu({ rect, actions, onAsk, onClose }: { rect: SelRect
       <span className="selm-sep" />
       {actions.filter((a) => !['copy', 'cut', 'paste'].includes(a.id)).map(btn)}
       <span className="selm-sep" />
-      <button className="selm-btn selm-ai" title="Ask Claude about this (Ctrl+Shift+A)" onMouseDown={(e) => e.preventDefault()} onClick={() => (onAsk(), onClose())}>
-        <Sparkles size={14} /> Ask Claude
+      <button className="selm-btn selm-ai" title="Ask the AI about this (Ctrl+Shift+A)" onMouseDown={(e) => e.preventDefault()} onClick={() => (onAsk(), onClose())}>
+        <Sparkles size={14} /> Ask the AI
       </button>
     </div>,
     document.body

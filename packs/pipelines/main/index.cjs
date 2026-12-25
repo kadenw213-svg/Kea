@@ -215,17 +215,22 @@ function chatProject(chat) {
 }
 /** The AI that builds what a pipeline needs (Settings → Pipelines); not set: the AI the person chose in Kea. */
 function builder() {
-  const engine = String(api.settings.get('pipelines.builder', '') || '');
+  // (An older setting naming Kea's included AI means the AI chosen in Kea: folder.cjs engineOf.)
+  const engine = F.engineOf(api.settings.get('pipelines.builder', '') || '');
   const chosen = api.engineChoice.chosen();
   return F.ENGINES.includes(engine) && engine ? { engine, model: String(api.settings.get('pipelines.builderModel', '') || '') } : { engine: chosen.engine, model: chosen.model || '' };
 }
 
-/** Every step names its AI: one left open gets the AI the person has chosen in Kea now, written into the description. */
+/**
+ * Every step names its AI: one left open gets the AI the person has chosen in Kea now, written into the description.
+ * (With no AI of their own chosen yet it stays open, and runs on whichever they set up.)
+ */
 function named(d) {
   if (!Array.isArray(d.steps)) return d;
   const c = api.engineChoice.chosen();
+  if (!F.ENGINES.includes(c.engine)) return d;
   for (const s of d.steps) {
-    if (s && typeof s === 'object' && !s.engine) {
+    if (s && typeof s === 'object' && !F.engineOf(s.engine)) {
       s.engine = c.engine;
       if (!s.model) s.model = c.model || '';
     }

@@ -7,7 +7,8 @@ import { ReactNode, useEffect, useMemo, useState } from 'react';
 import MarkdownIt from 'markdown-it';
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, FlaskConical, Link2, Lock, Monitor, NotebookPen, RefreshCw, Search, Target, Upload } from 'lucide-react';
 import { api, Guide, ScholarItem } from '../../../src/core/packs/api/app';
-import { signInWithGoogle, useHubStatus } from '../../../src/core/account/hubStore';
+import { accountScans, useHubStatus } from '../../../src/core/account/hubStore';
+import { openAiSetup } from '../../../src/core/packs/api/nav';
 import { useSetting } from '../../../src/core/packs/api/settings';
 import { TESTS, willGuide } from './itemRules';
 import { Fold, useFoldPlace } from '../../../src/components/Fold';
@@ -544,7 +545,7 @@ export function OriginalWording({ text, open: startOpen }: { text: string; open?
 export function AssignmentGuide({ it, raw, onOpen, onItem, compact, checksOn = true }: { it: ScholarItem; raw: string; onOpen(url: string): void; onItem?(id: string): void; compact?: boolean; checksOn?: boolean }) {
   const guides = useGuides();
   const hub = useHubStatus();
-  const ownPlan = useSetting<string>('ai.engine') === 'claude-code';
+  const noAi = (useSetting<string>('ai.engine') || 'kea-account') === 'kea-account';
   const g = guides?.[it.id];
   if (g) return <GuideView it={it} g={g} onOpen={onOpen} onItem={onItem} compact={compact} />;
   // (Promised only when a daily check will really write one: checks are running, and it's work Kea writes guides for.)
@@ -552,14 +553,14 @@ export function AssignmentGuide({ it, raw, onOpen, onItem, compact, checksOn = t
   return (
     <section className="gd">
       <div className="tb-h">What to do</div>
-      {/* (Signed out, and not on their own Claude plan, no check writes one: say what does. 2026-12-13 review.) */}
-      {hub && !hub.signedIn && !ownPlan ? (
+      {/* (With no AI of their own, no check writes one: say what does. 2026-12-13 review.) */}
+      {hub && noAi && !accountScans(hub) ? (
         <p className="muted gd-pending">
-          Step-by-step guides come with a Kea account (free).{' '}
-          <button className="link-btn" onClick={() => void signInWithGoogle()}>
-            Sign in
+          Kea needs an AI of your own for a step-by-step guide. Set one up now?{' '}
+          <button className="link-btn" onClick={() => openAiSetup()}>
+            Set one up
           </button>{' '}
-          and Kea writes one for this with its next daily check. Until then, the class site’s wording is below.
+          Until then, the class site’s wording is below.
         </p>
       ) : (
         <p className="muted gd-pending">Kea writes a step-by-step guide for this with its next daily check. Until then, the class site’s wording is below.</p>

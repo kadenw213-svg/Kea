@@ -6,8 +6,7 @@ const AI = [
   { value: 'codex', label: 'Codex' },
   { value: 'gemini-cli', label: 'Gemini' },
   { value: 'antigravity', label: 'Antigravity' },
-  { value: 'api', label: 'Your API key' },
-  { value: 'kea-account', label: 'Kea account' }
+  { value: 'api', label: 'Your API key' }
 ];
 
 export const pipelines: Section = {

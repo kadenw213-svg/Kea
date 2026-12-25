@@ -46,6 +46,29 @@ export function ClaudeReconnect() {
 }
 
 /**
+ * Linking a class site with no AI: its address, then one Connect (School's class-site connector, main/sync/link.cjs).
+ * Kea saves the address, signs in through the class-site window and the class sync reads the classes. `target`: which
+ * class site this links (another school's, from Add a class); the first one when left out.
+ */
+export function LinkClassSite({ target, onDone }: { target?: string; onDone?(): void }) {
+  const [home, setHome] = useState('');
+  useEffect(() => {
+    api.scholar
+      .school(target)
+      .then((s) => s.home && setHome(s.home))
+      .catch(() => {});
+  }, []);
+  return (
+    <div className="setup" data-testid="link-class-site">
+      <div className="setup-row">
+        <input className="input" value={home} aria-label="Your class site’s address" placeholder="https://yourschool.edu/d2l/home" onChange={(e) => setHome(e.target.value)} data-testid="class-site-address" />
+      </div>
+      <ConnectRun input={{ connector: 'class-site', address: home.trim(), label: 'your class site', ...(target ? { profile: target } : {}) }} label="your class site" onDone={() => onDone?.()} />
+    </div>
+  );
+}
+
+/**
  * Connecting a school: Claude Code (the user's own Claude account), the scan engine (Python, through uv), the class
  * site with Kea's sign-in, then a test and the first scan. Each piece says what it is and why it's needed. `target`:
  * which class site this sets up (another school's, from Add a class); the first one when left out.
@@ -186,7 +209,7 @@ export function SetupWizard({ onDone, target }: { onDone?(): void; target?: stri
         </label>
         <p className="muted">
           You sign in yourself, in a Kea window. With this on, Kea saves that login on this computer, encrypted by Windows, and uses it when your class site asks
-          again, the way a password manager does. Claude never sees it.
+          again, the way a password manager does. The AI never sees it.
         </p>
         {school.remembers && (
           <div className="setup-ok">
@@ -204,7 +227,7 @@ export function SetupWizard({ onDone, target }: { onDone?(): void; target?: stri
 
       <Step done={!!probe && all} busy={busy === 'probe'} icon={<Play size={16} />} title="Check and scan">
         <p>
-          A quick test that everything talks to each other, then your first scan. <b>Scans use your Claude plan's usage</b>: a first scan of all your classes is the
+          A quick test that everything talks to each other, then your first scan. <b>{ownAi ? 'Scans use your AI’s usage' : 'Scans use your Claude plan’s usage'}</b>: a first scan of all your classes is the
           biggest (it reads everything once); daily checks are small.
         </p>
         <div className="setup-row">

@@ -304,7 +304,7 @@ async function ask(messages, { feature = FEATURE, conv, reason = null, job = 'le
     // (Kea's own AI is counted by the account server itself; the person's own key is counted here.)
     if (route !== 'kea') tally(usage, { route: 'api', ms: Date.now() - started, stop: msg.stop_reason || 'success' });
     if (msg.stop_reason === 'max_tokens') return { error: 'That lesson was cut short. Try again.', code: 'cut', usage, model };
-    if (msg.stop_reason === 'refusal') return { error: 'Kea’s AI declined to write this lesson.', code: 'refusal', usage, model };
+    if (msg.stop_reason === 'refusal') return { error: 'The AI declined to write this lesson.', code: 'refusal', usage, model };
     const said2 = (msg.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
     if (!format) return said2.trim() ? { text: said2, model, usage, cached } : { error: NOT_WRITTEN, code: 'unreadable', usage, model };
     const json = jsonOf(said2);

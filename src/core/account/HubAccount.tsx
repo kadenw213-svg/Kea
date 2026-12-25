@@ -1,8 +1,7 @@
-import { useClaudeRoute } from './aiChoiceUi';
 import { openSettings, useSetting } from '../settings';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
-import { api, HubConsent, HubNotification, HubNotifications, HubQuestionChapter, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
+import { api, HubConsent, HubNotification, HubNotifications, HubResult, HubScanJob, HubSectionRequest, HubServing, HubStatus, HubTerms, HubTermsChanges, KeaSignInProvider, TermsSection } from '../../lib/api';
 import { toast, ask } from '../../store';
 import { formatBytes } from '../../lib/util';
 import { goPlaceOn } from '../shell/nav';
@@ -11,7 +10,6 @@ import { useKeaCloud, watchKeaCloud } from './keaCloud';
 import { PHONE_HINT, SHARE_DEFAULTS, oneStepAgreement, profileSave, savedText, showPhone } from './profile';
 import { SIGN_IN_WAITS, hubStatusNow, loadLocal, openAccount, refreshHub, refreshNotifications, run, setHubNotifications, setHubStatus, signInWaits, useHubNotifications, useHubStatus } from './hubStore';
 import { NeedsOnline } from './NeedsOnline';
-import { OwnClaudeSwitch, useOwnClaudeOnly } from './OwnClaude';
 import { SignInSecurity, YourData } from './Security';
 import { watchPairLinks } from './PhonePair';
 import { ProfileHead, VerifiedBadge, useAccount } from './Account';
@@ -462,7 +460,7 @@ export function HubPanel() {
         <UpdateRequired />
       {needsAge && (
         <div className="acct-card">
-          <h3 className="hub-title">Before you use Kea’s AI</h3>
+          <h3 className="hub-title">Before Kea’s included AI sets things up</h3>
           <ParentSignOff status={status} />
         </div>
       )}
@@ -1016,11 +1014,12 @@ export function MovedNotice() {
 }
 
 /**
- * No Claude account? Kea's shared Claude (run by Kea's creator, free, limited and queued) can set up your classes.
- * Only the class site's address goes to the Kea account server, never the login: while the scan runs it browses the class
- * site through this Kea, which has to stay open.
+ * A class scan through the Kea account (queued, run by the Kea owner's computer), shown only on an account that has
+ * it: the owner's, and the accounts the owner marked (hubStore.ts accountScans). Everyone else's class scans run on
+ * an AI of their own. Only the class site's address goes to the Kea account server, never the login: while the scan
+ * runs it browses the class site through this Kea, which has to stay open.
  */
-export function SharedClaude() {
+export function AccountScan() {
   const status = useHubStatus();
   const [home, setHome] = useState('');
   const [site, setSite] = useState<{ home: string; signedIn: boolean } | null>(null);
@@ -1044,21 +1043,13 @@ export function SharedClaude() {
   }, []);
   const open = jobs.find((j) => j.kind !== 'more_questions' && (j.status === 'queued' || j.status === 'running'));
   const last = jobs.find((j) => j.kind !== 'more_questions' && (j.status === 'done' || j.status === 'failed'));
-  // "Use my own Claude": Kea's shared Claude is never asked (the switch says why, right here).
-  const ownOnlySetting = useOwnClaudeOnly();
-  const provider = useClaudeRoute();
-  // (Only on their own Claude plan can "never fall back" turn the Kea account's scans off.)
-  const ownOnly = ownOnlySetting && provider === 'plan';
   return (
     <div className="hub-shared">
       <h3 className="hub-title">Scan your classes with your Kea account</h3>
       <p className="muted acct-note">
-        Included with your Kea account: one full scan per class each term and a light check at most once a day. Your school password never leaves this computer: the scan reads your class site through this Kea, so keep Kea open while it runs.
+        One full scan per class each term and a light check at most once a day. Your school password never leaves this computer: the scan reads your class site through this Kea, so keep Kea open while it runs.
       </p>
-      {provider === 'plan' && <OwnClaudeSwitch />}
-      {ownOnly ? (
-        <p className="muted acct-note">Kea uses only your own Claude. Turn the switch off to use Kea’s shared Claude.</p>
-      ) : !status?.signedIn || !status.reachable ? (
+      {!status?.signedIn || !status.reachable ? (
         <NeedsOnline what="Scanning with your Kea account" />
       ) : !status.me ? null : status.me.account.birthYear == null || status.me.account.parentSignOff === 'needed' || status.me.account.parentSignOff === 'pending' ? (
         <ParentSignOff status={status} />
@@ -1108,9 +1099,6 @@ export function SharedClaude() {
         </div>
       )}
       {status?.signedIn && <SectionRequests />}
-      {!ownOnly && status?.signedIn && status.me && status.me.account.birthYear != null && (status.me.account.parentSignOff === 'approved' || status.me.account.parentSignOff === 'not_needed') && (
-        <MoreQuestions jobs={jobs} onAsked={load} />
-      )}
     </div>
   );
 }
@@ -1178,7 +1166,7 @@ function ParentSignOff({ status }: { status: HubStatus }) {
   if (a.birthYear == null)
     return (
       <div className="acct-form">
-        <p className="muted acct-note">Kea’s AI asks for the year you were born, once. Under 18, a parent or guardian signs off before it works for you.</p>
+        <p className="muted acct-note">Kea’s included AI, which sets things up for you, asks for the year you were born, once. Under 18, a parent or guardian signs off before it works for you.</p>
         <label>
           <span>Year you were born</span>
           <input value={year} onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder={String(thisYear - 20)} />
@@ -1204,7 +1192,7 @@ function ParentSignOff({ status }: { status: HubStatus }) {
   const to = consent?.parentEmail || a.parentEmail;
   return (
     <div className="acct-form">
-      <p className="hub-warn">You’re under 18, so a parent or guardian signs off before Kea’s AI works for you. Everything else in Kea works without it.</p>
+      <p className="hub-warn">You’re under 18, so a parent or guardian signs off before Kea’s included AI sets things up for you. Everything else in Kea works without it.</p>
       <label>
         <span>Your parent’s or guardian’s email</span>
         <input value={parentEmail} onChange={(e) => setParentEmail(e.target.value)} type="email" placeholder="the email they sign in to Google with" />
@@ -1240,7 +1228,7 @@ function ParentSignOff({ status }: { status: HubStatus }) {
                 const r = await api.hub.consentGoogle();
                 setBusy(false);
                 if (r.ok) {
-                  toast('Signed off. Kea’s AI works for you now.', 'success');
+                  toast('Signed off. Kea’s included AI can set things up for you now.', 'success');
                   refreshHub();
                 } else toast(r.error, 'error');
               }}
@@ -1264,91 +1252,6 @@ function ParentSignOff({ status }: { status: HubStatus }) {
         </>
       )}
       {!pending && consent?.requests?.[0]?.status === 'declined' && <p className="muted acct-note">Your last request was declined.</p>}
-    </div>
-  );
-}
-
-/** One batch of new practice questions (25) for a chapter, from Kea's shared Claude. Never a rewrite. */
-function MoreQuestions({ jobs, onAsked }: { jobs: HubScanJob[]; onAsked(): void }) {
-  const [chapters, setChapters] = useState<HubQuestionChapter[] | null>(null);
-  const [pick, setPick] = useState('');
-  const [busy, setBusy] = useState(false);
-  // The course section someone else started: waiting to be let in, or a section code typed in.
-  const [gate, setGate] = useState<{ status: 'pending' | 'declined'; message: string } | null>(null);
-  const [joinCode, setJoinCode] = useState('');
-  useEffect(() => {
-    api.hub.questionChapters().then((r) => setChapters(r.ok ? r.value : []));
-  }, []);
-  const waiting = jobs.filter((j) => j.kind === 'more_questions' && (j.status === 'queued' || j.status === 'running'));
-  const lastDone = jobs.find((j) => j.kind === 'more_questions' && (j.status === 'done' || j.status === 'failed'));
-  if (chapters && !chapters.length) return null;
-  const chosen = chapters?.find((c) => `${c.courseId}|${c.label}` === pick) || null;
-  return (
-    <div className="acct-form">
-      <h3 className="hub-title">Ran out of practice questions?</h3>
-      <p className="muted acct-note">Ask for 25 new questions on one chapter; the next 25 come once you’ve answered 20. They’re different from the ones you have, classmates who ask for the same chapter get them too, and they show up in Study after a sync.</p>
-      {waiting.map((j) => (
-        <p key={j.id} className="hub-warn">
-          {j.chapter}: {j.status === 'running' ? 'being written now.' : `in line${j.position != null ? `, about ${Math.max(1, j.etaMinutes ?? 0)} min` : ''}.`}
-        </p>
-      ))}
-      {lastDone && <p className="muted acct-note">Last batch ({lastDone.chapter}): {lastDone.status === 'done' ? lastDone.note || 'done' : `didn’t finish (${lastDone.note || 'unknown reason'})`}.</p>}
-      <label>
-        <span>Chapter</span>
-        <select value={pick} onChange={(e) => setPick(e.target.value)} disabled={!chapters}>
-          <option value="">{chapters ? 'Choose a chapter' : 'Loading…'}</option>
-          {(chapters || []).map((c) => (
-            <option key={`${c.courseId}|${c.label}`} value={`${c.courseId}|${c.label}`}>
-              {c.code} · {c.label}
-              {c.test ? ` (test ${c.test})` : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="acct-actions">
-        <button
-          className="btn primary"
-          disabled={busy || !chosen}
-          onClick={async () => {
-            setBusy(true);
-            const r = await api.hub.requestQuestions({ courseId: chosen!.courseId, chapter: chosen!.label, ...(joinCode.trim() ? { joinCode: joinCode.trim() } : {}) });
-            setBusy(false);
-            if (r.ok && (r.value.status === 'pending' || r.value.status === 'declined')) setGate({ status: r.value.status, message: r.value.message || '' });
-            else if (r.ok) {
-              setGate(null);
-              setJoinCode('');
-              toast(r.value.status === 'queued' ? 'Asked for 25 more. They arrive with a sync once they’re written.' : r.value.message || 'Done.', 'success');
-            } else toast(r.error, 'error');
-            onAsked();
-          }}
-        >
-          Ask for 25 more questions
-        </button>
-        {chosen && (
-          <button
-            className="btn"
-            title="For classmates: with it they get into this course section without waiting for you to let them in"
-            onClick={async () => {
-              const r = await api.hub.sectionCode({ courseId: chosen.courseId });
-              if (!r.ok) return toast(r.status === 404 ? 'You’re not in this course section on Kea yet. Ask for questions first.' : r.error, 'error');
-              await navigator.clipboard.writeText(r.value.code).catch(() => {});
-              toast(`Section code ${r.value.code} copied. Share it only with classmates.`, 'success');
-            }}
-          >
-            Copy the section code
-          </button>
-        )}
-      </div>
-      {gate && (
-        <>
-          <p className="hub-warn">{gate.message || 'Someone in this course section has to let you in first.'}</p>
-          <label>
-            <span>Section code from a classmate (optional)</span>
-            <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="10 letters and numbers" maxLength={20} />
-          </label>
-          <p className="muted acct-note">With the code, ask again and you’re in at once. Without it, ask again once someone lets you in.</p>
-        </>
-      )}
     </div>
   );
 }

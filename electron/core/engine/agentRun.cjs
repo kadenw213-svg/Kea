@@ -1,4 +1,4 @@
-// A shared-Claude job's run on the owner's API credits: the same run runner.cjs starts with the claude command, through
+// An account job's run on the owner's API credits: the same run runner.cjs starts with the claude command, through
 // the Claude Agent SDK with the owner's API key instead (backend.cjs). Only in a worker copy, only for a job the account
 // server handed out on API credits.
 //

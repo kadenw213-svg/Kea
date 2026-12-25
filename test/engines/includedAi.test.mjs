@@ -42,7 +42,9 @@ test('the offer to set an AI up shows for what a person asked for, never for wha
   // The window: one question, and "Set one up" opens the chat, whose first card does it.
   const ui = read('src/core/chat/AiSetup.tsx');
   assert.match(ui, /api\.aiEngine\.onNeedsSetup\(/);
-  assert.match(ui, /if \(choice === 'yes'\) setAssistantOpen\(true\);/);
+  assert.match(ui, /if \(choice === 'yes'\) openAiSetup\(\);/);
+  // (Beside a file, the chat next to it; from a place such as School, which has no chat of its own, the new-chat page.)
+  assert.match(read('src/core/shell/nav.ts'), /if \(t && !NOT_A_FILE\.has\(t\.kind\)\) setAssistantOpen\(true, t\.id\);\s+else showHome\(\);/);
   assert.match(read('electron/core/engine/adapter.cjs'), /Date\.now\(\) - offered < 10 \* 60_000/);
 });
 

@@ -1,4 +1,4 @@
-// Cloud features (Kea cloud, hosted classes and organizations, Kea's shared Claude, Work) while there's no account
+// Cloud features (Kea cloud, hosted classes and organizations, the Kea account's worker, Work) while there's no account
 // online: a calm "Needs your Kea account" in their place, with the one thing to do about it. Never an error.
 //   no account, or one not signed in online: "Sign in with Google to use this.";
 //   the Kea account server not answering: "Can't reach the Kea account server right now." (Kea tries again by itself).

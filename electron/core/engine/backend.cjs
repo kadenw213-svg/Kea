@@ -1,4 +1,4 @@
-// Where Kea's shared Claude runs a job on the Kea owner's PC (the owner's decision, sent with each job by the account
+// Where the Kea account's worker runs a job on the Kea owner's PC (the owner's decision, sent with each job by the account
 // server; never shown to the person who asked):
 //
 //   api    the owner's Claude API credits, with the owner's API key. Teach lessons: one streamed Messages API call
@@ -11,7 +11,7 @@
 //
 // A job from an account server that doesn't send a backend (an older one) runs on the plan. A job this PC can't run on
 // its backend (API credits only, with no API key set) is refused with the reason, for the owner; the person only hears
-// that the shared Claude isn't available right now. It is never quietly run on the other one.
+// that the Kea account's worker isn't available right now. It is never quietly run on the other one.
 //
 // The key: the owner's, kept by KeaC's desktop app on this PC (encrypted with Windows), and asked for over the owner
 // console on 127.0.0.1 for each running job that may use it. It is held in memory for that job only, sent only to the
@@ -21,7 +21,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 
 /** What a worker can run, told to the account server when it asks for a job. */
 const BACKENDS = ['api', 'plan'];
-const NO_KEY = 'This job runs on API credits only, and no Claude API key is set in KeaC (Settings → Shared Claude).';
+const NO_KEY = 'This job runs on API credits only, and no Claude API key is set in KeaC (Settings → Included AI and jobs).';
 
 /**
  * How to run a job: { run: 'api' | 'plan', auto } or { refuse: reason }.

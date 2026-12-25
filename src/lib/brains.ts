@@ -3,8 +3,9 @@
 // each task". Pure (no stores), so the tests load it; the window fills in what's connected (BrainEnv) from lib/ownAi.ts.
 //
 // A step's brain is one string (its "model" setting, as before):
-//   - "default": Settings → Pipelines → Model for AI steps;
-//   - "kea": Kea's AI (the Kea account; Kea picks the Claude model);
+//   - "default": the person's main AI (Settings → AI), unless "Which AI does what" names another for the task;
+//   - "kea": an older choice, from when Kea's own AI ran steps. It is read as "default": the person's main AI.
+//     (Kea's included AI only sets things up now; it is not a choice: electron/core/engine/includedAi.cjs.)
 //   - "plan:<claude model>": the person's own Claude plan ("plan:claude-opus-5-5");
 //   - "<claude model>": Claude on the person's usual AI route (older pipelines, and the Claude API key);
 //   - "own:<connection id or provider>:<model>": one of their own connections ("own:3f9a…:gpt-6.2-sol"). A provider in
@@ -16,9 +17,12 @@
 //   - "local:<key>": a model Kea downloads to this PC ("local:llm/light").
 //
 // Owner, same day: "i want some stuff to use claude and some to use gpt etc ... claude should be able to do everything it
-// shouldnt be a capability issue, i just want the customizability." So Claude (the person's usual route: Kea's AI, or
-// their Claude plan or key) is the default for every task and nothing nudges anyone to switch. The choice is set in
-// places: per kind of task ("Which AI does what", Settings → Pipelines), per pipeline (its settings), or per step.
+// shouldnt be a capability issue, i just want the customizability." So the person's main AI (Settings → AI) is the
+// default for every task and nothing nudges anyone to switch. The choice is set in places: per kind of task ("Which
+// AI does what", Settings → Pipelines), per pipeline (its settings), or per step.
+//
+// 'kea' as a route (Via, BrainEnv.usual) means no AI of the person's own is chosen yet: nothing runs there but the
+// Kea owner's own account, and everyone else is asked to set an AI up.
 
 export type Via = 'kea' | 'api' | 'plan' | 'own' | 'local';
 export type Need = 'strong' | 'cheap' | 'video';
@@ -104,22 +108,24 @@ export function factsOf(model: string, type: ConnType = 'anthropic', local = fal
     ...(local ? { free: true } : {})
   };
 }
-/** Kea's AI: Claude, Kea picks the model (Sonnet, Opus for the heaviest jobs), within the account's free allowance. */
-export const KEA_FACTS: ModelFacts = { vision: true, video: false, audio: false, tools: true, cheap: false, strong: true, good: ['writing', 'reasoning'], price: null };
+/** No AI to describe (none set up yet, or one Kea doesn't know): nothing is claimed about it. */
+export const NO_FACTS: ModelFacts = { vision: false, video: false, audio: false, tools: true, cheap: false, strong: false, good: [], price: null };
+/** What the picker says, and offers, while the person has no AI of their own (the words of includedAi.cjs OWN_AI_WORDS). */
+export const NEEDS_OWN_AI = 'Kea needs an AI of your own for this.';
 /** A model Kea downloads to this PC: small, free, text only, no tools. */
 export const LOCAL_FACTS: ModelFacts = { vision: false, video: false, audio: false, tools: false, cheap: true, strong: false, good: [], price: { in: 0, out: 0 }, free: true };
 
 // ---------- Brain ids ----------
 export interface ParsedBrain {
-  kind: 'default' | 'kea' | 'plan' | 'claude' | 'own' | 'local' | 'unknown';
+  kind: 'default' | 'plan' | 'claude' | 'own' | 'local' | 'unknown';
   model?: string;
   /** own: the connection id or provider id. */
   conn?: string;
 }
 export function parseBrain(raw: unknown): ParsedBrain {
   const s = String(raw ?? '').trim();
-  if (!s || s === 'default' || s === 'auto') return { kind: 'default' };
-  if (s === 'kea') return { kind: 'kea' };
+  // ("kea": saved while Kea's own AI was a choice. It means the person's main AI now.)
+  if (!s || s === 'default' || s === 'auto' || s === 'kea') return { kind: 'default' };
   if (s.startsWith('plan:')) return { kind: 'plan', model: s.slice(5) || 'claude-opus-5-5' };
   if (s.startsWith('own:')) {
     const rest = s.slice(4);
@@ -131,19 +137,18 @@ export function parseBrain(raw: unknown): ParsedBrain {
   if (/^claude-/.test(s)) return { kind: 'claude', model: s };
   return { kind: 'unknown', model: s };
 }
-/** Where a brain's requests go. `usual`: the person's AI route (Settings → AI: Kea's AI, their key or their plan). */
+/** Where a brain's requests go. `usual`: the person's AI route (Settings → AI: their plan, their key, another AI, or 'kea': none yet). */
 export function routeOfBrain(raw: unknown, usual: 'kea' | 'api' | 'plan' | 'own', ownMain = ''): { via: Via; model: string } {
   const b = parseBrain(raw);
   // (Kea 0.186: with another AI running everything, "Default" and a Claude model name mean that AI: no Claude here.)
-  if (usual === 'own' && (b.kind === 'default' || b.kind === 'claude' || b.kind === 'kea') && ownMain) return { via: 'own', model: ownMain };
-  if (b.kind === 'kea') return { via: 'kea', model: 'default' };
+  if (usual === 'own' && (b.kind === 'default' || b.kind === 'claude') && ownMain) return { via: 'own', model: ownMain };
   if (b.kind === 'plan') return { via: 'plan', model: b.model! };
   if (b.kind === 'own') return { via: 'own', model: String(raw) };
   if (b.kind === 'local') return { via: 'local', model: String(raw) };
   if (b.kind === 'claude') return { via: usual, model: b.model! };
   return { via: usual, model: 'default' };
 }
-/** Whether a brain is Claude (Kea's AI, a plan, the API key, or an Anthropic connection): web search needs it. */
+/** Whether a brain is Claude (a plan, the API key, or an Anthropic connection): Claude's own web search works on it. */
 export function isClaudeBrain(raw: unknown, env?: Pick<BrainEnv, 'connections'>): boolean {
   const b = parseBrain(raw);
   if (b.kind === 'own') {
@@ -189,7 +194,7 @@ export function findConnIn<T extends { id: string; provider: string; name?: stri
 }
 /**
  * A brain in the PC-independent form: an own choice naming one of this PC's connections by id becomes
- * "own:<provider>[@name]:<model>". Anything else (Claude, Kea's AI, local models, choices already portable, ids of
+ * "own:<provider>[@name]:<model>". Anything else (Claude, local models, choices already portable, ids of
  * connections not here) is left as it is.
  */
 export function portableBrain(raw: unknown, conns: { id: string; provider: string; name?: string; providerLabel?: string }[]): string {
@@ -216,11 +221,12 @@ export interface BrainConn {
   models: { id: string; label: string }[];
 }
 export interface BrainEnv {
-  /** Settings → AI's route right now. */
+  /** Settings → AI's route right now ('kea': no AI of the person's own is chosen yet). */
   usual: 'kea' | 'api' | 'plan' | 'own';
+  /** The main AI's name when it is a program on this PC ("Claude", "Codex", "Gemini", "Antigravity"). */
+  usualName?: string;
   /** The AI that runs everything when `usual` is 'own' (Kea 0.186). */
   ownMain?: string;
-  signedIn: boolean;
   /** Signed in to Claude on this PC (Claude Code). */
   planReady: boolean;
   /** The plan path isn't switched off from the Kea account server. */
@@ -233,7 +239,7 @@ export interface BrainEnv {
   locals: { key: string; label: string }[];
   /** Settings → Pipelines' "All AI steps" (the older single default), for "Default". */
   pipelineDefault: string;
-  /** "Which AI does what" (Settings → Pipelines): a brain per kind of task ('default' or missing: Claude). */
+  /** "Which AI does what" (Settings → Pipelines): a brain per kind of task ('default' or missing: the main AI). */
   kinds?: Record<string, string>;
   /** The open pipeline's own per-kind choices (its settings), over the ones in Settings. */
   flowKinds?: Record<string, string>;
@@ -272,7 +278,7 @@ export function builderUses(raw: unknown): boolean {
 const isSet = (v: unknown) => !!v && parseBrain(v).kind !== 'default';
 /**
  * The brain "Default" means for a kind of task: the pipeline's own choice, else Settings' choice for the kind, else
- * Settings' "All AI steps", else 'default' (Claude on the person's usual route).
+ * Settings' "All AI steps", else 'default' (the person's main AI).
  */
 export function kindDefault(kind: string | undefined, o: { flowKinds?: Record<string, string>; kinds?: Record<string, string>; all?: string }): string {
   if (kind && isSet(o.flowKinds?.[kind])) return String(o.flowKinds![kind]);
@@ -280,10 +286,20 @@ export function kindDefault(kind: string | undefined, o: { flowKinds?: Record<st
   if (isSet(o.all)) return String(o.all);
   return 'default';
 }
+/** The main AI in a few words: its name when Kea knows it, else "your main AI". */
+export function mainName(env: Pick<BrainEnv, 'usual' | 'usualName' | 'ownMain' | 'connections'>): string {
+  if (env.usual === 'kea') return 'your main AI';
+  if (env.usual === 'api') return 'Claude';
+  if (env.usual === 'own' && env.ownMain) {
+    const b = parseBrain(env.ownMain);
+    return b.kind === 'own' && b.model ? b.model : 'your main AI';
+  }
+  return env.usualName || 'your main AI';
+}
 /** A brain's short name for "Default (Writing → Claude)". */
 export function shortName(raw: unknown, env: BrainEnv): string {
   const b = parseBrain(raw);
-  if (b.kind === 'default' || b.kind === 'kea') return 'Claude';
+  if (b.kind === 'default') return mainName(env);
   if (b.kind === 'plan') return `Claude ${claudeLabel(b.model!)} (your plan)`;
   if (b.kind === 'claude') return `Claude ${claudeLabel(b.model!)}`;
   if (b.kind === 'local') return env.locals.find((x) => x.key === b.model)?.label || String(b.model);
@@ -298,7 +314,7 @@ export interface StepNeeds {
   tools: boolean;
   webSearch: boolean;
 }
-/** What a step asks of its AI (Claude does all of it). */
+/** What a step asks of its AI. */
 export function stepNeeds(type: string | undefined, _config: Record<string, any> = {}): StepNeeds {
   return { tools: type === 'ai' || type === 'webagent', webSearch: type === 'search' };
 }
@@ -325,9 +341,8 @@ export function runTokens(type?: string): { in: number; out: number } {
   if (type === 'compare') return { in: 12000, out: 1600 };
   return { in: 3000, out: 700 };
 }
-/** "about $0.05 a run", "Free", "Included", "On your plan", or "" when the price isn't known. */
+/** "about $0.05 a run", "Free", "On your plan", or "" when the price isn't known. */
 export function priceText(f: ModelFacts, type?: string, via?: Via): string {
-  if (via === 'kea') return 'Included with your Kea account';
   if (via === 'plan') return 'On your Claude plan';
   if (f.free) return 'Free';
   if (!f.price) return '';
@@ -339,7 +354,7 @@ export function priceText(f: ModelFacts, type?: string, via?: Via): string {
 export interface BrainOption {
   id: string;
   label: string;
-  /** The connection or route it's on ("My OpenAI", "Kea’s AI"). */
+  /** The connection or route it's on ("My OpenAI", "Your Claude plan"). */
   sub: string;
   via: Via;
   facts: ModelFacts;
@@ -369,7 +384,6 @@ export function brainGroups(env: BrainEnv, stepType?: string, config: Record<str
   const needs = stepNeeds(stepType, config);
   const opt = (id: string, label: string, sub: string, via: Via, f: ModelFacts, claude: boolean): BrainOption => ({ id, label, sub, via, facts: f, badges: badgesOf(f), price: priceText(f, stepType, via), disabled: cantDo(needs, f, claude) });
   const groups: BrainGroup[] = [];
-  groups.push({ id: 'kea', label: 'Kea’s AI', options: [opt('kea', 'Kea’s AI', env.signedIn ? 'Kea picks the Claude model' : 'Sign in to your Kea account first', 'kea', KEA_FACTS, true)] });
   if (env.planAllowed && (env.planReady || env.usual === 'plan'))
     groups.push({ id: 'plan', label: 'Your Claude plan', options: CLAUDE.map((m) => opt(`plan:${m.id}`, `Claude ${m.label}`, '', 'plan', factsOf(m.id), true)) });
   if (env.usual === 'api' || env.claudeKey)
@@ -397,24 +411,24 @@ export interface BrainState {
   /** What's missing, in words ('' when connected). */
   why: string;
   /** How to connect it. provider: an own provider's id (keyServices id when it has one). */
-  connect?: { kind: 'own' | 'plan' | 'account' | 'removed'; provider?: string; label: string };
+  connect?: { kind: 'own' | 'plan' | 'setup' | 'removed'; provider?: string; label: string };
 }
 /** A brain as the step shows it, and whether it's connected here (no silent fallback: what's missing is said). */
 export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): BrainState {
   const b = parseBrain(raw);
   const yes = (label: string, sub: string, facts: ModelFacts, via: Via): BrainState => ({ label, sub, facts, via, connected: true, why: '' });
+  // (No AI of the person's own yet: said, with the one button that sets one up. Nothing runs quietly somewhere else.)
+  const setUp = (label: string): BrainState => ({ label, sub: '', facts: NO_FACTS, via: 'kea', connected: false, why: NEEDS_OWN_AI, connect: { kind: 'setup', label: 'Set one up' } });
   switch (b.kind) {
     case 'default': {
       const d = kindDefault(kind, { flowKinds: env.flowKinds, kinds: env.kinds, all: env.pipelineDefault });
       const k = TASK_KINDS.find((x) => x.id === kind);
       const label = `Default (${k ? `${k.label} → ` : ''}${shortName(d, env)})`;
       if (parseBrain(d).kind === 'default' && env.usual === 'own' && env.ownMain) return { ...describeBrain(env.ownMain, env), label };
-      if (parseBrain(d).kind === 'default') return yes(label, usualLabel(env.usual), env.usual === 'kea' ? KEA_FACTS : factsOf('claude-opus-5-5'), env.usual);
+      if (parseBrain(d).kind === 'default') return env.usual === 'kea' ? setUp(label) : yes(label, usualLabel(env), factsOf('claude-opus-5-5'), env.usual);
       const inner = describeBrain(d, env);
       return { ...inner, label, sub: `${inner.sub || inner.label} · ${env.flowKinds && isSet(env.flowKinds[kind || '']) ? 'this pipeline’s choice' : 'Which AI does what'}` };
     }
-    case 'kea':
-      return env.signedIn ? yes('Kea’s AI', 'Kea picks the Claude model', KEA_FACTS, 'kea') : { label: 'Kea’s AI', sub: '', facts: KEA_FACTS, via: 'kea', connected: false, why: 'Kea’s AI needs your Kea account.', connect: { kind: 'account', label: 'Sign in to your Kea account' } };
     case 'plan': {
       const f = factsOf(b.model!);
       const label = `Claude ${claudeLabel(b.model!)}`;
@@ -424,7 +438,8 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
     }
     case 'claude':
       if (env.usual === 'own' && env.ownMain) return { ...describeBrain(env.ownMain, env), label: `Claude ${claudeLabel(b.model!)} → your AI` };
-      return yes(`Claude ${claudeLabel(b.model!)}`, env.usual === 'kea' ? 'Your usual AI: Kea’s AI picks the model' : usualLabel(env.usual), env.usual === 'kea' ? KEA_FACTS : factsOf(b.model!), env.usual);
+      if (env.usual === 'kea') return setUp(`Claude ${claudeLabel(b.model!)}`);
+      return yes(`Claude ${claudeLabel(b.model!)}`, usualLabel(env), factsOf(b.model!), env.usual);
     case 'local': {
       const m = env.locals.find((x) => x.key === b.model);
       return yes(m?.label || b.model!, 'On this PC', LOCAL_FACTS, 'local');
@@ -444,9 +459,10 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
       return { label: b.model!, sub: 'A removed connection', facts, via: 'own', connected: false, why: 'The AI connection this step used was removed from this PC.', connect: { kind: 'removed', label: 'Connect an AI' } };
     }
   }
-  return { label: String(raw || ''), sub: '', facts: KEA_FACTS, via: env.usual, connected: false, why: 'Kea doesn’t know this AI. Pick another one for this step.' };
+  return { label: String(raw || ''), sub: '', facts: NO_FACTS, via: env.usual, connected: false, why: 'Kea doesn’t know this AI. Pick another one for this step.' };
 }
-const usualLabel = (u: 'kea' | 'api' | 'plan' | 'own') => u === 'own' ? 'Your own AI' :  (u === 'kea' ? 'Kea’s AI' : u === 'plan' ? 'Your Claude plan' : 'Your Claude API key');
+/** Where the main AI runs, in words (never asked while there is none: describeBrain says to set one up). */
+const usualLabel = (env: Pick<BrainEnv, 'usual' | 'usualName'>) => (env.usual === 'own' ? 'Your own AI' : env.usual === 'api' ? 'Your Claude API key' : env.usualName && env.usualName !== 'Claude' ? `Your main AI: ${env.usualName}` : 'Your Claude plan');
 
 // ---------- Cost of a run on one of your own ----------
 /**
@@ -471,7 +487,7 @@ export function setBrainLookup(fn: typeof lookup, def?: typeof defaultBrain) {
   if (def) defaultBrain = def;
 }
 export const brainConn = (raw: string) => (lookup ? lookup(raw) : null);
-/** Where a step's AI use is counted in the usage ledger: "AI" (Kea's AI, Claude), or "AI · <provider>". */
+/** Where a step's AI use is counted in the usage ledger: "AI" (the main AI), or "AI · <provider>". */
 export function aiServiceOf(raw: unknown, type?: string, flowKinds?: Record<string, string>): string {
   let id = String(raw ?? '');
   if (parseBrain(id).kind === 'default') id = defaultBrain(kindOf(type)?.id, flowKinds);

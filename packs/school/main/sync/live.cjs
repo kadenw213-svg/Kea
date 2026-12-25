@@ -9,7 +9,7 @@
 //                 class database.
 // The class database is still the calendar's source, written by the scan: the sync runs beside it until the
 // side-by-side check (sync/compare.cjs, scripts/school-sync-compare.cjs) says they match on the person's own
-// classes. Only the primary device syncs; a shared-Claude worker (someone else's job) never does.
+// classes. Only the primary device syncs; an account-job worker (someone else's job) never does.
 'use strict';
 const fs = require('fs');
 const path = require('path');

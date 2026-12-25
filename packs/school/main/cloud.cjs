@@ -283,7 +283,7 @@ function syncHub(dir, snap) {
   } catch (err) {
     console.error('Phone feed', err);
   }
-  // (Shared/ is course material the Kea Hub put there from Kea's shared Claude: sharedMaterial.cjs takes it in.)
+  // (Shared/ is course material the Kea Hub put there from the Kea account's worker: sharedMaterial.cjs takes it in.)
   for (const e of fs.readdirSync(dir)) if (!['kea-data.json', 'Devices', 'phone.json', 'Shared', 'feed'].includes(e)) fs.rmSync(path.join(dir, e), { recursive: true, force: true });
   return { dir, hash: sha(body) };
 }

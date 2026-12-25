@@ -67,8 +67,8 @@ export function GooglePanel() {
           {s?.configured && (
             <div className="gparts">
               <Row on={s.drive} label="Drive" what="Docs, Sheets and Slides open in Kea and save back" />
-              <Row on={s.contacts} label="Contacts" what="Claude can find people’s emails and phone numbers (read-only)" />
-              <Row on={s.mail} label="Gmail, send only" what="Messages Claude drafts go out after you press Send. Kea never reads your mail." />
+              <Row on={s.contacts} label="Contacts" what="The AI can find people’s emails and phone numbers (read-only)" />
+              <Row on={s.mail} label="Gmail, send only" what="Messages the AI drafts go out after you press Send. Kea never reads your mail." />
             </div>
           )}
           {refused && (

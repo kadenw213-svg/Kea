@@ -1,6 +1,6 @@
 // The Kea account. It is made and signed in to with Google or Microsoft only (the system browser, loopback + PKCE),
 // which needs the Kea account server to answer; there are no Kea passwords or two-step codes (only the owner's account
-// still has a two-step code). The server adds Kea cloud, hosted classes and organizations, shared Claude and Work.
+// still has a two-step code). The server adds Kea cloud, hosted classes and organizations, account jobs and Work.
 // Without an account everything on this computer works, and once signed in Kea stays signed in here (accountCore.cjs),
 // offline too, until the person signs out. Kea talks to the server here, in the main process. The online sign-in (a
 // session token) is encrypted with the OS keychain and never shown to the page.
@@ -72,7 +72,7 @@ function saveCache(me) {
   }
   const a = me.account;
   // (Another account's copies stay: each is kept for the account it was made for, and nobody else is shown it.)
-  fs.writeFileSync(cacheFile(), JSON.stringify({ id: a.id, email: a.email, name: a.displayName, emailVerified: a.emailVerified, verifiedBy: a.verifiedBy, owner: a.owner, canHost: a.canHost, identityVerified: a.identityVerified, totpEnabled: a.totpEnabled, leaderboard: a.leaderboard ?? null, supporter: a.supporter ?? null, progress: me.progress ?? null, terms: me.terms ?? null, profile: profileOf(me), at: Date.now() }, null, 1));
+  fs.writeFileSync(cacheFile(), JSON.stringify({ id: a.id, email: a.email, name: a.displayName, emailVerified: a.emailVerified, verifiedBy: a.verifiedBy, owner: a.owner, accountJobs: !!a.accountJobs, canHost: a.canHost, identityVerified: a.identityVerified, totpEnabled: a.totpEnabled, leaderboard: a.leaderboard ?? null, supporter: a.supporter ?? null, progress: me.progress ?? null, terms: me.terms ?? null, profile: profileOf(me), at: Date.now() }, null, 1));
 }
 
 // ---------- Name and phone ----------
@@ -790,7 +790,7 @@ const wrap = (fn) => async (_e, arg) => {
   }
 };
 
-// ---------- Kea's shared Claude: asking for a scan, and answering the worker's relayed calls ----------
+// ---------- The Kea account's worker: asking for a scan, and answering the worker's relayed calls ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Write a file into this account's Kea storage (raw bytes). */
 async function putFile(p, data) {
@@ -809,7 +809,7 @@ async function putFile(p, data) {
   }
 }
 /**
- * Ask Kea's shared Claude to set up all this profile's classes. Only the class site's address and the profile's name
+ * Ask the Kea account's worker to set up all this profile's classes. Only the class site's address and the profile's name
  * are sent, never the login: the scan browses through this Kea while it runs (answerCalls).
  */
 async function requestScan({ codes = [] } = {}) {
@@ -818,7 +818,7 @@ async function requestScan({ codes = [] } = {}) {
   const info = browser.schoolInfo();
   if (!info.home) throw new HubError('Set up your class site first (Add a class → From your school), then sign in to it.', 400);
   const me = cached();
-  if (!me || !isSignedIn()) throw new HubError('Sign in with Google to use Kea’s shared Claude. Your own Claude works without an account.', 401, { needsOnline: true });
+  if (!me || !isSignedIn()) throw new HubError('Sign in to your Kea account for this. An AI of your own works without an account.', 401, { needsOnline: true });
   const profile = profiles.all().list.find((p) => p.id === profiles.active())?.name || 'School';
   // (Kea 0.117, from the AI audit: named by the classes it imports when Kea knows them, with the server's real term
   // (the half-year), so "one full scan per term" means per class, and a class added mid-term still gets its own.
@@ -851,7 +851,7 @@ function targetArg() {
     return {};
   }
 }
-/** Chapters this profile can ask Kea's shared Claude for more questions on: [{ courseId, code, name, label, test }]. */
+/** Chapters this profile can ask the Kea account's worker for more questions on: [{ courseId, code, name, label, test }]. */
 async function questionChapters() {
   const db = require('../../../packs/school/main/db.cjs');
   const profiles = require('../../../packs/school/main/profiles.cjs');
@@ -862,12 +862,12 @@ async function questionChapters() {
     .map((x) => ({ courseId: x.courseId, code: courses.get(x.courseId).code, name: courses.get(x.courseId).name, label: x.label, test: x.test || null }));
 }
 /**
- * Ask Kea's shared Claude for one batch of new practice questions on a chapter. Classmates (same school, course and
+ * Ask the Kea account's worker for one batch of new practice questions on a chapter. Classmates (same school, course and
  * term) who ask for the same chapter share the batch. The questions arrive with a later sync (sharedMaterial.cjs).
  */
 async function requestQuestions({ courseId, chapter, joinCode }) {
   const me = cached();
-  if (!me || !isSignedIn()) throw new HubError('Sign in with Google to use Kea’s shared Claude. Your own Claude works without an account.', 401, { needsOnline: true });
+  if (!me || !isSignedIn()) throw new HubError('Sign in to your Kea account for this. An AI of your own works without an account.', 401, { needsOnline: true });
   const c = (await questionChapters()).find((x) => x.courseId === courseId && x.label === chapter);
   if (!c) throw new HubError('Pick a chapter that has a textbook in Kea.', 400);
   const browser = require('../../../packs/school/main/browser.cjs');
@@ -894,27 +894,15 @@ async function requestQuestions({ courseId, chapter, joinCode }) {
   watchJobs();
   return r;
 }
-/** The Hub's course section for one of this profile's courses (as requestQuestions names it). */
-async function sectionOf(courseId) {
-  const c = (await questionChapters()).find((x) => x.courseId === courseId);
-  if (!c) throw new HubError('Pick a course that has a textbook in Kea.', 400);
-  const host = require('../../../packs/school/main/browser.cjs').schoolInfo().host;
-  if (!host) throw new HubError('Set up your class site first (Add a class → From your school).', 400);
-  const profiles = require('../../../packs/school/main/profiles.cjs');
-  const db = require('../../../packs/school/main/db.cjs');
-  const P = profiles.paths();
-  const term = (await db.courses(P.db, P.textbooks, {}).catch(() => [])).find((x) => x.id === courseId)?.term || '';
-  return { school: host, code: c.code, term: term || '' };
-}
 
 // ---------- When Kea's included AI says no: which limit, when it opens again, and an AI of the person's own ----------
 /**
  * A refusal's sentence for the person: the server's words, with the reset time in this PC's time, and a pointer to an AI
  * of their own when the server's words have none (an older account server says "your own Claude" there).
  */
-function sharedClaudeMessage(e) {
+function accountJobMessage(e) {
   const d = e?.data || {};
-  let msg = String(e?.message || 'Kea’s shared Claude couldn’t do that.');
+  let msg = String(e?.message || 'That couldn’t be done through your Kea account.');
   if (!(e?.status === 429 || (e?.status === 503 && d.code))) return msg;
   const at = Number(d.retryAt);
   if (Number.isFinite(at) && at > Date.now()) {
@@ -928,13 +916,13 @@ function sharedClaudeMessage(e) {
   if (!/own Claude|AI of your own/.test(msg)) msg = `${msg} Or connect an AI of your own: Settings → AI.`;
   return msg;
 }
-/** Re-throws a shared-Claude refusal with the person's sentence (the limit's name stays in data.limit). */
+/** Re-throws an account-job refusal with the person's sentence (the limit's name stays in data.limit). */
 function limitError(e) {
-  if (e instanceof HubError && (e.status === 429 || (e.status === 503 && e.data?.code))) throw new HubError(sharedClaudeMessage(e), e.status, e.data);
+  if (e instanceof HubError && (e.status === 429 || (e.status === 503 && e.data?.code))) throw new HubError(accountJobMessage(e), e.status, e.data);
   throw e;
 }
 
-// ---------- Teach lessons through Kea's shared Claude (scholar/teach.cjs) ----------
+// ---------- Teach lessons through the Kea account's worker (scholar/teach.cjs) ----------
 /**
  * Asks for a lesson (or a follow-up) and reads it as it's written: onText(piece) for each new piece. Resolves
  * { text, model } when it's done, or { text, stopped: true } when stopped() turned true (it's cancelled on the server).
@@ -942,7 +930,7 @@ function limitError(e) {
  */
 async function requestTeach(body, onText = () => {}, { stopped = () => false, waitMs = 15_000 } = {}) {
   const me = cached();
-  if (!me || !isSignedIn()) throw new HubError('Sign in to your Kea account to use Kea’s shared Claude, or use your own Claude: Settings → AI.', 401, { needsOnline: true });
+  if (!me || !isSignedIn()) throw new HubError('Sign in to your Kea account for this, or use an AI of your own: Settings → AI.', 401, { needsOnline: true });
   const started = await req('POST', '/v1/teach', body);
   const id = encodeURIComponent(started.job.id);
   let text = '';
@@ -972,7 +960,7 @@ async function requestTeach(body, onText = () => {}, { stopped = () => false, wa
       if (j.length !== text.length) text = (await req('GET', `/v1/teach/${id}?since=0`)).job.text;
       return { text, model: j.model };
     }
-    if (j.status === 'failed') throw new HubError(j.error || 'Kea’s shared Claude couldn’t write this lesson. Try again.', 502);
+    if (j.status === 'failed') throw new HubError(j.error || 'This lesson couldn’t be written. Try again.', 502);
     if (j.status === 'cancelled') return { text, stopped: true };
   }
 }
@@ -980,10 +968,10 @@ async function requestTeach(body, onText = () => {}, { stopped = () => false, wa
 // While one of this person's jobs runs, the worker's calls come here and are answered with this Kea's own signed-in
 // browser, limited to the class site and the platforms it links to (mcp.cjs allowedUrl), and read-only. Only for a job
 // THIS device asked for (myJobs: never one the Hub merely says is running), only the operations that kind of job needs,
-// and only for a limited time; a notification and the shared-Claude panel say while it's happening.
+// and only for a limited time; a notification and the account panel say while it's happening.
 const RELAY_OPS = { initial_scan: ['request', 'open', 'click', 'status'], update_scan: ['request', 'open', 'click', 'status'] };
 const relayMinutes = () => Math.max(10, Math.min(480, Number(settings.get('hub.relayMinutes', 60)) || 60));
-/** The shared-Claude jobs this device asked for (userData/hub-my-jobs.json): { [id]: { kind, at, servedFrom } }. */
+/** The account jobs this device asked for (userData/hub-my-jobs.json): { [id]: { kind, at, servedFrom } }. */
 const myJobs = {
   file: () => path.join(app.getPath('userData'), 'hub-my-jobs.json'),
   read() {
@@ -1046,7 +1034,7 @@ async function relayOp(op, a, kind = 'initial_scan') {
       throw new Error(`Not allowed: ${op}`);
   }
 }
-/** Jobs being served now: { id, since, until, calls } (for the shared-Claude panel). */
+/** Jobs being served now: { id, since, until, calls } (for the account panel). */
 const serving = new Map();
 function servingNow() {
   return [...serving.values()].map((x) => ({ ...x }));
@@ -1138,7 +1126,7 @@ function ownerKeyFile() {
 let workerProc = null;
 const workerState = { running: null, last: null };
 const workersDir = () => path.join(app.getPath('userData'), 'workers');
-/** The longest a shared-Claude job may take, in minutes (Settings → Kea's shared Claude). */
+/** The longest an account job may take, in minutes (Settings → School). */
 const workerMinutes = () => Math.max(10, Math.min(240, Number(settings.get('hub.workerMinutes', 45)) || 45));
 /**
  * A finished job's folder (that student's class database, downloads, logs and Claude's transcript) is deleted; only a
@@ -1205,7 +1193,7 @@ async function launcherTick() {
   }
   if (!job) return;
   const task = { initial_scan: 'import', update_scan: 'sync', more_questions: 'more_questions' }[job.kind];
-  if (!task) return void call(`/owner/scan/${job.id}/finish`, { ok: false, note: `This Kea doesn’t run "${job.kind}" jobs for Kea’s shared Claude.` });
+  if (!task) return void call(`/owner/scan/${job.id}/finish`, { ok: false, note: `This Kea doesn’t run "${job.kind}" jobs for Kea accounts.` });
   // Only on the locked model for its kind (core/governor/usage.cjs): a job naming another model is refused, never run.
   try {
     require('../governor/usage.cjs').checkJob(job);
@@ -1249,7 +1237,7 @@ async function launcherTick() {
 // Only on the Kea owner's PC (signed in as the owner, with the owner key from KeaS's setup), while this Kea runs. It
 // asks the account server for a lesson (waiting up to 15 s at a time, so one is taken within moments), writes it with
 // Sonnet and no tools, posts the text as it comes, and reports what it used. Lessons run beside a scan: they're small.
-// Settings → Kea's shared Claude → Kea owner: write Teach lessons for others (hub.teachWorker) turns it off.
+// Settings → School → Kea owner: write Teach lessons for others (hub.teachWorker) turns it off.
 /** The owner console's caller, or null when this isn't the owner's PC. */
 function ownerCaller() {
   const keyFile = ownerKeyFile();
@@ -1323,7 +1311,7 @@ function syncNow() {
     .cycle()
     .then((c) => {
       Object.assign(syncState, { last: Date.now(), error: null, offline: false, counts: c });
-      // Course material from Kea's shared Claude that came down (or is still waiting for its class): take it in.
+      // Course material from the Kea account's worker that came down (or is still waiting for its class): take it in.
       if (onHub && (c.down > lastDown || !materialChecked)) {
         materialChecked = true;
         require('../../../packs/school/main/sharedMaterial.cjs').run().catch((e) => console.error('Shared material', e.message));
@@ -1463,19 +1451,16 @@ function restartSync() {
 
 function register() {
   handleApp(ipcMain, 'hub:requestScan', wrap(() => requestScan()));
-  handleApp(ipcMain, 'hub:questionChapters', wrap(() => questionChapters()));
-  handleApp(ipcMain, 'hub:requestQuestions', wrap((a) => requestQuestions(a)));
-  // Getting into a course section someone else started: requests to let in (or my own), and the section's code.
+  // Getting into a course section someone else started: requests to let in (or my own).
   handleApp(ipcMain, 'hub:sectionRequests', wrap(() => (isSignedIn() ? req('GET', '/v1/course-sections/requests') : { incoming: [], mine: [] })));
   handleApp(ipcMain, 'hub:sectionDecide', wrap((a) => req('POST', `/v1/course-sections/requests/${encodeURIComponent(String(a.id))}/decide`, { approve: a.approve === true })));
-  handleApp(ipcMain, 'hub:sectionCode', wrap(async (a) => req('POST', '/v1/course-sections/code', { course: await sectionOf(a.courseId), ...(a.reset ? { reset: true } : {}) })));
   handleApp(ipcMain, 'hub:scanJobs', wrap(async () => (isSignedIn() ? { ...(await req('GET', '/v1/scan')), worker: workerState, serving: servingNow() } : { jobs: [], allowance: null, worker: workerState, serving: servingNow() })));
   // A worker copy (scholar/worker.cjs) does none of the background work below.
   if (process.env.KEA_WORKER_JOB) return;
   // Start (or stop) syncing through the Hub when Kea starts, and whenever sign-in or the chosen drive may have changed.
   setTimeout(startSync, 5000);
   setInterval(startSync, 60_000);
-  // This person's shared-Claude jobs (answering a running one's calls), and on the owner's PC, the launcher.
+  // This person's account jobs (answering a running one's calls), and on the owner's PC, the launcher.
   watchJobs(8000);
   setInterval(launcherTick, 60_000);
   setTimeout(teachLoop, 20_000);
@@ -1534,7 +1519,7 @@ function register() {
   }));
   handleApp(ipcMain, 'hub:changes', wrap(() => req('GET', '/v1/terms/changes')));
   handleApp(ipcMain, 'hub:openTerms', wrap(({ since }) => shell.openExternal(`${hubUrl()}/terms${since ? `?since=${Number(since)}` : ''}`)));
-  // Under 18: the birth year, and a parent's or guardian's sign-off before Kea's shared Claude.
+  // Under 18: the birth year, and a parent's or guardian's sign-off before Kea's included AI sets anything up.
   handleApp(ipcMain, 'hub:birthYear', wrap(async (a) => (await req('POST', '/v1/me/birth-year', { birthYear: Number(a.birthYear) }), refresh())));
   handleApp(ipcMain, 'hub:consent', wrap(() => req('GET', '/v1/me/consent')));
   // The name, the optional phone number and who sees it (PATCH /v1/me; saved later when the server can't be reached),
@@ -1644,7 +1629,12 @@ module.exports = {
   accountUnreachable: () => !!require('./features.cjs').accountUnreachable(),
   _relay: { relayOp, answerCalls, myJobs, servingNow, RELAY_OPS, endWorkerFolder },
   _teach: { teachOnce, teachState },
-  requestTeach, sharedClaudeMessage,
+  requestTeach, accountJobMessage,
+  /** Whether scans, question batches and lessons can run through this Kea account: the Kea owner's, and the ones the owner marked. */
+  accountJobs: () => {
+    const a = lastMe?.account || cached() || {};
+    return !!(a.owner || a.accountJobs);
+  },
   _exportData: exportData,
   // (For the tests: the account flows without IPC, and stand-ins for fetch and the browser sign-in.)
   _account: {

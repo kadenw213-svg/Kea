@@ -1,7 +1,7 @@
 // School on any AI (Kea 0.186): when Settings → AI is set to an API key or a model on this PC that isn't a Claude key
 // (engineChoice.cjs route() 'own'), every Scholar AI feature runs on the one model chosen there ("own:<connection>:<model>"):
 // OpenAI, Gemini, Grok, OpenRouter, any OpenAI-compatible service or a model on this PC. Nothing then goes to Claude
-// Code, the Kea account's AI or Kea's shared Claude: each request goes from this PC straight to that connection
+// Code, the Kea account's AI or the Kea account's worker: each request goes from this PC straight to that connection
 // (../ownAi.cjs chat, Anthropic's message shapes for every provider).
 //
 // This file is the one place the Scholar code asks "is that the route?", gets a client for it, makes one call on it

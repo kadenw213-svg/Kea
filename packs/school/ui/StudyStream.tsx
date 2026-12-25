@@ -21,8 +21,8 @@
 // shows that gives nothing away, and the lesson is written not to name the answer (TeachSubject.hide). Then pick an
 // answer, or Show the answer; either way it is saved as a miss and comes back later.
 //
-// With no AI here (signed out of Kea's AI): no lesson is started that would only fail. A miss shows the whole free
-// explanation on the card with a calm grey "Full lessons come with a free Kea account · Sign in" line, a lesson saved
+// With no AI here (none of the person's own set up yet): no lesson is started that would only fail. A miss shows the
+// whole explanation on the card with a calm grey line offering to set an AI up (Teach.tsx NoLessonLine), a lesson saved
 // earlier still opens, and Try one like it serves an unseen question on the same topic.
 //
 // Answers are saved under one bucket per class, `stream-<courseId>` (no set file), every 10 answers and on leaving,
@@ -58,7 +58,7 @@ import { createLog, createQueue, Served } from '../lib/studyQueue';
 import { streamSettings, studyMix } from '../lib/studyMix';
 import { playRight, playWrong } from '../../../src/lib/sound';
 import { TeachChip, useStudySide } from './StudySide';
-import { SignInLine, TeachStage, TeachStageHandle, TeachSubject, lessonFits, useTeachAvailability } from './Teach';
+import { NoLessonLine, lessonWaits, TeachStage, TeachStageHandle, TeachSubject, lessonFits, useTeachAvailability } from './Teach';
 import { answerChips, hintOf, nameList, recapOf, roundText, savedLessonFor, type Recap, type SessionAnswer } from './lesson/streamView';
 import './styles/studyStream.css';
 import { InShort, Walkthrough, isWorked } from './Explanation';
@@ -209,7 +209,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
         if (r?.concept) {
           src = { questions: r.questions || [], history: r.history || {}, starred: r.starred || [] };
           concept.current = { more: !!r.more, busy: false };
-          if (r.offline || r.error) why = { offline: !!r.offline, text: r.error || 'Studying needs internet: Kea teaches with Claude' };
+          if (r.offline || r.error) why = { offline: !!r.offline, text: r.error || 'Studying needs internet' };
         }
       }
       if (!src) src = await api.scholar.studyGet(`stream:${courseId}`).catch(() => null);
@@ -898,12 +898,12 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
             {hidden && !staged && !teachReq && (
               <div className="st-learnfirst">
                 <HintPanel q={q} />
-                {ai.state === 'signin' && <SignInLine />}
+                {lessonWaits(ai.state) && <NoLessonLine state={ai.state} />}
               </div>
             )}
             {hidden && <div className="st-learnfirst-note muted small">Pick an answer when you’re ready, or show it. Kea asks this one again later, so the idea stays in Learning for now.</div>}
             {revealed && tried && <div className="st-learnfirst-note muted small">You learned this one just now, so Kea asks it again in a few questions.</div>}
-            {revealed && missed && noAi && !saved && <div className="st-deeper-line">{ai.state === 'signin' ? <SignInLine free={card.served.item.conceptId ? 'Kea teaches the idea behind this question in a lesson.' : 'The explanation and worked solution here are free.'} /> : null}</div>}
+            {revealed && missed && noAi && !saved && <div className="st-deeper-line">{lessonWaits(ai.state) ? <NoLessonLine state={ai.state} free={card.served.item.conceptId ? 'Kea teaches the idea behind this question in a lesson.' : 'The explanation and worked solution here need no AI.'} /> : null}</div>}
             {canCount && (
               <div className="st-countright">
                 <button className="link-btn muted small" onClick={countRight} title="Your answer means the same thing: Kea counts it right and takes this wording from now on">

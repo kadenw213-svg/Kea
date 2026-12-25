@@ -169,7 +169,7 @@ function linkDecision(account, providerEmail) {
 // ---------- What Kea shows ----------
 /**
  * The account state, from what's on this computer only (never the network). Kea opens at once in every state; only
- * what needs the account online (Kea cloud, organizations, shared Claude) waits.
+ * what needs the account online (Kea cloud, organizations, account jobs) waits.
  *   none    no account signed in here: everything on this computer works, and "Sign in with Google" makes or signs
  *           in to the account once the Kea account server answers;
  *   offline an email-only account from Kea 0.82 or older, not linked yet: the same, signed in;

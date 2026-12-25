@@ -221,21 +221,21 @@ test('on the plan nothing carrying content goes to the Kea account server: a cha
   assert.equal(k.code, 'own_plan');
   assert.equal(k.client, undefined);
   assert.equal(require('../../packs/school/main/direct.cjs').way(), null, 'study work runs on the plan, not Kea’s AI');
-  // Their own Claude at its limit: no shared Claude (Teach, a scan, a question batch) unless they chose it.
+  // Their own Claude at its limit: nothing is asked through the Kea account (Teach, a scan, a question batch).
   assert.equal(route.fallbackOn(), false);
   const { sharedInstead } = runner._test;
   assert.equal((await sharedInstead({ task: 'import', arg: '' }, 'limit', hub)).ok, false);
   assert.equal((await sharedInstead({ task: 'import', arg: '' }, 'none', hub)).ok, false);
   assert.deepEqual(outbound, [], JSON.stringify(outbound).slice(0, 300));
-  // Turning "Never fall back" off themselves allows it again (their choice).
+  // The switch that once allowed it ("Never fall back", off) is ignored: stored by an older Kea, it changes nothing.
   settings.set({ 'claude.ownOnly': false });
-  assert.equal(route.fallbackOn(), true);
-  // Kea's own AI (not the plan) is unchanged: the fallback is on unless "Use my own Claude".
+  assert.equal(route.fallbackOn(), false);
+  // With no AI of their own chosen, a scan or a question batch is asked through the Kea account.
   settings.set({ 'ai.engine': 'kea-account', 'claude.ownOnly': null });
   assert.equal(route.fallbackOn(), true);
 });
 
-test('Teach on the plan at its usage limit: an error, never the shared Claude', async () => {
+test('Teach on the plan at its usage limit: an error, never a job through the Kea account', async () => {
   const lessonFake = [process.execPath, path.join(import.meta.dirname, '..', 'sharedclaude', 'fake-claude.cjs')];
   plan.findClaude = async () => lessonFake;
   process.env.FAKE_CLAUDE_FAIL = 'You’ve hit your session limit · resets 8:10pm';

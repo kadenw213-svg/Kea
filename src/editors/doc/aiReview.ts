@@ -11,7 +11,7 @@ import { pageContent } from '../../lib/editorTools';
 import { findQuote } from './aiHooks';
 import { newCommentId, commentAnchors } from './review';
 import { refreshCitations, reference, STYLE_LABEL } from './citations';
-import { AI_AUTHOR } from './ReviewRail';
+import { AI_AUTHOR, isAiAuthor } from './ReviewRail';
 import { COMMENT_KINDS, type CommentKind, type CommentThread, type DocMeta, type Source } from './docMeta';
 import { commentChange, removeCommentMark } from './commentUndo';
 
@@ -308,7 +308,7 @@ export function docReviewTools(get: () => Editor | null, meta?: Meta): Assistant
       input_schema: { type: 'object', properties: { id: { type: 'string' }, all_from_claude: { type: 'boolean' } } },
       run: ({ id, all_from_claude }) => {
         const e = ed();
-        const ids = all_from_claude ? threads().filter((t) => t.author === AI_AUTHOR).map((t) => t.id) : id ? [findThread(id).id] : [];
+        const ids = all_from_claude ? threads().filter((t) => isAiAuthor(t.author)).map((t) => t.id) : id ? [findThread(id).id] : [];
         if (!ids.length) throw new Error(all_from_claude ? 'You haven’t left any comments.' : 'Give the comment’s id.');
         commentChange(e, ids, () => {
           for (const x of ids) removeCommentMark(e, x);

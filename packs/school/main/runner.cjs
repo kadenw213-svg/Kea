@@ -1,7 +1,7 @@
 // Runs a class scan: Claude Code, started hidden in the profile's workspace with Kea's guidelines and skills, the Kea
 // Connector's tools, and nothing else allowed. One run at a time; progress and news go to Kea as they happen.
 // (Kea 0.186: with Settings → AI on another AI of the person's own, the same run goes through Kea's own agent loop on
-// that AI instead, ownAgent.cjs: the same instructions, tools and limits, no Claude Code and no shared Claude.)
+// that AI instead, ownAgent.cjs: the same instructions, tools and limits, no Claude Code and no account jobs.)
 const { app, BrowserWindow, Notification } = require('electron');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -184,14 +184,16 @@ const TASKS = {
 // services colleges publish them through.
 const PUBLISHERS = [...fetchFrom(['mheducation.com', 'mheducation.ca', 'pearson.com', 'cengage.com', 'wiley.com', 'macmillanlearning.com', 'norton.com', 'smartcatalogiq.com', 'acalog.com', 'coursedog.com', 'courseleaf.com']), 'WebFetch(domain:*.edu)'];
 
-// ---------- Kea's shared Claude as the fallback (claudeRoute.cjs) ----------
-// Only a class scan and a question batch: what Kea's shared Claude does for an account. Never in a worker copy.
+// ---------- With no AI of the person's own: asked through the Kea account (claudeRoute.cjs) ----------
+// Only a class scan and a question batch: the jobs the account server runs (for the Kea owner and the accounts the
+// owner marked; anyone else gets its plain line about an AI of their own). Never in a worker copy.
 const FALLBACK_TASKS = ['import', 'practice'];
 const { fallbackOn, fallbackReason, noteFor } = require('../../../electron/core/packs/api.cjs').claudeRoute;
 /**
- * Asks Kea's shared Claude for this run's work ('none': no Claude here; 'limit' or 'signedOut': their own couldn't).
- * Resolves { ok: true, note } when it took it, or { ok: false, error? } (the setting is off, not signed in to the Kea
- * account, or the shared Claude said no, with its sentence).
+ * Asks through the Kea account for this run's work ('none': no AI of the person's own here; 'credits': an account
+ * the owner lets carry on when the AI credits are out). Resolves { ok: true, note } when it was taken, or
+ * { ok: false, error? } (an AI of their own is chosen, not signed in to the Kea account, or the account server said
+ * no, with its sentence).
  */
 async function sharedInstead(job, reason, hub = require('../../../electron/core/packs/api.cjs').hub) {
   if (inWorker() || !FALLBACK_TASKS.includes(job.task) || !fallbackOn()) return { ok: false };
@@ -1244,7 +1246,7 @@ async function begin(job) {
     // whatever their usual route: ownClass.cjs runsOnOwnAi.)
     const direct = DIRECT_TASKS.has(job.task) && !inWorker() && (!!require('./direct.cjs').way() || (job.task === 'ownclass' && require('./ownClass.cjs').runsOnOwnAi(job.arg)));
     // Another AI of the person's own (Settings → AI): every run that isn't plain calls goes through Kea's own agent
-    // loop on that AI (ownAgent.cjs). Never Claude Code, and never Kea's shared Claude, whatever is installed here:
+    // loop on that AI (ownAgent.cjs). Never Claude Code, and never the Kea account's worker, whatever is installed here:
     // when that AI can't run (no model chosen, the connection gone), the run says why and stops.
     const ownRun = onOwnAi() && !direct;
     if (onOwnAi()) {
@@ -1267,7 +1269,7 @@ async function begin(job) {
       job.direct = { stopped: false };
       slot.child = { pid: undefined, kill: () => ((job.direct.stopped = true), job.direct.abort?.()) };
     }
-    // No Claude on this PC: Kea's shared Claude does a scan or a question batch instead (claudeRoute.cjs).
+    // No AI of the person's own: a scan or a question batch is asked through the Kea account (claudeRoute.cjs).
     if (!claude && !api && !direct && !ownRun) {
       const fb = await sharedInstead(job, 'none');
       if (fb.ok) return finish(true, fb.note);
@@ -1461,11 +1463,6 @@ async function begin(job) {
       } catch {}
       finish(false, ownRun ? `Couldn’t start the run on ${aiName}: ${err.message}` : `Couldn’t start Claude Code: ${err.message}`);
     });
-    // The run's work went to Kea's shared Claude instead: said in the run's summary and a notification.
-    const fellBack = (note) => {
-      // (Shown in the run's summary, no pop-up: nothing for the student to do.)
-      finish(true, note);
-    };
     child.on('close', (code) => {
       if (!out.writableEnded) {
         out.write(`\n=== exit ${code} ===\n`);
@@ -1505,23 +1502,16 @@ async function begin(job) {
           // (Shown in Scans, no pop-up: Kea continues by itself.)
           finish(false, `Paused: your Claude usage limit was reached. Everything found so far is saved, and Kea continues where it stopped at ${atTime(until)}.${also ? ` ${also}` : ''}`);
         };
-        // A class scan or a question batch: Kea's shared Claude takes it instead, if it can (its limits apply).
-        if (FALLBACK_TASKS.includes(job.task)) {
-          sharedInstead(job, 'limit').then((fb) => (fb.ok ? fellBack(fb.note) : pauseIt(fb.error)), () => pauseIt());
-          return;
-        }
         pauseIt();
       } else if (!ownRun && failed && FALLBACK_TASKS.includes(job.task) && fallbackReason(said) === 'signedOut') {
-        // Claude Code is signed out: Kea's shared Claude instead, if it can; else how to sign in again.
+        // Claude Code is signed out: say how to sign in again (Scans shows the steps).
         try {
           after?.(false);
         } catch {}
-        // (Without the shared Claude, say how to fix it: Scans shows the steps to sign in again.)
-        const signedOut = (also = '') => {
+        {
           if (Notification.isSupported()) new Notification({ title: 'Your Claude is signed out', body: 'Kea couldn’t run a scan. Open Kea → Scans and press Connect: Kea signs it in again.' }).show();
-          finish(false, `Your Claude is signed out (its sign-in expires about once a month). Sign in again at the top of Scans.${also ? ` ${also}` : ''}`);
-        };
-        sharedInstead(job, 'signedOut').then((fb) => (fb.ok ? fellBack(fb.note) : signedOut(fb.error)), () => signedOut());
+          finish(false, 'Your Claude is signed out (its sign-in expires about once a month). Sign in again at the top of Scans.');
+        }
       } else if (job.session && failed && /no conversation found|session.{0,40}not found|could not (?:find|resume)/i.test(said)) {
         // The stopped conversation couldn't be reopened (Claude Code cleared it): continue from what's saved instead.
         queue.unshift({ ...job, session: null, resolve: () => {}, started: true, arg: resumeArg(job.arg) });
@@ -1577,7 +1567,7 @@ function claudeArgs(how, task, t, extraTools, cfg) {
 const runEnv = (uv, id, task) => ({ ...workspace.engineEnv(uv), UV_NO_CONFIG: '1', UV_NO_ENV_FILE: '1', KEA_RUN_ID: String(id), KEA_TASK: task });
 
 /**
- * Stop the run (the student's choice, or a shared-Claude job's time limit: it isn't continued later) and clear the
+ * Stop the run (the student's choice, or an account job's time limit: it isn't continued later) and clear the
  * queue. Claude Code ends with everything it started (Bash, uv, Python). Resolves once each has been told to end.
  */
 function stop() {

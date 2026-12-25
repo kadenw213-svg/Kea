@@ -26,6 +26,10 @@ export interface ConnectInput {
   again?: boolean;
   /** An MCP step's own sign-in, used as it is. */
   connection?: string;
+  /** A pack's own connector, by its id (School's 'class-site'), with what it needs: the address, and which of its profiles. */
+  connector?: string;
+  address?: string;
+  profile?: string;
 }
 /** `purchase`: what is being connected needs a paid plan; `id` is the purchase whose approval card to draw. */
 export type ConnectEvent = { type: 'line' | 'waiting'; text: string } | { type: 'ask'; ask: string; question: string } | { type: 'purchase'; id: string };

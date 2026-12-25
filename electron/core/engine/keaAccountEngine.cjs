@@ -42,11 +42,11 @@ async function relay(kind = 'panel', tags = null) {
   } catch {}
   const no = require('./includedAi.cjs').refuse(kind, tags?.feature, { owner, reason: tags?.reason });
   if (no) return no;
-  if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use Kea’s AI (Sign in, at the bottom left).', code: 'signin' };
+  if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use Kea’s included AI (Sign in, at the bottom left).', code: 'signin' };
   const org = hub();
   const feats = await org.accountFeatures().catch(() => []);
   if (!feats.includes('aiRelay') && org.accountUnreachable()) return { error: 'Kea can’t reach your Kea account right now, so its AI is paused. Check your internet connection; if it’s fine, Kea’s server may be down for a moment. Try again shortly.', code: 'offline' };
-  if (!feats.includes('aiRelay')) return { error: 'Kea’s AI isn’t available from your Kea account server yet. Try again later, or choose another AI in Settings → AI.', code: 'old_server' };
+  if (!feats.includes('aiRelay')) return { error: 'Kea’s included AI isn’t available from your Kea account server yet. Try again later, or choose another AI in Settings → AI.', code: 'old_server' };
   let labels = {};
   try {
     labels = tagHeaders(tags);
@@ -89,7 +89,7 @@ function providerFor(spec) {
   const model = modelOf(spec.model);
   return {
     engine: ID,
-    label: 'Kea’s AI',
+    label: 'Kea’s included AI',
     model,
     key: `kea:${model}`,
     usageName: model,
@@ -104,7 +104,7 @@ function providerFor(spec) {
       } catch (err) {
         if (err?.code === 'stopped') throw err;
         const e = explain(err);
-        throw Object.assign(new Error(e.error || 'Kea’s AI gave no answer. Try again.'), { code: codeOf(e, err?.status) });
+        throw Object.assign(new Error(e.error || 'Kea’s included AI gave no answer. Try again.'), { code: codeOf(e, err?.status) });
       }
     }
   };
@@ -116,7 +116,7 @@ const stop = (id) => L.stop(ID, id);
 /** Whether Kea's AI can be used: signed in to the Kea account. (Whether the server offers it is asked when a run starts.) */
 async function status() {
   const on = !!hub().signedIn();
-  return { installed: true, loggedIn: on, method: on ? 'your Kea account' : '', version: '', help: on ? '' : 'Sign in to your Kea account to use Kea’s AI (Sign in, at the bottom left).' };
+  return { installed: true, loggedIn: on, method: on ? 'your Kea account' : '', version: '', help: on ? '' : 'Sign in to your Kea account to use Kea’s included AI (Sign in, at the bottom left).' };
 }
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const NAMES = { 'claude-sonnet-5-5': 'Sonnet 5.5', 'claude-haiku-5-5': 'Haiku 5.5', 'claude-opus-5-5': 'Opus 5.5' };

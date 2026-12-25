@@ -162,7 +162,7 @@ pack off no one answers, and the asker does without. The names in use:
 | `account.seen` `(latest)` | the Kea account's background check, for the account's notifications | School |
 | `sync.target` `()` → folder | where the phone's copy goes on the chosen drive (`syncChoice.cjs`, approvals) | School |
 | `sync.driveChanged` `()` | after the drive choice changes (`askAll`) | School |
-| `drives.workerRoot` `()` → folder | a shared-Claude worker's own Kea cloud folder (`drives.cjs`) | School |
+| `drives.workerRoot` `()` → folder | an account-job worker's own Kea cloud folder (`drives.cjs`) | School |
 | `addressMap.dir` `()` → folder | where a class site's learned addresses are kept (`logins/addressMap.cjs`) | School |
 | `background.wanted` `()` → words | stay running after the window closes, and the tray's words (`askAll`) | School |
 | `busy` `()` → boolean | don't install an update now (`askAll`) | School |

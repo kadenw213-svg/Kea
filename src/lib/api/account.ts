@@ -15,7 +15,12 @@ export interface HubAccount {
   totpEnabled: boolean;
   /** Backup codes not used yet (a Hub without backup codes leaves it out). */
   backupCodesLeft?: number;
-  /** Under 18 (by birth year): a parent's or guardian's sign-off comes before Kea's shared Claude. */
+  /**
+   * Whether class scans, question batches and lessons can run through this Kea account: the Kea owner's account, and
+   * the accounts the owner marked. Everyone else's run on an AI of their own (an older account server leaves it out).
+   */
+  accountJobs?: boolean;
+  /** Under 18 (by birth year): a parent's or guardian's sign-off comes before Kea's included AI sets anything up. */
   birthYear?: number | null;
   minor?: boolean;
   parentSignOff?: HubParentSignOff;
@@ -70,14 +75,6 @@ export interface HubConsent {
   link?: string | null;
   requests?: { id: string; parentEmail: string; status: 'pending' | 'approved' | 'declined' | 'revoked'; method: string | null; createdAt: number; expiresAt: number; decidedAt: number | null }[];
   googleOnWeb?: boolean;
-}
-export interface HubQuestionChapter {
-  courseId: string;
-  code: string;
-  name: string;
-  label: string;
-  /** The date of the next test on it, if one is coming. */
-  test: string | null;
 }
 /** A device signed in to this account (client: the app and version that signed in). */
 export interface HubSession {
@@ -186,7 +183,7 @@ export interface HubTermsChanges {
   removed: { id: string; title: string }[];
 }
 type Agreement = { termsVersion: number; termsSections: string[] };
-/** A shared-Claude scan reading this person's class site through this Kea right now (until: when Kea stops answering). */
+/** A scan through the Kea account reading this person's class site through this Kea right now (until: when Kea stops answering). */
 export interface HubServing {
   id: string;
   since: number;
@@ -206,7 +203,7 @@ export interface HubScanJob {
   etaMinutes?: number;
 }
 /**
- * What asking Kea's shared Claude gave. pending: the course section was started by someone else, and someone in it
+ * What asking for a scan through the Kea account gave. pending: the course section was started by someone else, and someone in it
  * has to let this person in first (or they type the section's code); declined: someone in it said no.
  */
 export interface HubScanAnswer {
@@ -291,20 +288,14 @@ export interface HubApi {
   deleteAccount(a: { confirm: 'DELETE'; provider: KeaSignInProvider }): Promise<HubResult<HubStatus>>;
   logout(): Promise<HubResult<HubStatus>>;
   syncNow(): Promise<HubResult<HubSyncState>>;
-  /** Ask Kea's shared Claude to set up this profile's classes (queued; runs through this Kea while it's open). */
+  /** Ask for a scan of this profile's classes through the Kea account (queued; runs through this Kea while it's open). */
   requestScan(): Promise<HubResult<HubScanAnswer>>;
   /** `serving`: this device's own scan jobs whose class-site reads it's answering right now. */
   scanJobs(): Promise<HubResult<{ jobs: HubScanJob[]; allowance: HubAllowance | null; paused?: boolean; serving?: HubServing[] }>>;
-  /** Chapters (with a textbook) this profile can ask Kea's shared Claude for 25 more questions on. */
-  questionChapters(): Promise<HubResult<HubQuestionChapter[]>>;
-  /** One batch of new questions for a chapter; it arrives with a later sync. */
-  requestQuestions(a: { courseId: string; chapter: string; joinCode?: string }): Promise<HubResult<HubScanAnswer>>;
   /** Requests to join course sections I'm in (to let in or say no to), and my own. */
   sectionRequests(): Promise<HubResult<{ incoming: HubSectionRequest[]; mine: HubSectionRequest[] }>>;
   sectionDecide(a: { id: string; approve: boolean }): Promise<HubResult<{ request: HubSectionRequest }>>;
-  /** The join code of the section one of my courses is in (only for people in it); reset makes a new one. */
-  sectionCode(a: { courseId: string; reset?: boolean }): Promise<HubResult<{ code: string; course: string }>>;
-  /** Set once; under 18 then needs a parent's sign-off for Kea's shared Claude. */
+  /** Set once; under 18 then needs a parent's sign-off before Kea's included AI sets anything up. */
   birthYear(year: number): Promise<HubResult<HubStatus>>;
   consent(): Promise<HubResult<HubConsent>>;
   consentRequest(parentEmail: string): Promise<HubResult<HubConsent>>;

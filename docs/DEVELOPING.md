@@ -47,7 +47,7 @@ versions still in use (`docs/protocol.md` section 0 in KeaS and KeaC is the cont
   (the previous releases are read with `git show` from the sibling repos: Kea 0.145.0 (the oldest Kea the account server serves), KeaS 0.8.0, KeaC 0.3.0 and
   0.2.0). When you release, move the pinned "previous" commits in `test/compat/harness.mjs` forward in all three
   repos.
-- **Shared Claude across versions** (Kea and KeaC only): `test/compat/shared-claude.test.mjs` with its cell
+- **Account jobs across versions** (Kea and KeaC only): `test/compat/shared-claude.test.mjs` with its cell
   `shared-claude-cell.mjs` (the same two files in both repos) runs current Kea x current KeaC, current Kea x KeaC
   0.4.0 and 0.5.1 (no older Kea: one below the server's minimum is told to update): Teach lessons through the Kea account (offered only when `/v1/health`
   `features` has `sharedTeach`; an older Kea never asks, and with no Kea writing lessons the server says 503

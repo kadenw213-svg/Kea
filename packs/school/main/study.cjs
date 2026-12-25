@@ -438,7 +438,7 @@ const REUSE = 0.6;
  * { id, ready }: ready when no Claude run is needed. `pick` (keys) repeats another device's choice of saved items.
  */
 // (`name`: the set's own title instead of the one made from its chapters; `own`: for a class the person made with their
-// own AI, which never goes to Kea's shared Claude: ownClass.cjs.)
+// own AI, which never goes to the Kea account's worker: ownClass.cjs.)
 async function request({ id: given, kind, courseId, chapters = [], itemId = null, count, mode = 'mix', pick: picked = null, bank = false, upgrade = false, pictures = false, fromHint = false, auto = false, name = '', own = false }) {
   if (!['exam', 'cards'].includes(kind)) throw new Error('Unknown kind of study set.');
   const p = profiles.paths();
@@ -1378,7 +1378,7 @@ function ingest(arg, ok) {
 }
 
 /**
- * A finished set made elsewhere (Kea's shared Claude, for this student or a classmate in the same course section),
+ * A finished set made elsewhere (the Kea account's worker, for this student or a classmate in the same course section),
  * added as it is. Questions already saved here (the same key) are left out; nothing is added when none are new.
  * Returns the index entry, or null.
  */
@@ -1780,7 +1780,7 @@ function saveGuides(patch) {
   writeJson(guidesFile(), all);
 }
 
-/** A set request whose questions went to Kea's shared Claude instead (runner.cjs sharedInstead): it ends with that note. */
+/** A set request whose questions went to the Kea account's worker instead (runner.cjs sharedInstead): it ends with that note. */
 const handedOff = (id, note) => update(String(id), { status: 'failed', error: String(note || '').slice(0, 500) });
 
 module.exports = { repairPictures, refetchPictures, pictureName, handedOff, addSet, classFiles, guidesAll, saveGuides, questionOf, lessons, saveLesson, lessonTry, addHint, hints, applyFixes, pictureNeed, picturesShort, PICTURE_SHARE, pool, testPool, stepsNeed, stepsBrief, whereIs, imageData, list, get, remove, saveAttempt, setKnown, catalog, saved, history, attempts, request, bankNeed, notesFor, prepare, prompt, ingest, settle, cleanQuestion, cleanCard, stepLine, saveMine, star, starred, learnGet, learnSet, matchBest, reviewQueue, reviewMark, teacherContext, isStream, marksFrom, marks, hiddenBank, _test: { pick, historyFrom, strongTopics, reviewable, chapterNotes, repairDecks, skipFile, chapterOfFile } };

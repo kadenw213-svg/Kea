@@ -276,8 +276,8 @@ export function SheetMenuBar(p: SheetMenuProps) {
         <AppMenu label="Tools">
           {(c) => (
             <>
-              <MenuItem close={c} icon={I(Sparkles)} label="Claude" kbd="Ctrl+Shift+J" check={aiOpen} onClick={() => setAssistantOpen(!aiOpen)} />
-              <MenuItem close={c} icon={I(MessageSquareText)} label="Ask Claude about the selected cells" kbd="Ctrl+Shift+A" onClick={p.onAskAi} />
+              <MenuItem close={c} icon={I(Sparkles)} label="AI" kbd="Ctrl+Shift+J" check={aiOpen} onClick={() => setAssistantOpen(!aiOpen)} />
+              <MenuItem close={c} icon={I(MessageSquareText)} label="Ask the AI about the selected cells" kbd="Ctrl+Shift+A" onClick={p.onAskAi} />
             </>
           )}
         </AppMenu>

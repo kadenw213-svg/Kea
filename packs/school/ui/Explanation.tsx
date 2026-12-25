@@ -164,7 +164,7 @@ export function Explanation({ q, s, answer, result, onSelf, dunno, brief, lesson
         <>
           {mark?.state === 'checking' && (
             <div className="ex-verdict mark">
-              <span className="muted">Claude is checking your answer…</span>
+              <span className="muted">Checking your answer…</span>
             </div>
           )}
           {mark?.state === 'done' && (

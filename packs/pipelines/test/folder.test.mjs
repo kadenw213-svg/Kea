@@ -63,6 +63,24 @@ test('what a design must have, said in plain words', () => {
   assert.equal(fs.existsSync(dir), false, 'nothing is written for a design that is refused');
 });
 
+test('Kea’s included AI is not an AI a step can name: one saved with it by an older Kea runs on the AI chosen in Kea', () => {
+  assert.equal(F.ENGINES.includes('kea-account'), false);
+  assert.equal('kea-account' in F.ENGINE_WORDS, false);
+  const dir = path.join(tmp, 'Old engine');
+  const d = design();
+  const p = F.write(dir, { ...d, steps: [{ ...d.steps[0], engine: 'kea-account', model: '' }, ...d.steps.slice(1)], builder: { engine: 'kea-account', model: '' } });
+  assert.equal(p.steps[0].engine, '', 'read as the AI chosen in Kea, never an error');
+  assert.equal(p.builder, undefined);
+  // (A file written by the older Kea itself, opened by this one.)
+  const file = path.join(dir, 'pipeline.keapipe');
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  raw.steps[0].engine = 'kea-account';
+  fs.writeFileSync(file, JSON.stringify(raw, null, 1));
+  assert.equal(F.read(dir).steps[0].engine, '');
+  assert.equal(F.engineOf('kea-account'), '');
+  assert.equal(F.engineOf('codex'), 'codex');
+});
+
 test('steps run in order: each after the ones it names, else after the one before it', () => {
   const s = (id, after) => ({ id, title: id, after });
   assert.deepEqual(F.order([s('a'), s('b'), s('c')]).map((x) => [x.id, x.after]), [['a', []], ['b', ['a']], ['c', ['b']]]);

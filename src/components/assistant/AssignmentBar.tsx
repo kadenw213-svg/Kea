@@ -215,8 +215,8 @@ function Bar({ tabId, active, assignment, onChange }: { tabId: string; active: b
 
       {grades &&
         (ready === false ? (
-          <button className="ab-chip" title="Estimates run on your own Claude" onClick={() => setAssistantOpen(true)}>
-            <Sparkles size={13} /> Connect Claude
+          <button className="ab-chip" title="Estimates run on an AI of your own" onClick={() => setAssistantOpen(true)}>
+            <Sparkles size={13} /> Set up an AI
           </button>
         ) : running ? (
           <span className="ab-chip busy">

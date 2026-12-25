@@ -1,5 +1,5 @@
 // Course codes and paths built from them. A class database can come from someone else (a student's classes.db in their
-// Kea folder, which Kea's shared Claude works on as their device), so a course code is never trusted as a folder name:
+// Kea folder, which the Kea account's worker works on as their device), so a course code is never trusted as a folder name:
 // it must be a plain code, and every path built from it must stay inside the folder it was meant for. The same rule is
 // in the engine (scholar/engine/src/academic_sync/safe_paths.py).
 const path = require('path');

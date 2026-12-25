@@ -1,17 +1,19 @@
 // "Which AI" (Kea 0.147): the picker on every AI step (AI, the AI presets, Follow my guidelines, Search the web, the
-// Web agent, Compare's AI judge) and for Settings → Pipelines' default. Every connected AI at once: Kea's AI, the
-// person's Claude plan or Claude API key, each of their own connections' models (lib/ownAi.ts), and the models Kea
-// downloads to this PC. Each shows what it can do (pictures, video in, tools, cheap, best for writing or reasoning) and
-// a rough price per run (lib/brains.ts). Claude is the default for every task and nothing nudges anyone to switch
-// (owner: "claude should be able to do everything ... i just want the customizability"). "Default" shows what it means
-// for this kind of task ("Default (Writing → Claude)": Which AI does what, Settings → Pipelines, or the pipeline's own).
+// Web agent, Compare's AI judge) and for Settings → Pipelines' default. Every connected AI at once: the person's
+// Claude plan or Claude API key, each of their own connections' models (lib/ownAi.ts), and the models Kea downloads
+// to this PC. Each shows what it can do (pictures, video in, tools, cheap, best for writing or reasoning) and a rough
+// price per run (lib/brains.ts). The person's main AI (Settings → AI) is the default for every task and nothing
+// nudges anyone to switch. "Default" shows what it means for this kind of task ("Default (Writing → Claude)": Which AI
+// does what, Settings → Pipelines, or the pipeline's own).
 // An AI the step names that isn't connected here says so with a "Connect …" right in the step, never a quiet fallback.
+// With no AI of the person's own yet, "Default" says so and offers "Set one up" (the chat's set-up card).
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Cpu, Plug, Sparkles } from 'lucide-react';
 import { BADGE_TEXT, brainGroups, describeBrain, kindKey, kindOf, optionRef, portableBrain, TASK_KINDS, type Badge, type BrainOption } from '../lib/brains';
 import { brainEnvOf, loadBrainExtras, ownCall, ownModelId, useBrainExtras, useOwnAi } from '../lib/ownAi';
 import { useAiProvider, useEngineChoice } from '../core/account/aiChoiceUi';
-import { useHubStatus } from '../core/account/hubStore';
+import { mainAiName } from '../core/account/aiChoice';
+import { openAiSetup } from '../core/shell/nav';
 import { openSettings, useSettings } from '../core/settings';
 import { PasteKey } from './connections/QuickConnect';
 import './brainPicker.css';
@@ -36,9 +38,10 @@ export function useBrainEnv() {
   const own = useOwnAi();
   const extras = useBrainExtras();
   const usual = useAiProvider();
-  const signedIn = useHubStatus()?.state !== 'none';
   const pipelineDefault = String(useSettings((s) => s.values['pipelines.model']) || 'default');
-  const ownNow = useEngineChoice().engine === 'api' ? useEngineChoice().model : '';
+  const engine = useEngineChoice();
+  const ownNow = engine.engine === 'api' ? engine.model : '';
+  const usualName = mainAiName(engine);
   const kindsSig = useSettings((s) => TASK_KINDS.map((k) => String(s.values[kindKey(k.id)] || 'default')).join('|'));
   useEffect(() => {
     own.load();
@@ -47,8 +50,8 @@ export function useBrainEnv() {
   return useMemo(() => {
     const vals = kindsSig.split('|');
     const kinds = Object.fromEntries(TASK_KINDS.map((k, i) => [k.id, vals[i]]));
-    return brainEnvOf(own, extras, { usual, ownMain: ownNow, signedIn, pipelineDefault, kinds });
-  }, [own, extras, usual, ownNow, signedIn, pipelineDefault, kindsSig]);
+    return brainEnvOf(own, extras, { usual, usualName, ownMain: ownNow, pipelineDefault, kinds });
+  }, [own, extras, usual, usualName, ownNow, pipelineDefault, kindsSig]);
 }
 
 export function BrainPicker({
@@ -74,8 +77,8 @@ export function BrainPicker({
   /** The pipeline's own choices per kind (its settings), for a step's "Default". */
   flowKinds?: Record<string, string>;
   /**
-   * What "Default" means here: 'step' (the pipeline's choice, else Which AI does what, else Claude); 'pipeline' (a
-   * pipeline's own row: Which AI does what, else Claude); 'settings' (a row in Which AI does what: Claude, the usual AI).
+   * What "Default" means here: 'step' (the pipeline's choice, else Which AI does what, else the main AI); 'pipeline'
+   * (a pipeline's own row: Which AI does what, else the main AI); 'settings' (a row in Which AI does what: the main AI).
    */
   defaultsFrom?: 'step' | 'pipeline' | 'settings';
   /** Open the list at once (the model chip on a step's box: one click to the choices). */
@@ -91,6 +94,7 @@ export function BrainPicker({
   const [connecting, setConnecting] = useState(false);
   const v = String(value || (includeDefault ? 'default' : 'claude-opus-5-5'));
   const state = describeBrain(v, env, k);
+  const connect = state.connect;
   const groups = useMemo(() => brainGroups(env, stepType, config), [env, stepType, config]);
   const loadAll = () => env.connections.forEach((c) => own.loadModels(c.id));
   useEffect(() => {
@@ -126,14 +130,13 @@ export function BrainPicker({
       {!o.disabled && <Badges list={o.badges} />}
     </button>
   );
-  const connect = state.connect;
   return (
     <div className="bp" data-testid="brain-picker">
       <button type="button" className={`bp-current ${state.connected ? '' : 'missing'}`} aria-expanded={open} aria-haspopup="listbox" onClick={() => (setOpen(!open), !open && loadAll())} data-testid="brain-current">
         {state.via === 'local' ? <Cpu size={15} className="bp-ico" /> : <Sparkles size={15} className="bp-ico" />}
         <span className="bp-cur-main">
           <span className="bp-cur-name">{v === 'default' && defaultLabel ? defaultLabel : state.label}</span>
-          <span className="bp-cur-sub">{[state.sub, state.connected ? '' : 'not connected here'].filter(Boolean).join(' · ')}</span>
+          <span className="bp-cur-sub">{[state.sub, state.connected ? '' : connect?.kind === 'setup' ? 'no AI set up yet' : 'not connected here'].filter(Boolean).join(' · ')}</span>
         </span>
         {state.connected && <Badges list={brainBadges(state.facts)} max={3} />}
         <ChevronDown size={14} className="bp-chev" />
@@ -149,7 +152,9 @@ export function BrainPicker({
                 data-testid="brain-connect"
                 onClick={() => {
                   if (connect.kind === 'own' && connect.provider && PASTE.has(connect.provider)) return setConnecting(true);
-                  openSettings(connect.kind === 'account' ? 'account' : connect.kind === 'plan' ? 'connections' : 'assistant');
+                  // (No AI of their own yet: the chat's first card sets one up.)
+                  if (connect.kind === 'setup') return openAiSetup();
+                  openSettings(connect.kind === 'plan' ? 'connections' : 'assistant');
                 }}
               >
                 <Plug size={13} /> {connect.label}
@@ -190,7 +195,7 @@ export function BrainPicker({
                     {v === 'default' && <Check size={13} className="bp-check" />}
                     {defaultLabel || describeBrain('default', env, k).label}
                   </span>
-                  <span className="bp-opt-sub">{defaultsFrom === 'settings' ? 'Your usual AI (Settings → AI)' : defaultsFrom === 'pipeline' ? 'As set in Which AI does what' : 'This kind of task’s AI: Which AI does what'}</span>
+                  <span className="bp-opt-sub">{defaultsFrom === 'settings' ? 'Your main AI (Settings → AI)' : defaultsFrom === 'pipeline' ? 'As set in Which AI does what' : 'This kind of task’s AI: Which AI does what'}</span>
                 </span>
               </button>
             </div>
@@ -257,7 +262,7 @@ function brainBadges(f: { vision: boolean; video: boolean; cheap: boolean; free?
 }
 
 /**
- * "Which AI does what" (Kea 0.147): one AI per kind of task, all Claude (the usual AI) unless changed. In Settings →
+ * "Which AI does what" (Kea 0.147): one AI per kind of task, all the person's main AI unless changed. In Settings →
  * Pipelines (`flow` missing) it sets the defaults for every pipeline; in a pipeline's settings, that pipeline's own.
  */
 export function WhichAiDoesWhat({ flowKinds, onFlowKinds }: { flowKinds?: Record<string, string>; onFlowKinds?: (next: Record<string, string>) => void }) {
@@ -265,9 +270,12 @@ export function WhichAiDoesWhat({ flowKinds, onFlowKinds }: { flowKinds?: Record
   const set = (patch: Record<string, unknown>) => useSettings.getState().set(patch);
   const inPipeline = !!onFlowKinds;
   const legacy = String(values['pipelines.model'] || 'default');
+  // (The main AI by name when it is a program on this PC: "Your main AI (Codex)".)
+  const name = mainAiName(useEngineChoice());
+  const main = `Your main AI${name ? ` (${name})` : ''}`;
   return (
     <div className="bp-kinds" data-testid="which-ai-does-what">
-      {!inPipeline && <p className="bp-kinds-note">Every task runs on Claude (your usual AI) unless you pick another AI for it here. A pipeline can choose its own in its settings, and any box can choose its own: click the AI chip on the box.</p>}
+      {!inPipeline && <p className="bp-kinds-note">Every task runs on your main AI (Settings → AI) unless you pick another AI for it here. A pipeline can choose its own in its settings, and any box can choose its own: click the AI chip on the box.</p>}
       {TASK_KINDS.map((k) => (
         <div key={k.id} className="bp-kind" data-kind={k.id}>
           <span className="bp-kind-label">
@@ -280,7 +288,7 @@ export function WhichAiDoesWhat({ flowKinds, onFlowKinds }: { flowKinds?: Record
             stepType={k.steps[0]}
             kind={k.id}
             defaultsFrom={inPipeline ? 'pipeline' : 'settings'}
-            defaultLabel={inPipeline ? undefined : 'Claude (your usual AI)'}
+            defaultLabel={inPipeline ? undefined : main}
           />
         </div>
       ))}
@@ -288,9 +296,9 @@ export function WhichAiDoesWhat({ flowKinds, onFlowKinds }: { flowKinds?: Record
         <div className="bp-kind" data-kind="all">
           <span className="bp-kind-label">
             <b>Every other AI step</b>
-            <span className="muted">An earlier setting, used where a kind above is left on Claude</span>
+            <span className="muted">An earlier setting, used where a kind above is left on your main AI</span>
           </span>
-          <BrainPicker value={legacy} onChange={(v) => set({ 'pipelines.model': v })} defaultsFrom="settings" defaultLabel="Claude (your usual AI)" />
+          <BrainPicker value={legacy} onChange={(v) => set({ 'pipelines.model': v })} defaultsFrom="settings" defaultLabel={main} />
         </div>
       )}
     </div>

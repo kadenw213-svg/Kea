@@ -575,7 +575,7 @@ function DocEditorInner({ tab, active, initialHtml, initialMeta, source, ownColo
     });
   }, [tab.id]);
 
-  // The small menu above highlighted text (Copy, Cut, Paste, formatting, Ask Claude).
+  // The small menu above highlighted text (Copy, Cut, Paste, formatting, Ask the AI).
   const selMenu = useSelectionMenu(
     () => (editor && !editor.isDestroyed ? (editor.view.dom as HTMLElement) : null),
     () => {
@@ -1727,15 +1727,15 @@ mark[data-ink='light'], mark[data-ink='light'] * { color: #fff !important; }
 }
 
 /**
- * A reply to one of Claude's comments goes to Claude in this document's Claude tab: it answers in the same thread and,
+ * A reply to one of the AI's comments goes to the AI in this document's chat: it answers in the same thread and,
  * when the reply asks for a change, makes that small fix in the passage (as a suggestion when suggesting is on).
  */
 function askAboutComment(tabId: string, t: CommentThread, quote: string, text: string) {
   if (chatOf(tabId).busy) {
-    toast('Claude is still working on this document. Reply again when it’s done.');
+    toast('The AI is still working on this document. Reply again when it’s done.');
     return;
   }
-  const thread = [`Claude: ${t.text}`, ...t.replies.map((r) => `${r.author}: ${r.text}`)].join('\n');
+  const thread = [`You (the AI): ${t.text}`, ...t.replies.map((r) => `${r.author}: ${r.text}`)].join('\n');
   ask(
     tabId,
     [
@@ -1746,5 +1746,5 @@ function askAboutComment(tabId: string, t: CommentThread, quote: string, text: s
     ].join('\n\n'),
     { quiet: true, feature: 'sidebar:comment-reply' }
   );
-  toast('Sent to Claude. Its answer comes in the comment thread.');
+  toast('Sent to the AI. Its answer comes in the comment thread.');
 }

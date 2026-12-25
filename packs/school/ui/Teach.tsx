@@ -15,7 +15,6 @@ import { api, Lesson, StudyQuestion } from '../../../src/core/packs/api/app';
 import { RateAnswer } from '../../../src/core/packs/api/RateAnswer';
 import { uid } from '../../../src/lib/util';
 import { setting, useSetting } from '../../../src/core/packs/api/settings';
-import { OwnClaudeSwitch, useOwnClaudeOnly } from '../../../src/core/account/OwnClaude';
 import { latexToText } from '../../../src/lib/latexText';
 import { withoutBlocks } from '../lib/teachFigures';
 import { outlineOf, parseLesson, writingLine, type OutlineItem } from '../lib/lessonSections';
@@ -25,6 +24,7 @@ import { Checks, TryOne, type TryOneHandle } from './lesson/Checks';
 import { aiStateOf, whereLine, type AiState } from './lesson/streamView';
 import { ownModelLabel } from '../../../src/lib/ownAi';
 import { loadLocal, signInWithGoogle, useHubStatus } from '../../../src/core/account/hubStore';
+import { openAiSetup } from '../../../src/core/packs/api/nav';
 
 /** The question in front of the student, answered: what Teach is about. */
 export interface TeachSubject {
@@ -52,12 +52,13 @@ export function lessonFits(l: Lesson, subject: Pick<TeachSubject, 'dunno' | 'ans
 }
 
 /**
- * Whether lessons can be written here now (Kea's AI needs a signed-in Kea account): 'ready', 'signin' (offer Sign in,
- * calmly), 'none', or 'loading'. Nothing that would only fail starts while it isn't 'ready'.
+ * Whether lessons can be written here now: 'ready', 'setup' (no AI of their own yet: offer to set one up), 'signin'
+ * (lessons through the Kea account, signed out: offer Sign in, calmly), 'none', or 'loading'. Nothing that would only
+ * fail starts while it isn't 'ready'.
  */
 export function useTeachAvailability(): { state: AiState; via: string | null; signedIn: boolean | null } {
   const [via, setVia] = useState<string | null>(null);
-  const ownOnly = useOwnClaudeOnly();
+  const [setup, setSetup] = useState(false);
   const provider = useSetting<string>('ai.engine');
   const hub = useHubStatus();
   useEffect(() => {
@@ -67,27 +68,43 @@ export function useTeachAvailability(): { state: AiState; via: string | null; si
     let live = true;
     const r = api.scholar.teachRoute?.();
     if (!r) setVia('kea');
-    else r.then((x) => live && setVia(x?.via || 'none')).catch(() => live && setVia('none'));
+    else r.then((x) => live && (setSetup(!!x?.setup), setVia(x?.via || 'none'))).catch(() => live && setVia('none'));
     return () => {
       live = false;
     };
-  }, [ownOnly, provider, hub?.signedIn]);
+  }, [provider, hub?.signedIn]);
   const signedIn = hub ? !!hub.signedIn : null;
-  return { state: aiStateOf(via, signedIn), via, signedIn };
+  return { state: aiStateOf(via, signedIn, setup), via, signedIn };
 }
 
-/** The calm line where an AI lesson would be, signed out: what's free, and Sign in. */
-export function SignInLine({ free }: { free?: string }) {
+/**
+ * The calm line where an AI lesson would be and none can be written: with no AI of their own, the offer to set one up
+ * (the chat's first card does it); on an account whose lessons run through the Kea account, signed out, Sign in.
+ */
+export function NoLessonLine({ state, free }: { state: AiState; free?: string }) {
   return (
-    <div className="tc-signin muted small">
+    <div className="tc-signin muted small" data-testid="no-lesson-line">
       {free ? <>{free} </> : null}
-      Full lessons come with a free Kea account ·{' '}
-      <button className="link-btn" onClick={() => signInWithGoogle()}>
-        <LogIn size={12} /> Sign in
-      </button>
+      {state === 'setup' ? (
+        <>
+          Kea needs an AI of your own for lessons. Set one up now? ·{' '}
+          <button className="link-btn" onClick={() => openAiSetup()}>
+            Set one up
+          </button>
+        </>
+      ) : (
+        <>
+          Lessons need your Kea account ·{' '}
+          <button className="link-btn" onClick={() => signInWithGoogle()}>
+            <LogIn size={12} /> Sign in
+          </button>
+        </>
+      )}
     </div>
   );
 }
+/** Whether no lesson can be written now for a reason one click fixes (set an AI up, or sign in). */
+export const lessonWaits = (s: AiState) => s === 'setup' || s === 'signin';
 /** Kea's own "sign in to use AI" error (keaAccountEngine.cjs), shown as the calm line instead of as an error. */
 const isSignInError = (e: string) => /sign in to your kea account/i.test(e);
 
@@ -105,15 +122,14 @@ function useTeach(subject: TeachSubject | null) {
   // (Where the request came from: the lesson itself, or a button in the footer, so its message shows by that button.)
   const [errorFrom, setErrorFrom] = useState<'lesson' | 'foot'>('lesson');
   const [queued, setQueued] = useState('');
-  // Said when Kea's shared Claude wrote it because this PC's own Claude couldn't (at its limit, signed out).
+  // A note that came with the lesson (written by Kea's backup when the AI credits ran out).
   const [note, setNote] = useState('');
-  // Where lessons are written now (own Claude or Kea's shared Claude), for the line at the end.
+  // Where lessons are written now, for the line at the end.
   const [via, setVia] = useState<'kea' | 'key' | 'own' | 'shared' | 'ai' | 'none'>('kea');
-  const ownOnly = useOwnClaudeOnly();
   const provider = useSetting<string>('ai.engine');
   useEffect(() => {
     api.scholar.teachRoute?.().then((r) => r && setVia(r.via)).catch(() => {});
-  }, [ownOnly, provider]);
+  }, [provider]);
   const k = subject?.k || '';
   useEffect(() => {
     let live = true;
@@ -327,7 +343,7 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
                   {/* The ending: Try one (or, with it turned off, every check question). */}
                   {latest && !writing && checks.length > 0 && (hasTry ? <TryOne key={latest.id} ref={tryRef} checks={checks} keys backLabel={nextLabel || 'Back to questions'} onBack={onNext} onAgain={run || !canAsk ? undefined : again} onAnswer={(i, p, ok) => onTry?.(latest.id, i, p, ok)} /> : <Checks checks={checks} />)}
                   {/* No lesson and none can be written now: the calm line, never a red error. */}
-                  {!latest && !run && (ai.state === 'signin' || signInErr) && <SignInLine free={intro ? 'The explanation above is free.' : undefined} />}
+                  {!latest && !run && (lessonWaits(ai.state) || signInErr) && <NoLessonLine state={ai.state} free={intro ? 'The explanation above needs no AI.' : undefined} />}
                   {!latest && !run && ai.state === 'none' && !t.error && <div className="tc-signin muted small">Lessons need an AI: choose one in Settings → AI.</div>}
                   {t.error && !signInErr && !footError && <div className="tc-error">{t.error}</div>}
                   {t.queued && <div className="tc-queued muted">{t.queued}</div>}
@@ -341,8 +357,6 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
                     )}
                     {older && others.map((l) => <LessonDoc key={l.id} text={l.text} done drawings={l.drawings} focus={l.focus} />)}
                     {!t.error && where && (latest || run) && <div className="muted small">{where}</div>}
-                    {/* Wherever Kea's shared Claude would write it: the choice to use only your own. */}
-                    {(t.via === 'shared' || t.via === 'none') && <OwnClaudeSwitch className="small" />}
                   </div>
                 </>
               )}
@@ -363,12 +377,12 @@ export const TeachStage = forwardRef<TeachStageHandle, TeachStageProps>(function
               <RotateCcw size={15} />
             </button>
           )}
-          {/* (A saved lesson, signed out: what the AI buttons need, said where they would be.) */}
-          {latest && !run && ai.state === 'signin' && (
+          {/* (A saved lesson and no way to write more now: what the AI buttons need, said where they would be.) */}
+          {latest && !run && lessonWaits(ai.state) && (
             <span className="tc-foot-note muted small">
-              A different way and follow-ups need your free Kea account ·{' '}
-              <button className="link-btn" onClick={() => signInWithGoogle()}>
-                Sign in
+              {ai.state === 'setup' ? 'A different way and follow-ups need an AI of your own' : 'A different way and follow-ups need your Kea account'} ·{' '}
+              <button className="link-btn" onClick={() => (ai.state === 'setup' ? openAiSetup() : void signInWithGoogle())}>
+                {ai.state === 'setup' ? 'Set one up' : 'Sign in'}
               </button>
             </span>
           )}

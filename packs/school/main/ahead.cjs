@@ -369,7 +369,7 @@ async function runNow({ codes = [], ws = deps.workspace(), now = () => Date.now(
     if (r.wrote) onWrote(t);
     return true;
   };
-  const stopWords = () => (why === 'background_cap' ? 'today’s share of the AI for background writing is used (the rest of the day’s allowance is kept for studying)' : 'Kea’s AI couldn’t be reached, or its allowance is used');
+  const stopWords = () => (why === 'background_cap' ? 'today’s share of the AI for background writing is used (the rest of the day’s allowance is kept for studying)' : 'the AI couldn’t be reached, or its allowance is used');
 
   // 0. Classes being set up: every must-know idea of every chapter that has a map, the nearest dates first and then
   //    the class's own chapter order, two at a time, a large batch a run.

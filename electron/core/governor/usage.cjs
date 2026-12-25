@@ -1,4 +1,4 @@
-// Kea's shared Claude on the owner's PC: the one model each kind of job may run on, and what a job used.
+// The Kea account's worker on the owner's PC: the one model each kind of job may run on, and what a job used.
 //
 // The models are the owner's decision and can't be changed by whoever asks (the Kea account server has the same
 // table and hands each job out with its model; a job that names another is refused here):
@@ -35,8 +35,8 @@ const lockedFor = (kind) => LOCKED[kind] || { model: OPUS, effort: null };
 function checkJob(job) {
   let want = lockedFor(job?.kind);
   if (job?.model != null && (ALSO[job?.kind] || []).includes(job.model)) want = { ...want, model: job.model };
-  if (job?.model != null && job.model !== want.model) throw new Error(`This job asks for ${job.model}, but Kea’s shared Claude runs ${want.model} for it.`);
-  if (job?.effort != null && want.effort != null && job.effort !== want.effort) throw new Error(`This job asks for effort ${job.effort}, but Kea’s shared Claude uses ${want.effort} for it.`);
+  if (job?.model != null && job.model !== want.model) throw new Error(`This job asks for ${job.model}, but jobs for Kea accounts run on ${want.model}.`);
+  if (job?.effort != null && want.effort != null && job.effort !== want.effort) throw new Error(`This job asks for effort ${job.effort}, but jobs for Kea accounts use ${want.effort}.`);
   return want;
 }
 

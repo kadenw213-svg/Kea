@@ -1020,7 +1020,7 @@ const ALL = `const all = []; const walk = (r) => { for (const el of r.querySelec
  */
 const sendMessage = (msg) => (platformOf() === 'canvas' ? require('./canvas.cjs').sendMessage(msg) : withMail(() => sendMessageNow(msg)));
 async function sendMessageNow(args) {
-  if (remote.active()) throw new Error('Read-only: a shared-Claude job never sends messages.');
+  if (remote.active()) throw new Error('Read-only: an account job never sends messages.');
   return sendMessageReal(args);
 }
 async function sendMessageReal({ url = '', loc = null, ou = '', subject = '', body = '', to = '' }) {
@@ -1228,7 +1228,7 @@ async function reply(url, ou) {
  * Returns { attached } (false when the page's upload box couldn't be found; the page is open either way).
  */
 async function handIn(ou, folderId, file) {
-  if (remote.active()) throw new Error('Read-only: a shared-Claude job never hands anything in.');
+  if (remote.active()) throw new Error('Read-only: an account job never hands anything in.');
   const s = readSchool();
   if (!s.home) throw new Error('No class site is set up yet.');
   if (!fs.existsSync(file)) throw new Error('Save the file first, then hand it in.');
@@ -1347,7 +1347,7 @@ async function pageHtml(rel, expect = /./) {
  * protection token, the same as its own pages do. `form` is sent as a form. Returns { status, data }.
  */
 async function postForm(rel, form) {
-  if (remote.active()) throw new Error('Read-only: a shared-Claude job never changes anything on the class site.');
+  if (remote.active()) throw new Error('Read-only: an account job never changes anything on the class site.');
   const s = readSchool();
   if (!s.home) throw new Error('No class site is set up yet.');
   const ses = session.fromPartition(partition());

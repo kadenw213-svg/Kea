@@ -371,7 +371,7 @@ export interface Lesson {
   feature?: string;
   /** How it was asked for: "I don't know", or the answer given (Kea 0.119.1; older lessons don't say). */
   asked?: { dunno: boolean; answer: unknown; right: boolean | null };
-  /** Where it was written: Kea's own AI, the person's own key, or Kea's shared Claude. */
+  /** Where it was written: Kea's own AI, the person's own key, or the Kea account's worker. */
   via?: 'shared' | 'kea' | 'key';
 }
 /** A new lesson (the answer in the question's own choice numbers), or a follow-up (lessonId + ask). */
@@ -1102,13 +1102,13 @@ export interface SchoolPart {
     studyImage(rel: string): Promise<string | null>;
     studyStepsFor(k: string): Promise<{ queued: boolean; courseCode: string; chapter: string }>;
     /** Teach: a new lesson on an answered question, or a follow-up to one (`lessonId` + `ask`). The text streams to onTeach. On the phone: asked of the PC ({ queued }). */
-    teach(id: string, req: TeachRequest): Promise<{ lesson?: Lesson; error?: string; stopped?: boolean; queued?: boolean; /** Kea's shared Claude wrote it because this PC's own couldn't. */ note?: string }>;
+    teach(id: string, req: TeachRequest): Promise<{ lesson?: Lesson; error?: string; stopped?: boolean; queued?: boolean; /** A note that came with the lesson (Kea's backup wrote it). */ note?: string }>;
     teachStop(id: string): Promise<boolean>;
     /** Claude marks a typed answer against the model answer (PC only; none on the phone: the student marks it). */
     markShort?(id: string, req: { question: StudyQuestion; answer: string }): Promise<{ right?: boolean; why?: string; error?: string }>;
-    /** Where a lesson is written now: this PC's own Claude, Kea's shared Claude (Kea account), or neither. (PC only.) */
+    /** Where a lesson is written now: an AI of the person's own, through the Kea account, or neither. (PC only.) */
     makeRoute?(): Promise<{ ok: boolean; way: 'kea' | 'key' | 'plan' | 'own'; why?: string; label?: string }>;
-    teachRoute?(): Promise<{ via: 'kea' | 'key' | 'own' | 'shared' | 'ai' | 'none'; model?: string; error: string | null; label?: string }>;
+    teachRoute?(): Promise<{ via: 'kea' | 'key' | 'own' | 'shared' | 'ai' | 'none'; model?: string; error: string | null; label?: string; /** No AI of their own yet: asking offers to set one up. */ setup?: boolean }>;
     /**
      * One chapter's concept map (Kea 0.171), or null when it isn't written yet. `build`: write it now when it is missing
      * or out of date (online only; `skipped` says why not: offline, nothing to map, off, error). (PC only.)

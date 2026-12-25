@@ -18,7 +18,7 @@ async function app() {
   return bundleWith(`export * from '${src('src/core/shell/nav.ts')}'; export { useTabs } from '${src('src/store.ts')}'; export { usePackStore, packOpen } from '${src('src/core/packs/registry.ts')}';`, {
     'src/lib/activity': 'export const noteAction = () => {};',
     'src/lib/spaces': 'export const activeSpaceName = () => ""; export const pickBuiltin = async () => null; export const pickSpace = async () => null;',
-    'src/core/chat/store': 'export const chatOf = () => ({ items: [] }); export const moveChat = () => {};',
+    'src/core/chat/store': 'export const chatOf = () => ({ items: [] }); export const moveChat = () => {}; export const NOT_A_FILE = new Set(); export const setAssistantOpen = () => {};',
     'src/core/chat/keep': 'export const newChatTab = () => "";',
     'src/lib/api': 'export const api = {};',
     'src/core/settings/registry': 'export const addSection = () => {}; export const removeSection = () => {};'

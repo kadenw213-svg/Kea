@@ -12,10 +12,9 @@ import { api, type KeaAccount } from '../../lib/api';
 import { Avatar as AccountAvatar } from '../../core/account/Account';
 
 /** Comments and suggestions made by Kea's AI get the app's logo and a quiet grey look. */
-export const AI_AUTHOR = 'Claude';
-/** Also the name used before the app was renamed, so older documents keep their look. */
-// (Older files say "Kea AI".)
-export const isAiAuthor = (a?: string) => a === AI_AUTHOR || a === 'Kea AI' || a === LEGACY.aiAuthor;
+export const AI_AUTHOR = 'Kea AI';
+/** Also the names used before, so older documents keep their look: "Claude" until Kea 0.222, and the one from before the app was renamed. */
+export const isAiAuthor = (a?: string) => a === AI_AUTHOR || a === 'Claude' || a === LEGACY.aiAuthor;
 const initial = (name: string) => (name.trim()[0] || '?').toUpperCase();
 const hue = (name: string) => [...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
 /** The signed-in person's picture (Settings → Account), shown on their own comments instead of a letter. */
@@ -105,7 +104,7 @@ export function ReviewRail({
   showResolved: boolean;
   setShowResolved(v: boolean): void;
   stage: HTMLElement | null;
-  /** A reply to one of Claude's comments (or one that names Claude): Claude answers in the thread and makes the fix. */
+  /** A reply to one of the AI's comments (or one that names it: @AI, @Kea, Claude): the AI answers in the thread and makes the fix. */
   onAskClaude?(thread: CommentThread, quote: string, reply: string): void;
 }) {
   const [tops, setTops] = useState<Record<string, number>>({});
@@ -417,7 +416,7 @@ export function ReviewRail({
                     <div className="rv-replybox">
                       <input
                         className="input sm"
-                        placeholder={onAskClaude && isAiAuthor(t.author) ? 'Reply to Claude…' : 'Reply…'}
+                        placeholder={onAskClaude && isAiAuthor(t.author) ? 'Reply to the AI…' : 'Reply…'}
                         value={reply}
                         onChange={(e) => setReply(e.target.value)}
                         onKeyDown={(e) => {
@@ -425,7 +424,7 @@ export function ReviewRail({
                             const text = reply.trim();
                             setThreads((l) => l.map((x) => (x.id === t.id ? { ...x, replies: [...x.replies, { id: uid(), author: me, text, at: Date.now() }] } : x)));
                             setReply('');
-                            if (onAskClaude && (isAiAuthor(t.author) || /@?claude\b/i.test(text))) onAskClaude(t, it.quote, text);
+                            if (onAskClaude && (isAiAuthor(t.author) || /@?claude\b|@(ai|kea)\b/i.test(text))) onAskClaude(t, it.quote, text);
                           }
                         }}
                       />

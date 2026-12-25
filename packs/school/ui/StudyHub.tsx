@@ -20,7 +20,7 @@
 // it, this week first and open, the weeks ahead folded, the ones over in "Earlier weeks", chapters no week names in
 // "Other chapters" (the rules: lib/studyWeeks.ts). A class with no weeks (and every made class) keeps the chapter list.
 import { useEffect, useMemo, useState } from 'react';
-import { Bookmark, Check, ClipboardCheck, GraduationCap, Target, ChevronDown, ChevronRight, Layers, Loader2, LogIn, Minus, Play, Sparkles } from 'lucide-react';
+import { Bookmark, Check, ClipboardCheck, GraduationCap, Target, ChevronDown, ChevronRight, Layers, Loader2, Minus, Play, Sparkles } from 'lucide-react';
 import { api, ConceptCounts, ConceptMap, ConceptState, ConceptStates, PoolItem, ScholarChapter, ScholarItem } from '../../../src/core/packs/api/app';
 import { ConceptBar, StateSwatch } from './ConceptBar';
 import { addCounts, countsTotal, readyPct } from '../lib/conceptBar';
@@ -30,7 +30,6 @@ import './styles/tutor.css';
 import { toast } from '../../../src/core/packs/api/store';
 import { useSetting } from '../../../src/core/packs/api/settings';
 import { useScholar } from './scholarStore';
-import { signInWithGoogle, useHubStatus } from '../../../src/core/account/hubStore';
 import { cantMakeWhy, openStudySet, useCanMake, useStudySets } from './Study';
 import { openStream } from './StudyStream';
 import { countMarks, MasteryBar, progressWords } from './MasteryBar';
@@ -213,7 +212,7 @@ function ChapterConcepts({ code, chapter, courseId, states }: { code: string; ch
     const r = await api.scholar.conceptMap!(code, chapter, true).catch(() => null);
     setBuilding(false);
     setMap(r?.map || null);
-    if (!r?.map) setWhy(r?.skipped === 'offline' ? 'Lessons need internet: Kea teaches with Claude.' : r?.skipped === 'nothing' ? 'Kea has no files or study guide for this chapter yet.' : r?.error || 'Kea couldn’t list this chapter’s ideas just now.');
+    if (!r?.map) setWhy(r?.skipped === 'offline' ? 'Lessons need internet.' : r?.skipped === 'nothing' ? 'Kea has no files or study guide for this chapter yet.' : r?.error || 'Kea couldn’t list this chapter’s ideas just now.');
   };
   // (What the teacher's lists say is on the test comes first.)
   const concepts = map ? [...map.concepts].sort((a, b) => Number(b.mustKnow) - Number(a.mustKnow)) : [];
@@ -397,7 +396,6 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
     }
   };
   // No questions in the whole class (or test): said plainly, not as a list of empty chapters and a greyed Start.
-  const hub = useHubStatus();
   const empty = !!pool && pool.length === 0 && !(onDemand && groups.length > 0) && mode !== null;
   const anyWriting = (sets || []).some((st) => st.courseId === scope.courseId && st.status === 'making');
   // (Written for every chapter at once here: nothing to tick first.)
@@ -635,17 +633,10 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
           ) : canMake === false ? (
             <>
               <p className="muted">
-                {hub && !hub.signedIn
-                  ? 'Your AI writes them, 25 a chapter with a worked walkthrough each. Sign in to your free Kea account first, then come back here and choose Write practice questions.'
-                  : `Your AI writes them, 25 a chapter with a worked walkthrough each. ${cantMakeWhy()}`}{' '}
+                {`Your AI writes them, 25 a chapter with a worked walkthrough each. ${cantMakeWhy()}`}{' '}
                 Or make your own flashcards for this class now.
               </p>
               <div className="hub-empty-acts">
-                {hub && !hub.signedIn && (
-                  <button className="btn primary" onClick={() => void signInWithGoogle()}>
-                    <LogIn size={14} /> Sign in (free)
-                  </button>
-                )}
                 <button className="btn" onClick={() => openStudySet('edit:new')}>
                   <Layers size={14} /> Make your own flashcards
                 </button>

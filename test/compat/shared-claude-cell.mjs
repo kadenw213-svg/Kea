@@ -123,7 +123,8 @@ async function signIn(pc, google, email) {
 
 // (Made up here: shaped like a Claude API key, never a real one. An older KeaC ignores the apiKey option.)
 const API_KEY = `sk-ant-api03-${'c'.repeat(24)}COMPATONLY`;
-const NOT_AVAILABLE = /shared Claude isn’t available right now/;
+// (KeaC 0.49 says it without "shared Claude"; an older one with.)
+const NOT_AVAILABLE = /shared Claude isn’t available right now|isn’t available through your Kea account right now/;
 
 async function main(spec) {
   const google = fakeGoogle();
@@ -167,10 +168,20 @@ async function main(spec) {
       // Teach path on the owner's plan, which Kea still uses when set to run AI features on a plan, and as the backup.)
       // (Kea 0.137: on the plan the shared Claude steps in only when the person turned "Never fall back" off themselves.)
       // (Since the one engine choice, Stage 3, the plan is ai.engine 'claude-code'; an older Kea reads assistant.provider.)
-      if (has('scholar/claudeRoute.cjs')) { try { pc.req('./settings.cjs').set({ 'assistant.provider': 'plan', 'ai.engine': 'claude-code', 'claude.ownOnly': false }); } catch {} }
+      // (Kea 0.223: a lesson goes through the Kea account only with no AI of the person's own chosen, on an account the
+      // owner marked. Kea learns of the mark from /v1/me (account.accountJobs, KeaC 0.49); without it, asking offers
+      // to set an AI up. That Kea ignores claude.ownOnly.)
+      const marks = typeof pc.hub.accountJobs === 'function';
+      const marked = marks && hasText(path.join(spec.keac.dir, 'server', 'index.mjs'), 'accountJobs');
+      if (marks) {
+        try { pc.req('./settings.cjs').set({ 'ai.engine': 'kea-account' }); } catch {}
+        await pc.hub.refreshStatus().catch(() => {});
+      } else
+        if (has('scholar/claudeRoute.cjs')) { try { pc.req('./settings.cjs').set({ 'assistant.provider': 'plan', 'ai.engine': 'claude-code', 'claude.ownOnly': false }); } catch {} }
       await step('Teach is offered through the Kea account only when the server has sharedTeach', async () => {
         const r = await teach.route();
-        check(r.via === (sharedTeach ? 'shared' : 'none'), `route ${r.via} with sharedTeach ${sharedTeach}`);
+        const want = marks ? (sharedTeach && marked ? 'shared' : 'kea') : sharedTeach ? 'shared' : 'none';
+        check(r.via === want, `route ${r.via} with sharedTeach ${sharedTeach}, wanted ${want}`);
         return r.via;
       });
       const worker = pc.hub._teach;
@@ -212,7 +223,7 @@ async function main(spec) {
             err = e;
           }
           check(err && err.status === 429 && err.data?.limit === 'explainersPerDay', `refusal ${err && JSON.stringify({ s: err.status, d: err.data })}`);
-          const msg = pc.hub.sharedClaudeMessage(err);
+          const msg = (pc.hub.accountJobMessage || pc.hub.sharedClaudeMessage)(err);
           check(/lesson/.test(msg) && /own Claude|AI of your own/.test(msg) && !/UTC/.test(msg), msg);
           return msg;
         });

@@ -35,7 +35,8 @@ export const aiEngine = (): EngineChoice => choiceOf({ 'ai.engine': setting('ai.
 
 /**
  * The four ways the window's AI features know (a pipeline step's "Which AI", School's panels):
- *   'kea'  Kea's AI through the Kea account      'plan'  a program on this PC (Claude Code, Codex, Gemini, Antigravity)
+ *   'kea'  no AI of the person's own chosen yet  'plan'  a program on this PC (Claude Code, Codex, Gemini, Antigravity)
+ *          (Kea's included AI only sets things up: what is asked on this route gets the offer to set an AI up)
  *   'own'  an API key or a model on this PC      'api'   the person's Claude API key, named by a Claude model
  */
 export type AiRoute = 'kea' | 'api' | 'plan' | 'own';
@@ -54,6 +55,9 @@ export function claudeRouteOf(c: EngineChoice, claudePlan = planOk()): AiRoute {
   if (c.engine === 'api') return /^own:anthropic:/.test(c.model) ? 'api' : c.model.startsWith('own:') ? 'own' : 'kea';
   return 'kea';
 }
+/** The main AI's name when it is a program on this PC ("Claude", "Codex", "Gemini", "Antigravity"), else ''. */
+export const MAIN_NAMES: Partial<Record<EngineId, string>> = { 'claude-code': 'Claude', codex: 'Codex', 'gemini-cli': 'Gemini', antigravity: 'Antigravity' };
+export const mainAiName = (c: EngineChoice = aiEngine()): string => MAIN_NAMES[c.engine] || '';
 /** The AI chosen to run everything when it is an API key or a model on this PC ("own:<conn>:<model>"), else ''. */
 export const ownMain = (): string => {
   const c = aiEngine();

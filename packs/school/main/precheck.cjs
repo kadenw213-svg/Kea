@@ -1425,7 +1425,7 @@ async function repairTestLinks(code) {
 }
 async function collectCurriculum(code, ou, dir) {
   const settings = require('../../../electron/core/packs/api.cjs').settings;
-  // (Never for a shared-Claude job: that scan reads through someone else's Kea, which collects its own.)
+  // (Never for an account job: that scan reads through someone else's Kea, which collects its own.)
   if (settings.get('scholar.library', true) === false || require('./remote.cjs').active()) return null;
   if (!(await browser.status()).signedIn) return null;
   const p = profiles.paths();

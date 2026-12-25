@@ -145,12 +145,14 @@ export function recapOf(answers: SessionAnswer[], topicOf: (k: string) => string
 
 /**
  * Whether an AI lesson can be written now. `via`: where lessons are written (scholar.teachRoute; null: not known yet).
- * Kea's AI needs a signed-in Kea account. ready: write it; signin: offer a calm Sign in instead; none: no AI here;
- * loading: wait (never start a lesson that's going to fail).
+ * Lessons through the Kea account need it signed in. ready: write it; setup: no AI of their own yet (offer to set
+ * one up); signin: offer a calm Sign in instead; none: no AI here; loading: wait (never start a lesson that's going
+ * to fail).
  */
-export type AiState = 'loading' | 'ready' | 'signin' | 'none';
-export function aiStateOf(via: string | null | undefined, signedIn: boolean | null | undefined): AiState {
+export type AiState = 'loading' | 'ready' | 'setup' | 'signin' | 'none';
+export function aiStateOf(via: string | null | undefined, signedIn: boolean | null | undefined, setup = false): AiState {
   if (via == null) return 'loading';
+  if (setup) return 'setup';
   if (via === 'none') return 'none';
   if (via === 'kea' || via === 'shared') {
     if (signedIn == null) return 'loading';
@@ -159,11 +161,11 @@ export function aiStateOf(via: string | null | undefined, signedIn: boolean | nu
   return 'ready';
 }
 
-/** The line under a lesson that says where it was written: none while signed out of Kea's AI. */
+/** The line under a lesson that says where it was written: none while signed out of the Kea account it runs through. */
 export function whereLine(via: string, signedIn: boolean | null | undefined, model: string): string {
-  if (via === 'kea') return signedIn ? 'Included with your Kea account' : '';
+  if (via === 'kea') return signedIn ? 'On Kea’s included AI' : '';
   if (via === 'key') return `On your API key · ${model}`;
-  if (via === 'shared') return signedIn ? `On Kea’s shared Claude · ${model}` : '';
+  if (via === 'shared') return signedIn ? `Through your Kea account · ${model}` : '';
   if (via === 'own') return `On your Claude plan · ${model}`;
   // (Kea 0.186: another AI the person connected runs everything: `model` is its name.)
   if (via === 'ai') return `On ${model}`;

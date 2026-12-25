@@ -11,9 +11,9 @@ import { Tutor, type TutorTarget } from './Tutor';
 import { api as keaApi } from '../../../src/core/packs/api/app';
 import { useSetting } from '../../../src/core/packs/api/settings';
 
-// Whether Teach can write lessons here (scholar.teachRoute): on Kea's own AI (the default) or the person's own key,
-// always (a signed-out account gets a plain "sign in" when it asks); on their own Claude plan, when Claude Code is here
-// or Kea's shared Claude can stand in. A Kea without teachRoute (older phone builds) checks for Claude Code itself.
+// Whether Teach can be asked for a lesson here (scholar.teachRoute): on an AI of the person's own, when it is ready
+// (their Claude plan: Claude Code is here); with none yet, asking offers to set one up. A Kea without teachRoute
+// (older phone builds) checks for Claude Code itself.
 const checkTeach = async () => {
   try {
     const r = await (keaApi as any).scholar?.teachRoute?.();
@@ -27,14 +27,13 @@ const checkTeach = async () => {
 export function useClaudeHere() {
   const [ok, setOk] = useState(false);
   const provider = useSetting<string>('ai.engine');
-  const ownOnly = useSetting<boolean>('claude.ownOnly');
   useEffect(() => {
     let live = true;
     checkTeach().then((v) => live && setOk(v));
     return () => {
       live = false;
     };
-  }, [provider, ownOnly]);
+  }, [provider]);
   return ok;
 }
 

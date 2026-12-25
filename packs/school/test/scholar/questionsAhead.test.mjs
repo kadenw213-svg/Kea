@@ -315,7 +315,7 @@ test('offline nothing is tried; when the AI can’t be reached the run stops qui
   assert.equal(asked, 2, 'one pair, not all five');
   assert.deepEqual(r.questions, { wrote: 0, waiting: 5, skipped: 0, stopped: true, why: 'signin' });
   assert.deepEqual(written(ws, 'BIO1010', m), []);
-  assert.match(logs.join('\n'), /5 concepts wait for another day \(Kea’s AI couldn’t be reached/);
+  assert.match(logs.join('\n'), /5 concepts wait for another day \(the AI couldn’t be reached/);
 });
 
 test('with “Write practice questions ahead” off nothing is written; a class the student made is left to its own prefetch', async () => {

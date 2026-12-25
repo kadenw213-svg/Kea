@@ -4,10 +4,10 @@
 // each concept, studied by mastery (Mastery.tsx: chapter tests open the next chapter). No notes or readings written by
 // the AI (owner, 2026-12-11: no fake textbook for any class): teaching happens only in the Teach panel.
 // The work itself runs as a scan of its own (packs/school/main/ownClass.cjs), shown in Scans like every other run.
-// Since Kea 0.155 (audit M4) "Which AI makes it" lists Claude (their plan or Anthropic key) and every
-// model of their own AI connections (OpenAI, Gemini, OpenRouter, local models…). Claude stays the default and the
-// recommended choice; nobody is moved off it. The choice is remembered (scholar.ownClassModel), in the form that
-// follows them to their other PCs, where a connection that isn't there says so with Connect.
+// "Which AI makes it" starts on the person's main AI (Settings → AI). It lists the Claude models when their main AI
+// is Claude (their plan or Anthropic key), and every model of their own AI connections (OpenAI, Gemini, OpenRouter,
+// local models…). Nobody is moved off what they chose. The choice is remembered (scholar.ownClassModel), in the form
+// that follows them to their other PCs, where a connection that isn't there says so with Connect.
 import { useEffect, useMemo, useState } from 'react';
 import { BookOpen, ChevronRight, Info, Loader2, Plug, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
 import { api, OwnClassBuild, OwnClassReady, OwnClassRequest } from '../../../src/core/packs/api/app';
@@ -15,11 +15,12 @@ import { openSettings, useSettings } from '../../../src/core/packs/api/settings'
 import { findConnIn, optionRef, parseBrain, splitRef } from '../../../src/lib/brains';
 import { modelsOf, ownModelId, useOwnAi, type OwnConnection } from '../../../src/lib/ownAi';
 import { ask, toast } from '../../../src/core/packs/api/store';
+import { openAiSetup } from '../../../src/core/packs/api/nav';
 import { useScholar, reloadScholar } from './scholarStore';
 import { ClassMap } from './ClassMap';
 import './makeClass.css';
 
-// (The Claude models a class can be made with: ownClass.cjs MODELS.)
+// (The Claude models a class can be made with, offered only when the person's main AI is Claude: ownClass.cjs MODELS.)
 const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus (best, costs most)' },
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet (good, cheaper)' },
@@ -35,10 +36,12 @@ interface AiGroup {
   label: string;
   options: AiOption[];
 }
-/** Every AI a class can be made with here: Claude (when theirs is ready), then each own connection's models. */
+/** Whether the person's main AI is Claude (their plan or Anthropic key) and ready: only then are Claude's models a choice. */
+const onClaude = (ready: OwnClassReady | null) => !!ready?.claude && ready.route !== 'own';
+/** Every AI a class can be made with here: Claude's models (when their main AI is Claude), then each own connection's models. */
 function aiGroups(ready: OwnClassReady | null, conns: OwnConnection[], models: ReturnType<typeof useOwnAi.getState>['models']): AiGroup[] {
   const out: AiGroup[] = [];
-  if (ready?.claude) out.push({ label: ready.route === 'plan' ? 'Your Claude plan' : 'Your Claude API key', options: MODELS.map((m) => ({ value: m.id, label: m.label })) });
+  if (onClaude(ready)) out.push({ label: ready!.route === 'plan' ? 'Your Claude plan' : 'Your Claude API key', options: MODELS.map((m) => ({ value: m.id, label: m.label })) });
   const brainConns = conns.map((c) => ({ id: c.id, name: c.name, provider: c.provider, providerLabel: c.providerLabel, type: c.type || 'openai', local: c.local, models: [] }));
   for (const c of conns) {
     const ref = optionRef(brainConns.find((x) => x.id === c.id)!, brainConns);
@@ -67,15 +70,13 @@ const LENGTHS = [
 
 /** The needs line on the "Make your own class" card (ScholarScreen.tsx). */
 export function MakeClassNeeds({ className = 'add-needs' }: { className?: string }) {
-  return <div className={className}>Needs: your own AI (your Claude plan, a Claude API key, or another AI you connect).</div>;
+  return <div className={className}>Needs: an AI of your own.</div>;
 }
 
 /** What's needed before a class can be made, in plain words. */
-// (M4, audit 2026-12-11: making a class runs on Claude only, so the words say exactly which own AI works. An own
-// Gemini, OpenAI or local model connection isn't used for it yet.)
 // (2026-12-13: one plain line each; the way forward is OwnAiSetup's one button, not a paragraph of provider names.)
 function needText(r: OwnClassReady) {
-  if (r.why === 'own') return 'Making a class takes a lot of writing, so it runs on your own AI, not Kea’s.';
+  if (r.why === 'own') return 'Kea needs an AI of your own for this. Set one up now?';
   if (r.why === 'nokey') return 'Your own API key is chosen, but no Anthropic key is saved on this computer yet.';
   if (r.why === 'noclaude') return 'Your Claude plan is chosen, but Claude Code isn’t set up on this computer yet (Settings → AI says how).';
   if (r.why === 'signedout') return 'Your Claude plan is signed out on this computer. Sign in again in Settings → AI.';
@@ -152,73 +153,17 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
 }
 
 /**
- * "Set up your own AI", where it's needed (2026-12-13 usability review: the button used to land on Settings → AI, with
- * the Claude routes hidden behind Advanced). One plain line and one action, opening
- * the real choices right here: your Claude plan, your own Anthropic API key, or any AI you connect.
+ * Where a made class needs an AI of the person's own: one plain line and one button. "Set one up" opens the chat,
+ * whose first card sets an AI up (core/chat/AiSetup.tsx: Kea gets the program and signs in). `settings`: what is
+ * missing is fixed in Settings → AI instead (a chosen API key that isn't saved yet).
  */
-export function OwnAiSetup({ line, onDone }: { line: string; onDone?(): void }) {
-  const own = useOwnAi();
-  const provider = useSettings((s) => s.values['ai.engine']) === 'claude-code' ? 'plan' : '';
-  const [open, setOpen] = useState(false);
-  const [key, setKey] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState('');
-  useEffect(() => {
-    if (!own.loaded) void own.load().catch(() => {});
-  }, []);
-  const use = (p: 'plan' | 'api') => {
-    // (The one choice in Settings → AI: the Claude plan through Claude Code, or the Claude key as a connection.)
-    useSettings.getState().set(p === 'plan' ? { 'ai.engine': 'claude-code', 'ai.model': '' } : { 'ai.engine': 'api', 'ai.model': 'own:anthropic:claude-opus-5-5' });
-    setSaid(p === 'plan' ? 'Your Claude plan is chosen. Kea uses the Claude Code sign-in on this computer; if it isn’t installed or signed in yet, Settings → AI says how.' : '');
-    onDone?.();
-  };
-  const saveKey = async () => {
-    if (!key.trim()) return;
-    setBusy(true);
-    const r = await api.assistant.setKey(key.trim()).catch((e: any) => ({ ok: false, error: e?.message || 'Kea couldn’t save the key.' }));
-    setBusy(false);
-    if (!r.ok) return setSaid(r.error || 'That key didn’t work. Check it and try again.');
-    setKey('');
-    use('api');
-    setSaid('Your key is saved on this computer. Classes are now made on your own API key.');
-  };
+export function OwnAiSetup({ line, settings = false }: { line: string; settings?: boolean }) {
   return (
     <div className="mk-setup" data-testid="mk-setup">
       <p>{line}</p>
-      {!open ? (
-        <button className="btn sm" onClick={() => setOpen(true)}>
-          Set up your own AI
-        </button>
-      ) : (
-        <div className="mk-setup-ways">
-          <div className="mk-way">
-            <b>Your Claude plan (Pro or Max)</b>
-            <span className="muted">Uses Claude Code signed in on this computer; it counts against your plan’s limits.</span>
-            <button className={`btn sm ${provider === 'plan' ? 'primary' : ''}`} onClick={() => use('plan')} disabled={!own.claudePlan}>
-              {provider === 'plan' ? 'Chosen' : 'Use my Claude plan'}
-            </button>
-            {!own.claudePlan && <span className="muted">Not available in Kea right now.</span>}
-          </div>
-          <div className="mk-way">
-            <b>Your own Anthropic API key</b>
-            <span className="muted">You pay Anthropic for what you use. The key stays on this computer.</span>
-            <div className="mk-key">
-              <input className="input sm" type="password" value={key} placeholder="sk-ant-…" onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveKey()} aria-label="Your Anthropic API key" autoComplete="off" spellCheck={false} />
-              <button className="btn sm" disabled={busy || !key.trim()} onClick={saveKey}>
-                {busy ? <Loader2 size={13} className="spin" /> : null} Save key
-              </button>
-            </div>
-          </div>
-          <div className="mk-way">
-            <b>Another AI (OpenAI, Gemini, a local model…)</b>
-            <button className="btn sm" onClick={() => openSettings('connections')}>
-              <Plug size={13} /> Connect one
-            </button>
-          </div>
-          <span className="muted mk-setup-note">Kea’s other AI features use what you choose here too; switch back any time in Settings → AI.</span>
-        </div>
-      )}
-      {said && <p className="muted">{said}</p>}
+      <button className="btn sm" onClick={() => (settings ? openSettings('assistant') : openAiSetup())} data-testid="mk-set-up-ai">
+        {settings ? 'Open Settings → AI' : 'Set one up'}
+      </button>
     </div>
   );
 }
@@ -243,8 +188,8 @@ export function MakeClass() {
   const [reviewEvery, setReviewEvery] = useState(3);
   const [reviewSize, setReviewSize] = useState(20);
   const [reviewPassMark, setReviewPassMark] = useState(80);
-  // Which AI makes it: '' is Kea's choice on Claude (Opus for the course, Sonnet for the questions); a Claude model; or
-  // one of their own connections' models. Remembered (and carried to their other PCs) in scholar.ownClassModel.
+  // Which AI makes it: '' is the person's main AI (on Claude: Opus for the course, Sonnet for the questions); a Claude
+  // model; or one of their own connections' models. Remembered (and carried to their other PCs) in scholar.ownClassModel.
   const saved = String(useSettings((s) => s.values['scholar.ownClassModel']) || '');
   const [model, setModel] = useState<string | null>(null);
   const [itemsModel, setItemsModel] = useState('');
@@ -264,8 +209,8 @@ export function MakeClass() {
     for (const c of own.connections) void own.loadModels(c.id);
   }, [own.connections]);
   const groups = useMemo(() => aiGroups(ready, own.connections, own.models), [ready, own.connections, own.models]);
-  // (First choice: what they chose before; else Claude when theirs is ready; else, with no Claude of their own, the
-  // first model of their own connections, with the note that Claude is recommended. Never moved off Claude.)
+  // (First choice: what they chose before; else their main AI when it is ready; else the first model of their own
+  // connections.)
   const firstOwn = groups.find((g) => g.options.some((o) => isOwn(o.value)))?.options[0]?.value || '';
   const ai = model ?? (saved || (ready && !ready.claude && firstOwn ? firstOwn : ''));
   const chosen = parseBrain(ai);
@@ -362,7 +307,7 @@ export function MakeClass() {
             Which AI makes it
           </label>
           <div className="mk-ai" id="mk-ai">
-            {aiSelect(ai, pick, ready?.claude ? 'Claude: Kea’s choice (Opus, Sonnet for the questions) · recommended' : 'Pick an AI', 'mk-model')}
+            {aiSelect(ai, pick, onClaude(ready) ? 'Claude: Kea’s choice (Opus, Sonnet for the questions) · recommended' : ready?.claude ? 'Your main AI (Settings → AI)' : 'Pick an AI', 'mk-model')}
             {isOwn(ai) && listed && (
               <p className="mk-ai-note" data-testid="mk-ai-note">
                 <Info size={13} /> Claude is recommended for the best results: Kea’s class-making was built and tested on it. {ownConn ? `${ownConn.providerLabel}` : 'This AI'} {ready?.claude ? 'works too' : 'works'}, with the same instructions and checks; research uses its own web search where it has one, else open textbooks Kea reads itself.
@@ -374,7 +319,7 @@ export function MakeClass() {
       {ready && !can && !isOwn(ai) && (
         <div className="mk-need">
           <Info size={15} />
-          <OwnAiSetup line={needText(ready)} onDone={load} />
+          <OwnAiSetup line={needText(ready)} settings={ready.why === 'nokey'} />
         </div>
       )}
       {ready && ownMissing && (
@@ -404,7 +349,7 @@ export function MakeClass() {
           <div>
             <label className="field-label">AI for the questions</label>
             <span className="mk-hint">Which AI writes the practice questions once the class map is approved.</span>
-            {aiSelect(itemsModel, setItemsModel, isOwn(ai) ? 'The same AI as the course' : 'Kea’s choice (Claude Sonnet)', 'mk-items-model')}
+            {aiSelect(itemsModel, setItemsModel, isOwn(ai) || !onClaude(ready) ? 'The same AI as the course' : 'Kea’s choice (Claude Sonnet)', 'mk-items-model')}
             {itemsOwn && <span className="mk-build-err">That AI isn’t connected on this PC.</span>}
           </div>
         </div>

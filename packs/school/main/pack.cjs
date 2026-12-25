@@ -19,7 +19,7 @@ module.exports = {
     // The class sync (site adapters over the core's access order) and each class's notes in the vault.
     require('./sync/live.cjs').register(ctx);
 
-    // A hidden copy of Kea that runs one shared-Claude job for someone else, then quits (worker.cjs).
+    // A hidden copy of Kea that runs one account job for someone else, then quits (worker.cjs).
     ctx.modes.add('worker', () => require('./worker.cjs').run());
 
     // What the core asks a pack for.

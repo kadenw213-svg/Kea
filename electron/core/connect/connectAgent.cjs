@@ -297,7 +297,7 @@ function start(o) {
     if (o.service.kind === 'plan' && run.paid && !run.failed && !run.stopped && !out.stopped) return { ok: true, paid: run.paid };
     if (run.stopped || out.stopped) return { ok: false, stopped: true, error: run.failed || 'Stopped.' };
     if (run.failed) return { ok: false, error: run.failed };
-    if (out.error) return { ok: false, error: out.errorKind === 'signed_out' ? `Kea’s AI isn’t signed in, so it couldn’t set ${o.service.name} up. ${out.error}` : out.errorKind === 'limit' ? `Your AI is at its limit, so Kea couldn’t finish setting ${o.service.name} up. ${out.error}` : `Kea couldn’t finish setting ${o.service.name} up: ${out.error}` };
+    if (out.error) return { ok: false, error: out.errorKind === 'signed_out' ? `Kea’s included AI isn’t signed in, so it couldn’t set ${o.service.name} up. ${out.error}` : out.errorKind === 'limit' ? `Your AI is at its limit, so Kea couldn’t finish setting ${o.service.name} up. ${out.error}` : `Kea couldn’t finish setting ${o.service.name} up: ${out.error}` };
     return { ok: false, error: `Kea got as far as it could on ${o.service.name}’s site but didn’t ${o.service.kind === 'plan' ? `get to the checkout for ${o.service.plan}` : 'get a key'}.${out.text ? ` ${String(out.text).trim().slice(0, 300)}` : ''}` };
   })()
     .catch((e) => ({ ok: false, error: String((e && e.message) || e) }))

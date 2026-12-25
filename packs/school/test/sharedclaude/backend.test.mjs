@@ -394,25 +394,24 @@ test('the worker: an auto job the API says has no credit runs again on the plan;
   }
 });
 
-test('"Use my own Claude": on, Kea never asks its shared Claude; the old Advanced setting carries over', () => {
+test('the "Use my own Claude" switch is gone: its stored keys are ignored, and nothing shown says KeaC', () => {
   const settings = require('../../../../electron/core/settings.cjs');
   const route = require('../../../../electron/core/engine/claudeRoute.cjs');
-  settings.set({ 'claude.ownOnly': null, 'claude.sharedFallback': null });
-  assert.equal(route.fallbackOn(), true, 'off by default: the shared Claude steps in when yours can’t');
-  settings.set({ 'claude.ownOnly': true });
-  assert.equal(route.fallbackOn(), false);
-  settings.set({ 'claude.ownOnly': null, 'claude.sharedFallback': false });
-  assert.equal(route.fallbackOn(), false, 'someone who had turned the fallback off');
-  assert.equal(settings.get('claude.ownOnly'), true, 'and the switch now shows it');
-  settings.set({ 'claude.ownOnly': null, 'claude.sharedFallback': null });
-  // The switch is in Settings → Claude Assistant, not under Advanced, with its one-line why; the UI never says KeaC.
-  const src = fs.readFileSync(path.join(import.meta.dirname, '..', '..', '..', '..', 'src', 'core', 'settings', 'sections', 'assistant.ts'), 'utf8');
-  const line = src.split('\n').find((l) => l.includes("key: 'claude.ownOnly'"));
-  // (Since Kea 0.114, Settings → AI → Run AI features on is the one switch; this one matters only on the person's own
-  // Claude plan, so it's shown there, under Advanced.)
-  assert.ok(line && /advanced: true/.test(line) && line.includes("v['ai.engine'] === 'claude-code'") && /label: 'Never fall back to Kea’s shared Claude'/.test(line), line);
-  assert.match(src, /OWN_CLAUDE_WHY = 'More privacy and no shared limits\.'/);
-  for (const f of ['src/core/account/OwnClaude.tsx', 'src/core/account/HubAccount.tsx', 'packs/school/ui/Teach.tsx'])
+  const root = path.join(import.meta.dirname, '..', '..', '..', '..');
+  const was = settings.get('ai.engine', null);
+  // On an AI of their own nothing is asked through the Kea account, whatever an older Kea stored.
+  for (const old of [{}, { 'claude.ownOnly': false }, { 'claude.ownOnly': true }, { 'claude.sharedFallback': false }, { 'claude.sharedFallback': true }]) {
+    settings.set({ 'claude.ownOnly': null, 'claude.sharedFallback': null, ...old, 'ai.engine': 'claude-code' });
+    assert.equal(route.fallbackOn(), false, JSON.stringify(old));
+    settings.set({ 'ai.engine': 'kea-account' });
+    assert.equal(route.fallbackOn(), true, JSON.stringify(old));
+  }
+  settings.set({ 'claude.ownOnly': null, 'claude.sharedFallback': null, 'ai.engine': was });
+  // No setting, switch or style for it is left.
+  assert.equal(fs.existsSync(path.join(root, 'src', 'core', 'account', 'OwnClaude.tsx')), false);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src', 'core', 'settings', 'sections', 'assistant.ts'), 'utf8'), /claude\.ownOnly|OWN_CLAUDE/);
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'src', 'styles', 'hub.css'), 'utf8'), /\.own-claude/);
+  for (const f of ['src/core/account/HubAccount.tsx', 'packs/school/ui/Teach.tsx'])
     // (Code comments aside: nothing shown says KeaC.)
-    assert.equal(/\bKeaC\b/.test(fs.readFileSync(path.join(import.meta.dirname, '..', '..', '..', '..', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')), false, f);
+    assert.equal(/\bKeaC\b/.test(fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')), false, f);
 });

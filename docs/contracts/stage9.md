@@ -58,7 +58,7 @@ An entry: `{ key, area, kind, title, date, time, opens, closes, points, url, tex
 - An area that failed keeps its last entries. A calendar date already past that the site no longer lists is kept.
 - Snapshots: `<profile>/packs/school/profiles/<site>/sync/<CODE>.json` (`{ v: 1, code, ou, adapter, home, areas }`).
 - The job `class-sync` (every 6 hours, and 3 minutes after School starts) syncs every signed-in site. It never opens
-  a sign-in window, runs no AI, and does not run on a follower device or in a shared-Claude worker.
+  a sign-in window, runs no AI, and does not run on a follower device or in an account-job worker.
 - The class database is still the calendar's source. The sync runs beside the scan until the side-by-side check
   passes on real classes.
 

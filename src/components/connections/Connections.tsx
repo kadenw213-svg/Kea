@@ -232,8 +232,8 @@ function KeaAiDrawer({ facts, refresh, tour }: { facts: ConnFacts; refresh(): vo
     <div className="conn-drawer-body">
       <p className="conn-note">
         {signedIn
-          ? 'Kea’s AI sets up your own AI and your other connections for you. The chat and everything else run on your own AI: open the chat (Ctrl+Shift+J) and Kea sets one up.'
-          : 'Kea’s AI comes with a free Kea account and sets up your own AI for you: sign in first (the Kea account step). Your documents and editors work without it.'}
+          ? 'Kea’s included AI sets up your own AI and your other connections for you. The chat and everything else run on your own AI: open the chat (Ctrl+Shift+J) and Kea sets one up.'
+          : 'Kea’s included AI sets up your own AI for you once you are signed in to your Kea account: sign in first (the Kea account step). Your documents and editors work without it.'}
       </p>
       <div className="conn-acts">
         {!tour && (

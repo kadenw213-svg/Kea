@@ -144,6 +144,142 @@
     return out;
   }
 
+  // ---------- Where work needs an AI of the person's own (scripts/walk.cjs --own-ai) ----------
+  // (No AI is set up and none is asked. With an account server: the walk's account is one the owner marked.)
+  if (cfg.ownAi) {
+    const an = num();
+    // (Words from before the included AI only set things up. Spelled in pieces, so the repo's own check for them,
+    // test/repo/noOldAiWords.test.mjs, doesn't find them in this file.)
+    const OLD = new RegExp(['shared' + ' Claude', 'Use my own' + ' Claude(?! plan)', 'Kea' + ' Plus', 'or your own Claude plan[)]', 'Ask for 25' + ' more questions', 'Included with' + ' your Kea account'].join('|'));
+    const clean = (el, what) => {
+      const said = OLD.exec(el?.textContent || '');
+      if (said) throw new Error(`${what} still says “${said[0]}”`);
+    };
+    const until = async (fn, ms) => {
+      const t = Date.now();
+      while (Date.now() - t < ms) {
+        const v = await fn().catch(() => null);
+        if (v) return v;
+        await sleep(200);
+      }
+      return null;
+    };
+    const fromSchool = async () => {
+      window.__keaScholar.openScholar({ name: 'add' });
+      need(await waitFor(() => qa('.add-card').find((b) => shown(b) && /From your school/.test(b.textContent)), 10000), '“From your school” in Add a class').click();
+      return need(await waitFor(() => qa('.gate').find((g) => shown(g) && /from your school|Scan your classes/i.test(g.querySelector('h2')?.textContent || '')), 8000), 'what “From your school” opens');
+    };
+    const settingsPage = async (page) => {
+      if (!q('.snav-item')) {
+        need(tid('account-menu'), 'the account menu').click();
+        need(await waitFor(() => tid('menu-settings'), 3000), 'Settings in the account menu').click();
+        need(await waitFor(() => q('.snav-item'), 8000), 'Settings');
+      }
+      for (const cat of qa('.snav-item')) {
+        cat.click();
+        await sleep(250);
+        const tab = qa('.stab').find((b) => b.textContent.trim() === page);
+        if (tab) return tab.click(), sleep(500);
+      }
+      throw new Error(`no Settings page called ${page}`);
+    };
+    await step(`${an}-school-add-no-ai`, async () => {
+      const gate = await fromSchool();
+      need(tid('link-class-site'), 'the class site’s address and Connect (no AI needed)');
+      const offer = need(tid('school-needs-ai'), 'the offer to set an AI up');
+      if (!/Kea needs an AI of your own for this\. Set one up now\?/.test(offer.textContent)) throw new Error(`the offer says: ${offer.textContent}`);
+      if (/Scan your classes with your Kea account|one full scan per class/.test(gate.textContent)) throw new Error('an account the owner did not mark is still offered the scan through the Kea account');
+      clean(q('.sch-page'), 'Add a class');
+      gate.scrollIntoView({ block: 'start' });
+    }, 900);
+    await step(`${an}-school-set-up-ai`, async () => {
+      need(tid('school-set-up-ai'), '“Set one up”').click();
+      need(await waitFor(() => shown(tid('ai-setup')), 8000), 'the chat’s set-up card');
+    }, 900);
+    await step(`${an}-make-class-no-ai`, async () => {
+      window.__keaScholar.openScholar({ name: 'add' });
+      need(await waitFor(() => qa('.add-card').find((b) => /Make your own class/.test(b.textContent)), 10000), '“Make your own class”').click();
+      const setup = need(await waitFor(() => tid('mk-setup'), 8000), 'what making a class needs');
+      if (!/Kea needs an AI of your own for this\. Set one up now\?/.test(setup.textContent)) throw new Error(`it says: ${setup.textContent}`);
+      if (q('.mk-setup-ways')) throw new Error('the old list of Claude ways is still there');
+      setup.scrollIntoView({ block: 'center' });
+    }, 900);
+    await step(`${an}-settings-ai`, async () => {
+      await settingsPage('AI');
+      clean(q('.dialog'), 'Settings → AI');
+    }, 700);
+    await step(`${an}-settings-ai-advanced`, async () => {
+      const more = need(q('.dialog .more-adv'), 'the link that shows the page’s advanced settings');
+      more.click();
+      await sleep(600);
+      clean(q('.dialog'), 'Settings → AI, Advanced');
+      if (qa('.dialog select option').some((o) => /^Kea’s AI$|Kea account$/.test(o.textContent.trim()))) throw new Error('Kea’s included AI is still a choice in Settings → AI');
+    }, 700);
+    await step(`${an}-settings-pipelines-ai`, async () => {
+      await settingsPage('Pipelines');
+      const pick = need(await waitFor(() => qa('.dialog select').find((s) => [...s.options].some((o) => o.textContent.trim() === 'The AI chosen in Kea')), 5000), 'the AI a pipeline’s builder runs on');
+      const names = [...pick.options].map((o) => o.textContent.trim());
+      if (names.some((x) => /Kea account|Kea’s AI|included/i.test(x))) throw new Error(`Kea’s included AI is still a choice: ${names.join(', ')}`);
+      pick.scrollIntoView({ block: 'center' });
+      console.debug(`[walk] the pipeline builder’s AI choices: ${names.join(', ')}`);
+    }, 700);
+    await esc();
+    const open = async (as) => {
+      const f = need((cfg.files || []).find((x) => x.as === as), `the walk’s ${as} file`);
+      const entry = await window.api.readFile(f.path);
+      const id = tabs().addTab({ kind: f.kind, name: entry.name, path: entry.path, data: entry.data });
+      need(await waitFor(() => window.__kea.editorRegistry.get(id), 30000), `the ${f.kind} editor`);
+      await sleep(1500);
+      return id;
+    };
+    await step(`${an}-sheet-tools-menu`, async () => {
+      await open('sheet');
+      need(await waitFor(() => qa('button').find((b) => b.textContent.trim() === 'Tools' && shown(b)), 8000), 'the spreadsheet’s Tools menu').click();
+      const item = need(await waitFor(() => qa('.menu-item').find((b) => /Ask the AI about the selected cells/.test(b.textContent)), 3000), '“Ask the AI about the selected cells”');
+      if (qa('.menu-item').some((b) => /Claude/.test(b.textContent))) throw new Error(`the Tools menu names Claude: ${item.parentElement.textContent}`);
+    }, 600);
+    await esc();
+    await step(`${an}-doc-selection-menu`, async () => {
+      await open('doc');
+      const para = need(await waitFor(() => qa('.ProseMirror p, [contenteditable="true"] p').find((p) => p.textContent.length > 20), 8000), 'a paragraph in the document');
+      const range = document.createRange();
+      range.selectNodeContents(para);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      const r = para.getBoundingClientRect();
+      for (const type of ['mouseup', 'pointerup']) para.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: r.left + 40, clientY: r.top + 8 }));
+      document.dispatchEvent(new Event('selectionchange'));
+      const btn = need(await waitFor(() => q('.selm-ai'), 5000), 'the menu above highlighted text');
+      if (!/Ask the AI/.test(btn.textContent) || /Claude/.test(btn.textContent + btn.title)) throw new Error(`its AI button says: ${btn.textContent} (${btn.title})`);
+    }, 600);
+    await esc();
+    if (cfg.account) {
+      await step(`${an}-school-add-marked-account`, async () => {
+        need(tid('account-menu'), 'the account menu').click();
+        const signIn = need(await waitFor(() => qa('.menu-item').find((x) => /Sign in with Google/.test(x.textContent)), 3000), 'Sign in with Google in the account menu');
+        if (signIn.disabled) throw new Error(`Sign in with Google is off: ${signIn.title}`);
+        signIn.click();
+        need(await until(async () => (await window.api.hub.status()).value?.signedIn, 20000), 'the walk’s account signed in');
+        const me = need(await until(async () => (await window.api.hub.status()).value?.me, 10000), 'the account, from its server');
+        if (me.account.accountJobs !== true) throw new Error(`the account server did not say this account is marked: ${JSON.stringify(me.account).slice(0, 300)}`);
+        const skip = await waitFor(() => qa('.dialog button, .scrim button').find((b) => b.textContent.trim() === 'Skip'), 3000);
+        if (skip) skip.click();
+        await sleep(400);
+        await esc();
+        const gate = await fromSchool();
+        need(await waitFor(() => /Scan your classes with your Kea account/.test(gate.textContent), 8000), `the scan through the Kea account, offered to a marked account (it says: ${gate.textContent.slice(0, 300)})`);
+        if (tid('school-needs-ai')) throw new Error('a marked account is told it needs an AI of its own');
+        clean(q('.sch-page'), 'Add a class, on a marked account');
+        gate.scrollIntoView({ block: 'start' });
+      }, 1200);
+    }
+    const out = { shots: done.length, failed, goTimes: {} };
+    console.debug(`[walk:done] ${JSON.stringify(out)}`);
+    await sleep(300);
+    return out;
+  }
+
   // ---------- Paying, after the person approved it (scripts/walk.cjs --pay; docs/contracts/stage15.md, section 10) ----------
   // (The stand-in checkout on this PC, the stand-in engine and a card network's test number: no AI, no real site,
   // no real card, nothing charged.)

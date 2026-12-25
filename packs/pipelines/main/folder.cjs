@@ -21,8 +21,12 @@ const GUIDE = 'PIPELINE.md';
 const STEPS = 'steps';
 const V = 2;
 /** The engines a step may name ('' is the AI the person chose in Kea). */
-const ENGINES = ['', 'claude-code', 'codex', 'gemini-cli', 'antigravity', 'api', 'kea-account'];
-const ENGINE_WORDS = { '': 'The AI chosen in Kea', 'claude-code': 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini', antigravity: 'Antigravity', api: 'Your own API key', 'kea-account': 'Kea’s included AI' };
+// (Kea's included AI is not one of them: it only sets things up. A step saved with it while it was a choice,
+// 'kea-account', is read as '': the AI the person has chosen in Kea.)
+const ENGINES = ['', 'claude-code', 'codex', 'gemini-cli', 'antigravity', 'api'];
+const ENGINE_WORDS = { '': 'The AI chosen in Kea', 'claude-code': 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini', antigravity: 'Antigravity', api: 'Your own API key' };
+/** A step's or builder's AI as saved, with the older 'kea-account' read as the AI chosen in Kea. */
+const engineOf = (e) => (String(e ?? '') === 'kea-account' ? '' : String(e ?? ''));
 const SIZES = ['small', 'medium', 'large'];
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 /** The triggers that start a pipeline by themselves (electron/core/jobs/pipelineTriggers.cjs runs them). */
@@ -88,7 +92,7 @@ function check(d, { strict = true } = {}) {
     if (!s || typeof s !== 'object') throw new Error(`Step ${i + 1} isn’t a step.`);
     const title = clip(String(s.title || '').trim(), 80);
     if (!title) throw new Error(`Step ${i + 1} needs a title.`);
-    const engine = String(s.engine ?? '');
+    const engine = engineOf(s.engine);
     if (!ENGINES.includes(engine)) throw new Error(`Step “${title}” names an AI Kea doesn’t have (“${engine}”). Use one of: ${ENGINES.filter(Boolean).join(', ')}; or leave it empty for the AI chosen in Kea.`);
     return {
       id: uniq(slug(s.id || title, `step-${i + 1}`), 'step'),
@@ -123,7 +127,7 @@ function check(d, { strict = true } = {}) {
     triggers,
     steps,
     tools: [...new Set((Array.isArray(d.tools) ? d.tools : []).map((t) => String(t)).filter((t) => /^[a-z0-9_]{3,48}$/.test(t)))].slice(0, 40),
-    ...(ENGINES.includes(String(b.engine || '')) && b.engine ? { builder: { engine: String(b.engine), model: clip(String(b.model || ''), 80) } } : {}),
+    ...(ENGINES.includes(engineOf(b.engine)) && engineOf(b.engine) ? { builder: { engine: String(b.engine), model: clip(String(b.model || ''), 80) } } : {}),
     ...(d.from && typeof d.from === 'object' ? { from: { file: clip(d.from.file, 200), ...(d.from.at ? { at: String(d.from.at) } : {}) } } : {}),
     ...(typeof d.madeAt === 'string' ? { madeAt: d.madeAt } : {})
   };
@@ -317,4 +321,4 @@ function unpack(dir, files) {
 /** What starts a pipeline, in words ("Schedule, New email" or "When you run it"). */
 const triggerWords = (p) => (p.triggers.length ? p.triggers.map((t) => t.title || TRIGGERS[t.type]).join(', ') : 'When you run it');
 
-module.exports = { FILE, GUIDE, STEPS, V, ENGINES, ENGINE_WORDS, TRIGGERS, SIZES, EFFORTS, check, order, read, write, hashOf, freeDir, find, pack, unpack, safeRel, isPipeline, fileOf, dirOf, cleanName, slug, newId, triggerWords, readText, writeText, clip };
+module.exports = { FILE, GUIDE, STEPS, V, ENGINES, ENGINE_WORDS, engineOf, TRIGGERS, SIZES, EFFORTS, check, order, read, write, hashOf, freeDir, find, pack, unpack, safeRel, isPipeline, fileOf, dirOf, cleanName, slug, newId, triggerWords, readText, writeText, clip };

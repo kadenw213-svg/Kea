@@ -16,7 +16,7 @@ export interface StepBrain {
   engine?: EngineId;
   /** "default", a Claude model, or the own / local id. */
   model: string;
-  /** The brain as chosen ("own:…", "plan:…", "kea"…), after Default was looked up. */
+  /** The brain as chosen ("own:…", "plan:…"…), after Default was looked up. */
   id: string;
   /** Claude (any route, or an Anthropic connection): Claude's own web search works. */
   claude: boolean;
@@ -30,8 +30,8 @@ export async function stepBrain(raw: unknown, o: { type?: string; config?: Recor
   let id = String(raw ?? '').trim();
   // (Default: the pipeline's own choice for this kind of task, else "Which AI does what", else Claude.)
   if (parseBrain(id).kind === 'default') id = kindDefault(kindOf(o.type)?.id, { flowKinds: o.flowKinds, kinds: kindsNow(), all: String(setting('pipelines.model') || 'default') });
-  // (Kea 0.186: another AI runs everything: "Default", Kea's AI and Claude names mean that AI.)
-  if (aiProvider() === 'own' && ['default', 'claude', 'kea'].includes(parseBrain(id).kind) && ownMain()) id = ownMain();
+  // (Kea 0.186: another AI runs everything: "Default" and Claude names mean that AI.)
+  if (aiProvider() === 'own' && ['default', 'claude'].includes(parseBrain(id).kind) && ownMain()) id = ownMain();
   const b = parseBrain(id);
   const usual = onOwnPlan() || aiProvider() === 'plan' ? 'plan' : onKea() ? 'kea' : 'api';
   const needs = stepNeeds(o.type, o.config || {});
@@ -66,5 +66,7 @@ export async function stepBrain(raw: unknown, o: { type?: string; config?: Recor
     const claude = prog.engine === 'claude-code';
     return { ...r, ...(claude ? {} : { model: prog.model || 'default' }), engine: prog.engine, id, claude, label: claude ? 'your Claude plan' : PROGRAM_NAMES[prog.engine] || prog.engine };
   }
-  return { ...r, id, claude: isClaudeBrain(id), label: r.via === 'kea' ? 'Kea’s AI' : 'your Claude API key' };
+  // ('kea': no AI of the person's own is chosen. The run is refused with the words to set one up, includedAi.cjs;
+  // only the Kea owner's own account runs there.)
+  return { ...r, id, claude: isClaudeBrain(id), label: r.via === 'kea' ? 'Kea’s included AI' : 'your Claude API key' };
 }

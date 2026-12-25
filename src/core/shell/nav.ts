@@ -7,7 +7,7 @@ import { useTabs, type Tab } from '../../store';
 import { noteAction } from '../../lib/activity';
 import { activeSpaceName, pickBuiltin, pickSpace } from '../../lib/spaces';
 import { goPackPlace, packList, packOpen, packPlaces, packScreenOn, setPackOn, usePackPlace, whenPackOn } from '../packs/registry';
-import { chatOf, moveChat } from '../chat/store';
+import { chatOf, moveChat, NOT_A_FILE, setAssistantOpen } from '../chat/store';
 import { newChatTab } from '../chat/keep';
 
 /** The core's own places, then any pack's place by its id. */
@@ -54,6 +54,16 @@ export function showHome() {
   }
   if (useTabs.getState().split) useTabs.getState().closeSplit();
   useTabs.getState().setActive('home');
+}
+/**
+ * Where an AI of the person's own is set up: the chat, whose first card does it (core/chat/AiSetup.tsx). With a file
+ * in front, the chat beside it; from a place (School, the Calendar…), which has no chat of its own, the new-chat page.
+ */
+export function openAiSetup() {
+  const tabs = useTabs.getState();
+  const t = tabs.tabs.find((x) => x.id === tabs.activeId);
+  if (t && !NOT_A_FILE.has(t.kind)) setAssistantOpen(true, t.id);
+  else showHome();
 }
 /** Files, optionally at one of its places. */
 export function openFiles(source?: string) {

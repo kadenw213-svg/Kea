@@ -125,7 +125,7 @@ test('the first computer with classes and nobody else in the folder becomes the 
   assert.equal(devices.publishes(), true);
 });
 
-test('Kea’s shared Claude running this student’s own job is followed without asking', async () => {
+test('The Kea account’s worker running this student’s own job is followed without asking', async () => {
   otherShares();
   const f = path.join(devDir(), 'primary.json');
   fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), worker: true, name: 'Kea’s shared Claude' }));

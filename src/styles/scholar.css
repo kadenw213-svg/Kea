@@ -762,6 +762,11 @@ html .wk-dow.is-today b {
 .gate-adv summary {
   cursor: pointer;
 }
+/* With no AI of the person's own yet: what needs one, and the one button that sets it up. */
+.gate-own-ai {
+  margin-top: 12px;
+  color: var(--text-2);
+}
 
 /* Setup (connecting a school) */
 .setup {

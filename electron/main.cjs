@@ -188,7 +188,7 @@ app.whenReady().then(() => {
   session.register();
   require('./core/app/protocol.cjs').register();
 
-  // Worker mode: a hidden copy that runs one shared-Claude job for someone else, then quits (a pack's way to start).
+  // Worker mode: a hidden copy that runs one account job for someone else, then quits (a pack's way to start).
   if (process.env.KEA_WORKER_JOB) return void (packs.runMode('worker') || app.quit());
   // Started by Windows at sign-in: stay in the notification area until the user opens Kea.
   if (background.startHidden && background.wanted() && !win.hasPendingOpen()) background.ensureTray();

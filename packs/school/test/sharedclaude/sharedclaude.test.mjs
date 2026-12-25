@@ -64,7 +64,7 @@ test('the locked models: Opus for scans, light checks, questions and guides; Son
   assert.throws(() => usage.checkJob({ kind: 'initial_scan', model: 'claude-fable-5-1' }), /claude-fable-5-1/);
   // (Phase A, 2026-12-14: a lesson job may name Opus; anything else is still refused.)
   assert.deepEqual(usage.checkJob({ kind: 'explain', model: 'claude-opus-5-5' }), { model: 'claude-opus-5-5', effort: 'medium' });
-  assert.throws(() => usage.checkJob({ kind: 'explain', model: 'claude-fable-5-2' }), /runs claude-sonnet-5-5/);
+  assert.throws(() => usage.checkJob({ kind: 'explain', model: 'claude-fable-5-2' }), /run on claude-sonnet-5-5/);
   assert.throws(() => usage.checkJob({ kind: 'explain', model: 'claude-sonnet-5-5', effort: 'max' }), /effort max/);
   assert.deepEqual(usage.checkJob({ kind: 'more_questions' }), { model: 'claude-opus-5-5', effort: null });
   assert.deepEqual(usage.checkJob({ kind: 'explain', model: 'claude-sonnet-5-5', effort: 'medium' }), { model: 'claude-sonnet-5-5', effort: 'medium' });
@@ -174,20 +174,20 @@ test('the lesson writer takes a job from the owner console, posts it as it comes
 test('a refusal says which limit, when it opens again (this PC’s time) and points to an AI of the person’s own', () => {
   const at = Date.now() + 3 * 3600_000;
   const err = (status, message, data) => Object.assign(new Error(message), { status, data });
-  const day = hub.sharedClaudeMessage(err(429, 'That’s your 20 lessons for today on Kea’s shared Claude. More at midnight UTC, or use your own Claude.', { limit: 'explainersPerDay', code: 'teach_day', retryAt: at }));
+  const day = hub.accountJobMessage(err(429, 'That’s your 20 lessons for today on Kea’s shared Claude. More at midnight UTC, or use your own Claude.', { limit: 'explainersPerDay', code: 'teach_day', retryAt: at }));
   const t = new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   assert.ok(day.includes(`More ${new Date(at).toDateString() === new Date().toDateString() ? `at ${t}` : `${new Date(at).toLocaleDateString([], { weekday: 'long' })} at ${t}`}, or use your own Claude.`), day);
   assert.ok(!day.includes('UTC'));
-  const light = hub.sharedClaudeMessage(err(429, 'This class was checked for new work 3 hours ago. Kea’s shared Claude checks each class at most once every 24 hours.', { limit: 'updateCooldownHours', retryAt: at }));
+  const light = hub.accountJobMessage(err(429, 'This class was checked for new work 3 hours ago. Kea’s shared Claude checks each class at most once every 24 hours.', { limit: 'updateCooldownHours', retryAt: at }));
   assert.match(light, /It opens again .+\. Or connect an AI of your own: Settings → AI\.$/);
   // The account server's words since it calls this Kea’s included AI: they point to an AI of the person's own already.
-  const now = hub.sharedClaudeMessage(err(429, 'That’s your 20 lessons for today on Kea’s included AI. More in about 3 hours, or use an AI of your own.', { limit: 'explainersPerDay', code: 'teach_day', retryAt: at }));
+  const now = hub.accountJobMessage(err(429, 'That’s your 20 lessons for today on Kea’s included AI. More in about 3 hours, or use an AI of your own.', { limit: 'explainersPerDay', code: 'teach_day', retryAt: at }));
   assert.match(now, /or use an AI of your own\. It opens again [^.]+\.$/);
   assert.doesNotMatch(now, /Claude/);
-  const busy = hub.sharedClaudeMessage(err(503, 'Kea’s shared Claude can’t write lessons right now. Try again later, or use your own Claude.', { code: 'no_worker' }));
+  const busy = hub.accountJobMessage(err(503, 'Kea’s shared Claude can’t write lessons right now. Try again later, or use your own Claude.', { code: 'no_worker' }));
   assert.equal(busy, 'Kea’s shared Claude can’t write lessons right now. Try again later, or use your own Claude.');
   // Not a refusal: as it was.
-  assert.equal(hub.sharedClaudeMessage(err(0, 'You’re offline.', null)), 'You’re offline.');
+  assert.equal(hub.accountJobMessage(err(0, 'You’re offline.', null)), 'You’re offline.');
 });
 
 test('Kea’s UI never names the account server: no “KeaC” in the Teach copy or settings', () => {

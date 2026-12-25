@@ -271,7 +271,6 @@ test('AI connections saved before the link: an exact copy of a Connection’s ke
 let B;
 const env = (o = {}) => ({
   usual: 'kea',
-  signedIn: true,
   planReady: false,
   planAllowed: true,
   claudeKey: false,
@@ -309,22 +308,33 @@ test('Gemini Flash’s text price doubles on 1 January 2027 (audit M7); Flash-Li
   assert.deepEqual(B.factsOf('gemini-4-carbon', 'gemini', false, after).price, { in: 4, out: 20 });
 });
 
-test('the picker’s options: Kea’s AI, each connection’s models with abilities and a rough price, models on this PC', () => {
+test('the picker’s options: each connection’s models with abilities and a rough price, models on this PC; Kea’s included AI is never one', () => {
   const g = B.brainGroups(env(), 'ai-write');
-  assert.deepEqual(g.map((x) => x.id), ['kea', 'own:c1', 'own:c2', 'local']);
+  assert.deepEqual(g.map((x) => x.id), ['own:c1', 'own:c2', 'local']);
   const ids = g.flatMap((x) => x.options.map((o) => o.id));
   // (Kea 0.155: in the form that follows the person to other PCs: the provider, and the connection's own name.)
   assert.ok(ids.includes('own:openai@My%20OpenAI:gpt-6.2-sol') && ids.includes('own:gemini:gemini-3.8-flash') && ids.includes('local:llm/light'), ids.join(' '));
-  const gem = g[2].options[0];
+  const gem = g[1].options[0];
   assert.ok(gem.badges.includes('video') && gem.badges.includes('vision'), 'Gemini takes video in');
   assert.match(gem.price, /^(about \$|under \$)/);
-  assert.ok(g[1].options.find((o) => o.id === 'own:openai@My%20OpenAI:gpt-6-luna').badges.includes('cheap'));
+  assert.ok(g[0].options.find((o) => o.id === 'own:openai@My%20OpenAI:gpt-6-luna').badges.includes('cheap'));
   // (Two connections that would share one reference keep their ids, so each stays its own choice.)
   const twin = env({ connections: [...env().connections, { ...env().connections[0], id: 'c3' }] });
   assert.ok(B.brainGroups(twin, 'ai').flatMap((x) => x.options.map((o) => o.id)).includes('own:c3:gpt-6.2-sol'));
-  assert.equal(g[0].options[0].price, 'Included with your Kea account');
   // (With the plan signed in and an API key saved, they're there too.)
-  assert.deepEqual(B.brainGroups(env({ planReady: true, claudeKey: true }), 'ai').map((x) => x.id).slice(0, 3), ['kea', 'plan', 'claude']);
+  assert.deepEqual(B.brainGroups(env({ planReady: true, claudeKey: true }), 'ai').map((x) => x.id).slice(0, 2), ['plan', 'claude']);
+  // No choice anywhere is Kea's included AI, and nothing says an AI comes with the account.
+  for (const e of [env(), env({ planReady: true, claudeKey: true })])
+    for (const grp of B.brainGroups(e, 'ai')) {
+      assert.notEqual(grp.id, 'kea');
+      for (const o of grp.options) assert.doesNotMatch(`${o.id} ${o.label} ${o.price}`, /^kea\b|Kea’s AI|Included with your Kea account/);
+    }
+  // A step or setting saved with it by an older Kea is the person's main AI now.
+  assert.deepEqual(B.parseBrain('kea'), { kind: 'default' });
+  // With no AI of their own yet, the default says so and offers to set one up.
+  const none = B.describeBrain('kea', env(), 'writing');
+  assert.deepEqual([none.connected, none.why, none.connect], [false, 'Kea needs an AI of your own for this.', { kind: 'setup', label: 'Set one up' }]);
+  assert.equal(B.describeBrain('kea', env({ usual: 'plan', usualName: 'Claude', planReady: true }), 'writing').connected, true);
 });
 
 test('Claude can do every task: nothing Claude is ever greyed out; only other AIs that can’t use tools are', () => {
@@ -334,7 +344,7 @@ test('Claude can do every task: nothing Claude is ever greyed out; only other AI
   }
   const search = B.brainGroups(env(), 'search');
   // (Kea 0.186: every AI can search: one that can't by itself uses Kea's own web search.)
-  assert.equal(search[1].options[0].disabled, '');
+  assert.equal(search[0].options[0].disabled, '');
   assert.match(B.brainGroups(env(), 'ai').find((x) => x.id === 'local').options[0].disabled, /tools/);
   assert.equal(B.brainGroups(env(), 'ai').find((x) => x.id === 'own:c1').options[0].disabled, '', 'GPT can use the editors’ tools');
 });
@@ -352,7 +362,7 @@ test('“Connect …” when a step names an AI that isn’t here: by provider, 
   assert.equal(ok.sub, 'My OpenAI');
 });
 
-test('Which AI does what: Claude by default for every kind; Settings per kind; a pipeline’s own over it; a step over both', () => {
+test('Which AI does what: the person’s main AI by default for every kind; Settings per kind; a pipeline’s own over it; a step over both', () => {
   assert.deepEqual(B.TASK_KINDS.map((k) => k.id), ['writing', 'sorting', 'extracting', 'summarizing', 'judging', 'directing', 'web', 'building']);
   // (Kea 0.149: Direct a video's storyboard and review are Directing; its picking steps are Judging.)
   assert.equal(B.kindOf('dir-storyboard').id, 'directing');
@@ -362,23 +372,27 @@ test('Which AI does what: Claude by default for every kind; Settings per kind; a
   assert.equal(B.kindOf('ai-classify').id, 'sorting');
   assert.equal(B.kindOf('compare').id, 'judging');
   assert.equal(B.kindOf('webagent').id, 'web');
-  assert.equal(B.describeBrain('default', env(), 'writing').label, 'Default (Writing → Claude)');
-  assert.equal(B.describeBrain('default', env(), 'sorting').label, 'Default (Sorting & classifying → Claude)');
+  // (The default is named for the AI chosen in Settings → AI, whichever it is; with none yet, "your main AI".)
+  const onClaude = (o = {}) => env({ usual: 'plan', usualName: 'Claude', planReady: true, ...o });
+  assert.equal(B.describeBrain('default', onClaude(), 'writing').label, 'Default (Writing → Claude)');
+  assert.equal(B.describeBrain('default', onClaude(), 'sorting').label, 'Default (Sorting & classifying → Claude)');
+  assert.equal(B.describeBrain('default', env({ usual: 'own', usualName: 'Gemini' }), 'writing').label, 'Default (Writing → Gemini)');
+  assert.equal(B.describeBrain('default', env(), 'writing').label, 'Default (Writing → your main AI)');
   const kinds = { writing: 'default', sorting: 'own:c1:gpt-6-luna' };
-  assert.equal(B.describeBrain('default', env({ kinds }), 'writing').label, 'Default (Writing → Claude)');
+  assert.equal(B.describeBrain('default', onClaude({ kinds }), 'writing').label, 'Default (Writing → Claude)');
   assert.equal(B.describeBrain('default', env({ kinds }), 'sorting').label, 'Default (Sorting & classifying → gpt-6-luna · My OpenAI)');
   assert.equal(B.describeBrain('default', env({ kinds, flowKinds: { sorting: 'own:c2:gemini-3.8-flash' } }), 'sorting').label, 'Default (Sorting & classifying → gemini-3.8-flash · Google Gemini)');
   assert.equal(B.kindDefault('writing', { kinds: { writing: 'kea' }, flowKinds: { writing: 'own:c1:gpt-6.2-sol' }, all: 'claude-haiku-5-5' }), 'own:c1:gpt-6.2-sol');
   assert.equal(B.kindDefault('writing', { kinds: { writing: 'own:c1:gpt-6.2-sol' }, all: 'claude-haiku-5-5' }), 'own:c1:gpt-6.2-sol');
   assert.equal(B.kindDefault('sorting', { kinds: { writing: 'own:c1:gpt-6.2-sol' }, all: 'claude-haiku-5-5' }), 'claude-haiku-5-5', 'the older single default still counts');
-  assert.equal(B.kindDefault('sorting', {}), 'default', 'Claude on the usual route');
+  assert.equal(B.kindDefault('sorting', {}), 'default', 'the main AI');
   // (A not-connected default is shown as such, not quietly replaced.)
   assert.equal(B.describeBrain('default', env({ kinds: { writing: 'own:xai:grok-4.7' } }), 'writing').connected, false);
 });
 
 test('routes, prices and the usage ledger name per provider', () => {
   assert.deepEqual(B.routeOfBrain('default', 'kea'), { via: 'kea', model: 'default' });
-  assert.deepEqual(B.routeOfBrain('kea', 'plan'), { via: 'kea', model: 'default' });
+  assert.deepEqual(B.routeOfBrain('kea', 'plan'), { via: 'plan', model: 'default' }, 'a brain saved as Kea’s AI runs on the main AI');
   assert.deepEqual(B.routeOfBrain('plan:claude-fable-5-2', 'kea'), { via: 'plan', model: 'claude-fable-5-2' });
   assert.deepEqual(B.routeOfBrain('own:c1:gpt-6.2-sol', 'kea'), { via: 'own', model: 'own:c1:gpt-6.2-sol' });
   assert.deepEqual(B.routeOfBrain('claude-haiku-5-5', 'api'), { via: 'api', model: 'claude-haiku-5-5' });

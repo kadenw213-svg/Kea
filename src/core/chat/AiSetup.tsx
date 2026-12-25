@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { ask } from '../../store';
 import { api } from '../../lib/api';
-import { setAssistantOpen } from './store';
+import { openAiSetup } from '../shell/nav';
 import { Bot } from 'lucide-react';
 import { ConnectRun } from '../connect/ConnectRun';
 import { chooseEngine } from '../account/aiChoiceUi';
@@ -35,7 +35,7 @@ export function watchNeedsSetup(): () => void {
       { id: 'yes', label: 'Set one up', primary: true }
     ]).catch(() => 'no');
     open = false;
-    if (choice === 'yes') setAssistantOpen(true);
+    if (choice === 'yes') openAiSetup();
   });
 }
 

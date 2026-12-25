@@ -6,6 +6,8 @@
 //   3. writes { url, idTokenFile } to <work>/account.json and waits. Kea signs in to that account with the token and
 //      is asked to agree to what changed.
 //   node scripts/walk/accountServer.mjs <KeaC folder> <work folder>
+// WALK_MARKED=1 (scripts/walk.cjs --own-ai): the account agreed to the current terms already and is one the owner
+// marked "May use my plan", so the walk can show what such an account is offered.
 // Nothing real is touched: no real account, no real address, and the data folder is deleted with the walk's.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +48,8 @@ const call = async (url, method, p, body) => {
   return { status: r.status, body: await r.json().catch(() => null) };
 };
 
-fs.writeFileSync(termsFile, JSON.stringify(before));
+const marked = process.env.WALK_MARKED === '1';
+fs.writeFileSync(termsFile, JSON.stringify(marked ? current : before));
 let s = await start();
 const t = (await call(s.url, 'GET', '/v1/terms')).body.terms;
 const made = await call(s.url, 'POST', '/v1/auth/google', { idToken: token(), termsVersion: t.version, termsSections: t.sections.map((x) => x.id), age13: true, birthYear: 1990, name: 'Walk Person' });
@@ -60,6 +63,7 @@ s = await start();
 const set = (k, v) => s.keac.h.run('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v));
 set('donate', { url: 'https://example.invalid/buy-me-a-coffee', message: null });
 set('api', { monthlyBudgetUsd: 0 });
+if (marked) s.keac.h.run('UPDATE accounts SET claude_override = ?', JSON.stringify({ planOk: true }));
 const idTokenFile = path.join(work, 'account-idtoken.txt');
 fs.writeFileSync(idTokenFile, token());
 fs.writeFileSync(path.join(work, 'account.json'), JSON.stringify({ url: s.url, idTokenFile, email: EMAIL, from: before.label, to: current.label }));

@@ -20,7 +20,7 @@ let lastUpdate = { status: 'idle' };
  */
 function updateLoop() {
   if (!canSelfUpdate()) return;
-  // (A hidden copy running one shared-Claude job never updates or installs anything itself.)
+  // (A hidden copy running one account job never updates or installs anything itself.)
   if (process.env.KEA_WORKER_JOB) return;
   const check = () => {
     if (settings.get('updates.autoCheck', true) === false) return;

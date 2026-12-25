@@ -55,7 +55,7 @@ import { useScholar, reloadScholar, bumpInbox, settleSchool, ScholarView } from 
 import { missingSince as sharedMissingSince } from '../../../src/components/home/upNextRules';
 import { Picker as HandInPicker } from './HandIn';
 import { MenuButton } from '../../../src/components/Popover';
-import { SetupWizard } from './Setup';
+import { LinkClassSite, SetupWizard } from './Setup';
 import { ScansView, FromAnotherDevice } from './ScansView';
 import { CATEGORIES, Colors, LinkGroups, TODO, categoryOf, isDone, isMissing, openLink, primaryLink, placeKind, assignmentDoc, extendedInfo, setClassColor, setTypeColor, useColors } from './kinds';
 import { AssignmentGuide, OriginalWording, useGuides } from './Guide';
@@ -74,11 +74,11 @@ import { openStream } from './StudyStream';
 import { testChapters } from './studyReady';
 import { studyRoute } from './studyIds';
 import { Avatar, VerifiedBadge, useAccount } from '../../../src/core/account/Account';
-import { openAccount, signInWithGoogle, useHubStatus } from '../../../src/core/account/hubStore';
-import { SharedClaude } from '../../../src/core/account/HubAccount';
+import { accountScans, openAccount, signInWithGoogle, useHubStatus } from '../../../src/core/account/hubStore';
+import { AccountScan } from '../../../src/core/account/HubAccount';
 import { HubNav, HubView, HubPractice, useHubClassList } from './HubClasses';
 import { usePackOn, PackSlot, usePackSlotFilled } from '../../../src/core/packs/api/pack';
-import { goPlace, usePlaceAsk } from '../../../src/core/packs/api/nav';
+import { goPlace, openAiSetup, usePlaceAsk } from '../../../src/core/packs/api/nav';
 import { splitPast, isPastClass } from './pastClasses';
 import { bookChapter, comingUp, dueBadge, foldList } from './classPageRules';
 import '../../../src/styles/scholar.css';
@@ -2263,13 +2263,21 @@ function AddClass({ first }: { first: boolean }) {
       .then((l) => l.some((b) => b.status !== 'done') && setMine(true))
       .catch(() => {});
   }, []);
-  // (On their own Claude plan, the Claude Code setup leads; otherwise the Kea account's scans do.)
-  const ownPlan = useSetting<string>('ai.engine') === 'claude-code';
+  // How a class site is added depends on the AI chosen in Settings → AI:
+  //   - a Claude plan or an API key or model of the person's own: the scan's setup (Setup.tsx), on that AI;
+  //   - Codex, Gemini or Antigravity, or no AI yet: the class site is linked and the class sync keeps the classes
+  //     current with no AI; with no AI yet, one line offers to set one up for what needs it.
+  // An account that has scans through the Kea account (the Kea owner's, and the ones the owner marked) is offered
+  // that scan as before.
+  const engine = useSetting<string>('ai.engine') || 'kea-account';
+  const ownPlan = engine === 'claude-code';
+  const scansOnOwn = ownPlan || engine === 'api';
   // (The person's own events are another pack's: offered only while something adds them to the Calendar.)
   const ownEvents = usePackSlotFilled('calendar.add');
   // Signed out, one clear first step (2026-12-13 review: all four doors were locked with no word why).
   const hub = useHubStatus();
   const signedOut = !!hub && !hub.signedIn;
+  const viaAccount = accountScans(hub);
   const bringIn = async () => {
     const folder = await api.openFolderDialog();
     if (!folder) return;
@@ -2299,8 +2307,8 @@ function AddClass({ first }: { first: boolean }) {
       {signedOut && (
         <div className="add-signin">
           <div>
-            <b>Sign in (free) to add your classes</b>
-            <span className="muted">Your Kea account is free, with Google or Microsoft. It brings your classes in from your school, joins a class with a code, and keeps them on all your devices.</span>
+            <b>Sign in (free) to keep your classes on all your devices</b>
+            <span className="muted">Your Kea account is free, with Google or Microsoft. It joins a class with a code and keeps your classes on your other computers and your phone.</span>
           </div>
           <button className="btn primary" onClick={() => void signInWithGoogle()}>
             Sign in (free)
@@ -2321,14 +2329,12 @@ function AddClass({ first }: { first: boolean }) {
             <GraduationCap size={26} />
             <div className="add-name">Add another class site</div>
             <div className="add-desc">Another school or class site. Its classes go on the same calendar and class list, each marked with where it's from.</div>
-            <div className="add-needs">Needs: a free Kea account (or your own Claude plan).</div>
           </button>
         ) : (
           <button className="add-card" onClick={() => fromSchool(false)}>
             <GraduationCap size={26} />
             <div className="add-name">From your school</div>
             <div className="add-desc">Kea keeps your assignments, tests, readings and announcements up to date from your class site.</div>
-            <div className="add-needs">Needs: a free Kea account (or your own Claude plan).</div>
           </button>
         )}
         <button className="add-card" onClick={() => setOther(true)}>
@@ -2354,7 +2360,7 @@ function AddClass({ first }: { first: boolean }) {
       )}
       {gate && (
         <div className="gate">
-          {ownPlan ? (
+          {viaAccount && ownPlan ? (
             <>
               <h2>Scan your classes with your own Claude plan</h2>
               <p>
@@ -2362,9 +2368,9 @@ function AddClass({ first }: { first: boolean }) {
                 morning and only asks again about classes where something changed. Announcements are checked every half hour by Kea alone.
               </p>
               <SetupWizard target={target} onDone={() => useScholar.getState().set({ view: { name: 'scans' } })} />
-              <SharedClaude />
+              <AccountScan />
             </>
-          ) : (
+          ) : viaAccount ? (
             <>
               <h2>Add your classes from your school</h2>
               <p>
@@ -2372,12 +2378,38 @@ function AddClass({ first }: { first: boolean }) {
                 itself every morning, and announcements every half hour. Kea signs in to your class site with the details you save here; it only shows you a window if your school
                 asks for a code.
               </p>
-              <SharedClaude />
+              <AccountScan />
               <details className="gate-adv">
-                <summary>Use your own Claude plan instead (advanced)</summary>
-                <p className="muted">Scans then run on your own Claude plan through Claude Code on this computer. Switch Settings → AI → Run AI features on to “My own Claude plan” too.</p>
+                <summary>Use an AI of your own instead (advanced)</summary>
+                <p className="muted">Scans then run on your own Claude plan, or on an API key or model of your own. Choose it in Settings → AI.</p>
                 <SetupWizard target={target} onDone={() => useScholar.getState().set({ view: { name: 'scans' } })} />
               </details>
+            </>
+          ) : scansOnOwn ? (
+            <>
+              <h2>Scan your classes with your own AI</h2>
+              <p>
+                A class's first scan reads its syllabus, modules, assignments and tests once, on the AI chosen in Settings → AI. After that, Kea checks your classes itself every
+                morning and only asks again about classes where something changed. Announcements are checked every half hour by Kea alone.
+              </p>
+              <SetupWizard target={target} onDone={() => useScholar.getState().set({ view: { name: 'scans' } })} />
+            </>
+          ) : (
+            <>
+              <h2>Add your classes from your school</h2>
+              <p>
+                Link your class site and Kea keeps your classes, assignments, tests and dates up to date by itself, with no AI. Kea signs in to your class site with the details
+                you save; it only shows you a window if your school asks for a code.
+              </p>
+              <LinkClassSite target={target} onDone={() => (goPlace('calendar'), reloadScholar())} />
+              {engine === 'kea-account' && (
+                <p className="gate-own-ai" data-testid="school-needs-ai">
+                  Practice questions, lessons and assignment guides: Kea needs an AI of your own for this. Set one up now?{' '}
+                  <button className="btn sm" onClick={() => openAiSetup()} data-testid="school-set-up-ai">
+                    Set one up
+                  </button>
+                </p>
+              )}
             </>
           )}
           <details className="gate-adv">

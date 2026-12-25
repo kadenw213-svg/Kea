@@ -115,8 +115,10 @@ export const pipes = {
 export const fileOf = (dir: string) => `${dir}${dir.includes('\\') || !dir.includes('/') ? '\\' : '/'}pipeline.keapipe`;
 
 /** The AIs a step can name, in the person's words. */
-export const ENGINE_WORDS: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini', antigravity: 'Antigravity', api: 'Your API key', 'kea-account': 'Kea account' };
-export const aiWords = (s: { engine: string; model: string }) => `${ENGINE_WORDS[s.engine] || s.engine}${s.model ? ` · ${s.model}` : ''}`;
+export const ENGINE_WORDS: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini', antigravity: 'Antigravity', api: 'Your API key' };
+/** (A step with no AI named, or an older one naming Kea's included AI, runs on the AI chosen in Kea.) */
+export const engineWords = (engine: string) => (!engine || engine === 'kea-account' ? 'The AI chosen in Kea' : ENGINE_WORDS[engine] || engine);
+export const aiWords = (s: { engine: string; model: string }) => `${engineWords(s.engine)}${s.model ? ` · ${s.model}` : ''}`;
 
 /** What a run or a pipeline cost. Under a cent still shows as a cost; nothing known shows as a dash. */
 export const money = (n: number | null | undefined) => (n === null || n === undefined ? '–' : n <= 0 ? '$0' : n < 0.01 ? '<1¢' : n < 1 ? `${Math.round(n * 100)}¢` : `$${n.toFixed(2)}`);

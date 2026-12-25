@@ -1,4 +1,4 @@
-// Worker mode: one shared-Claude job for someone else, run by a separate, hidden copy of Kea on the Hub owner's PC
+// Worker mode: one account job for someone else, run by a separate, hidden copy of Kea on the Hub owner's PC
 // (its own data folder, so the owner's own Kea and classes are never touched). Started by the owner's Kea
 // (hub.cjs, launcher) with KEA_WORKER_JOB, KEA_WORKER_TASK, KEA_USERDATA, KEA_OWNER_KEY_FILE and KEA_HUB_OWNER_PORT.
 //
@@ -24,7 +24,7 @@
 // And on the backend the account server sent with it (backend.cjs): the owner's API credits (the Agent SDK with the
 // owner's API key, asked for over the owner console for this job only), or the owner's plan (the claude command). An
 // auto job the API says the credit balance is too low for runs again on the plan, and the finish says so. A job this
-// PC can't run on its backend is refused with the reason (the owner's; the person hears only that the shared Claude
+// PC can't run on its backend is refused with the reason (the owner's; the person hears only that the Kea account's worker
 // isn't available right now). Which backend ran it is never in anything the person sees.
 const fs = require('fs');
 const path = require('path');
@@ -39,13 +39,13 @@ const log = (...a) => {
   } catch {}
 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-// The longest one job may take (the owner's launcher passes Settings → Kea's shared Claude → longest job), then Claude
+// The longest one job may take (the owner's launcher passes Settings → School → longest job), then Claude
 // and everything it started are ended and the job is reported as over time.
 const LIMIT_MS = Number(process.env.KEA_WORKER_LIMIT_MS) || 45 * 60e3;
 const TASK = process.env.KEA_WORKER_TASK || 'import';
 const OVER_TIME = 'The job ran over its time limit.';
 // What the person hears when a run on the owner's API credits fails (the details are the owner's: ownerNote).
-const RUN_FAILED = 'Kea’s shared Claude couldn’t finish this job. You can ask again.';
+const RUN_FAILED = 'This job couldn’t be finished. You can ask again.';
 let overTime = false;
 // Where this job runs (backend.cjs): what it ran on in the end, whether it was auto, and why it moved to the plan.
 const how = { ranOn: 'plan', auto: false, fallback: null, told: false };

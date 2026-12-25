@@ -96,7 +96,7 @@ export const scholar: Section = {
     },
     {
       key: 'scholar.directGuidesModel',
-      label: 'Model for guides (Kea’s AI or your API key)',
+      label: 'Model for guides (on your Claude API key)',
       type: 'select',
       default: 'claude-opus-5-5',
       options: [
@@ -135,9 +135,9 @@ export const scholar: Section = {
     { key: 'scholar.ownAgent.maxTokens', label: 'Most tokens in one scan on another AI', type: 'number', default: 8000000, min: 100000, max: 50000000, step: 100000, unit: 'tokens', advanced: true, help: 'When another AI you connected runs School (Settings → AI & tools → Your own AI), a scan that reads more than this stops, so it can’t run up your bill with that provider.' },
     { key: 'scholar.ownAgent.contextChars', label: 'How much a scan on another AI keeps in view', type: 'number', default: 360000, min: 40000, max: 2000000, step: 20000, unit: 'characters', advanced: true, help: 'Older steps of a scan are shortened past this, so each step costs less. Raise it for an AI with a very large context; lower it for a small one.' },
     { key: 'hub.relayMinutes', group: 'Scans through your Kea account', label: 'Let a Kea account scan read my class site for at most', type: 'number', default: 60, min: 10, max: 480, step: 5, unit: 'minutes', advanced: true, help: 'While a scan you asked for runs through your Kea account, it reads your class site through this Kea (read-only), and Kea shows a notification. After this long, Kea stops answering it, and the scan ends.' },
-    { key: 'hub.workerMinutes', label: 'Kea owner: longest a shared-Claude job may take', type: 'number', default: 45, min: 10, max: 240, step: 5, unit: 'minutes', advanced: true, help: 'Only on the Kea owner’s computer. A job still running then is stopped, with Claude and everything it started, and reported as over time.' },
-    { key: 'hub.teachWorker', label: 'Kea owner: write Teach lessons for others', type: 'toggle', default: true, advanced: true, help: 'Only on the Kea owner’s computer. While Kea runs, it writes the lessons other Kea accounts ask Kea’s shared Claude for, on your Claude plan (Sonnet, within each account’s daily limits).' },
-    { key: 'hub.workerMaxTurns', label: 'Kea owner: most steps in one shared-Claude job', type: 'number', default: 200, min: 10, max: 2000, step: 10, unit: 'steps', advanced: true, help: 'Only on the Kea owner’s computer. Each Claude run in a shared job stops after this many steps.' },
+    { key: 'hub.workerMinutes', label: 'Kea owner: longest a job for a Kea account may take', type: 'number', default: 45, min: 10, max: 240, step: 5, unit: 'minutes', advanced: true, help: 'Only on the Kea owner’s computer. A job still running then is stopped, with Claude and everything it started, and reported as over time.' },
+    { key: 'hub.teachWorker', label: 'Kea owner: write Teach lessons for others', type: 'toggle', default: true, advanced: true, help: 'Only on the Kea owner’s computer. While Kea runs, it writes the lessons asked for through the Kea accounts you marked, on your Claude plan (Sonnet, within each account’s daily limits).' },
+    { key: 'hub.workerMaxTurns', label: 'Kea owner: most steps in one job for a Kea account', type: 'number', default: 200, min: 10, max: 2000, step: 10, unit: 'steps', advanced: true, help: 'Only on the Kea owner’s computer. Each Claude run in a job stops after this many steps.' },
     { key: 'study.mix.mc', group: 'Mix of question kinds', label: 'Multiple choice', type: 'range', default: 5, min: 0, max: 10, advanced: true, help: 'How often each kind of question comes up in a practice exam, compared with the others (0 leaves it out). Kea uses what each chapter has: when there aren’t enough of one kind, the others fill in.' },
     { key: 'study.mix.blank', label: 'Fill in the blank', type: 'range', default: 3, min: 0, max: 10, advanced: true },
     { key: 'study.mix.match', label: 'Matching', type: 'range', default: 2, min: 0, max: 10, advanced: true },

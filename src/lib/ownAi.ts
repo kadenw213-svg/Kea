@@ -10,8 +10,7 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { LOCAL_MODELS } from './localModels';
-import { aiProvider, ownMain, useClaudePlan } from '../core/account/aiChoice';
-import { hubStatusNow } from '../core/account/hubStore';
+import { aiProvider, mainAiName, ownMain, useClaudePlan } from '../core/account/aiChoice';
 import { setting } from '../core/settings';
 import { BADGE_TEXT, brainGroups, findConnIn, kindDefault, kindKey, portableBrain, portableRef, setBrainLookup, splitRef, TASK_KINDS, type BrainEnv, type ConnType } from './brains';
 
@@ -203,11 +202,11 @@ export function loadBrainExtras(force = false) {
 }
 const connType = (c: OwnConnection): ConnType => c.type || (c.provider === 'anthropic' ? 'anthropic' : c.provider === 'gemini' ? 'gemini' : 'openai');
 /** What's connected right now, as lib/brains.ts takes it. */
-export function brainEnvOf(own: Pick<OwnState, 'claudePlan' | 'connections' | 'models' | 'providers'>, extras: BrainExtras, o: { usual: 'kea' | 'api' | 'plan' | 'own'; ownMain?: string; signedIn: boolean; pipelineDefault: string; kinds?: Record<string, string>; flowKinds?: Record<string, string> }): BrainEnv {
+export function brainEnvOf(own: Pick<OwnState, 'claudePlan' | 'connections' | 'models' | 'providers'>, extras: BrainExtras, o: { usual: 'kea' | 'api' | 'plan' | 'own'; usualName?: string; ownMain?: string; pipelineDefault: string; kinds?: Record<string, string>; flowKinds?: Record<string, string> }): BrainEnv {
   return {
     usual: o.usual,
+    usualName: o.usualName,
     ownMain: o.ownMain,
-    signedIn: o.signedIn,
     planReady: extras.planReady,
     planAllowed: own.claudePlan,
     claudeKey: extras.claudeKey,
@@ -225,7 +224,7 @@ export function kindsNow(): Record<string, string> {
 }
 /** What's connected right now, outside React (the pipeline AI builder's pipeline_ai_choices). */
 export function brainEnvNow(): BrainEnv {
-  return brainEnvOf(useOwnAi.getState(), useBrainExtras.getState(), { usual: aiProvider(), ownMain: ownMain(), signedIn: hubStatusNow()?.state !== 'none', pipelineDefault: String(setting('pipelines.model') || 'default') });
+  return brainEnvOf(useOwnAi.getState(), useBrainExtras.getState(), { usual: aiProvider(), usualName: mainAiName(), ownMain: ownMain(), pipelineDefault: String(setting('pipelines.model') || 'default') });
 }
 /** Every AI a step can run on, in words, for the pipeline AI builder. */
 export function brainChoicesNow(stepType?: string): { id: string; label: string; sub: string; about: string; provider?: string }[] {

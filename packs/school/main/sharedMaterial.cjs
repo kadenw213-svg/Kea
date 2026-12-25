@@ -1,4 +1,4 @@
-// Course material from Kea's shared Claude, taken in from the sync folder's Shared/ (next to Devices/).
+// Course material from the Kea account's worker, taken in from the sync folder's Shared/ (next to Devices/).
 //
 // The Kea Hub copies it into this person's own Kea storage when a shared job finishes: the 25 new questions they (or
 // a classmate in the same course section) asked for. It arrives with the next sync, like any other file:

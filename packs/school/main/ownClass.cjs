@@ -1,5 +1,5 @@
 // "Make your own class" (Add a class → Make your own class): a whole class on any topic, built by the person's own AI
-// (their own Claude plan, their own API key or any other AI they connected; never Kea's included AI or Kea's shared Claude). It is the
+// (their own Claude plan, their own API key or any other AI they connected; never Kea's included AI or the Kea account's worker). It is the
 // old Class Calendar Import skill /custom-curriculum, brought into Kea and taken further:
 //
 //   1. The outline (AI): chapters in real prerequisite order, each with a summary, section headings, 6–12 objectives

@@ -8,7 +8,7 @@ import { patchChat } from '../../../src/core/packs/api/assistantStore';
 import { openPaths } from '../../../src/core/packs/api/open';
 import { toast } from '../../../src/core/packs/api/store';
 import { uid } from '../../../src/core/packs/api/util';
-import { ENGINE_WORDS, pipes, type Row } from './api';
+import { engineWords, pipes, type Row } from './api';
 import './approveCard.css';
 
 /** Put the card for a saved pipeline into its chat (once: a pipeline changed again keeps its card). */
@@ -53,7 +53,7 @@ export function ApproveCard({ it, tabId }: { it: ChatItem; tabId: string }) {
       setBusy(false);
     }
   };
-  const ais = [...new Set(row.steps.map((s) => ENGINE_WORDS[s.engine] || s.engine))];
+  const ais = [...new Set(row.steps.map((s) => engineWords(s.engine)))];
   return (
     <div className={`as-ask pl-approve ${row.approved ? 'done' : ''}`} role="group" aria-label={`The pipeline ${row.name}`} data-testid="pipeline-approve-card">
       <p className="as-ask-q">

@@ -1,18 +1,11 @@
 import type { Section } from '../types';
 
-/** Why someone would pick "Use my own Claude" (Settings and every place that offers Kea's shared Claude). */
-export const OWN_CLAUDE_WHY = 'More privacy and no shared limits.';
-const OWN_CLAUDE_HELP = `${OWN_CLAUDE_WHY} On (the default with your own Claude plan): your work goes only between this PC and Claude, never through Kea’s servers. Off: Kea’s shared Claude steps in when this PC has no Claude, or yours is signed out or at its plan’s limit (within your Kea account’s limits).`;
-
 export const assistant: Section = {
   id: 'assistant',
   label: 'AI',
   icon: 'Sparkles',
   blurb: 'Press Ctrl+Shift+J in any file (document, PDF, spreadsheet, slides, code, photo or video), or click the ✦ button, to ask about it. It reads the file and makes the changes you ask for with the editor’s own tools; each change is one Ctrl+Z. It runs on the AI you choose below.',
   fields: [
-    // One switch, not under Advanced: the person's own Claude only, never Kea's shared Claude (claudeRoute.cjs).
-    // (On by default on the person's own plan, Kea 0.137: their work stays between this PC and Claude unless they turn it off.)
-    { key: 'claude.ownOnly', label: 'Never fall back to Kea’s shared Claude', type: 'toggle', default: true, advanced: true, when: (v) => v['ai.engine'] === 'claude-code', help: OWN_CLAUDE_HELP },
     { key: 'assistant.enabled', group: 'AI in editors', label: 'Show the AI button in editors', type: 'toggle', default: true },
     // Which AI runs Kea: the engine, its model and how hard it thinks are the picker at the top of this page and
     // under the chat's header (components/assistant/EnginePicker.tsx); what each engine was last set to is ai.models.

@@ -1,4 +1,4 @@
-// Notifications from the Kea Hub for this account: Kea's creator changed its storage or shared-Claude limits, an
+// Notifications from the Kea Hub for this account: Kea's creator changed its storage or job limits, an
 // organization or a request to join one was decided, a parent signed off, a scan finished, course material arrived.
 //
 // The main process asks the Hub every few minutes (and right away when the account status says there's something
@@ -33,7 +33,7 @@ function toShow(list, shownUpTo, { nowMs = Date.now(), firstMax = 3, firstDays =
 /** The highest id seen (what's been dealt with), never going down. */
 const highest = (list, was) => Math.max(was ?? 0, ...(list || []).map((n) => n.id));
 
-/** Kinds that change what the account panel shows (storage, supporter, shared-Claude limits): refresh the account. */
+/** Kinds that change what the account panel shows (storage, supporter, job limits): refresh the account. */
 const refreshesAccount = (list) => (list || []).some((n) => ['storage', 'supporter', 'claude', 'parent_signoff', 'account', 'hosting'].includes(n.kind));
 
 /** A Windows notification's text: the title, then the body and the creator's note. */

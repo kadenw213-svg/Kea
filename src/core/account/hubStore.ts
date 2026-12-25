@@ -7,6 +7,11 @@ import { toast } from '../../store';
 
 const useHub = create<{ status: HubStatus | null; set(s: HubStatus | null): void }>((set) => ({ status: null, set: (status) => set({ status }) }));
 export const useHubStatus = () => useHub((s) => s.status);
+/**
+ * Whether class scans can run through this Kea account: the Kea owner's own account, and the accounts the owner
+ * marked on the account server (account.accountJobs). Everyone else's scans run on an AI of their own.
+ */
+export const accountScans = (s: HubStatus | null) => !!s?.signedIn && !!(s.me?.account.owner || s.me?.account.accountJobs);
 export const setHubStatus = (s: HubStatus) => useHub.getState().set(s);
 export const hubStatusNow = () => useHub.getState().status;
 /**

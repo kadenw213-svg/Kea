@@ -89,10 +89,16 @@ test('no AI lesson is started that would fail: signed out of Kea\'s AI is "signi
   assert.equal(aiStateOf('own', false), 'ready');
 });
 
-test('"Included with your Kea account" never shows while signed out', () => {
+test('where a lesson was written never shows for the Kea account while signed out; with no AI of their own the state is the offer to set one up', () => {
   assert.equal(whereLine('kea', false, 'Sonnet'), '');
   assert.equal(whereLine('kea', null, 'Sonnet'), '');
-  assert.equal(whereLine('kea', true, 'Sonnet'), 'Included with your Kea account');
+  assert.equal(whereLine('kea', true, 'Sonnet'), 'On Kea’s included AI');
+  assert.equal(whereLine('shared', true, 'Sonnet'), 'Through your Kea account · Sonnet');
+  assert.equal(whereLine('shared', false, 'Sonnet'), '');
+  // No AI of their own (teachRoute's `setup`): the offer, signed in or not, never a lesson that would only be refused.
+  assert.equal(aiStateOf('kea', true, true), 'setup');
+  assert.equal(aiStateOf('kea', false, true), 'setup');
+  assert.equal(aiStateOf('kea', true, false), 'ready');
   assert.equal(whereLine('key', false, 'Opus'), 'On your API key · Opus');
 });
 

@@ -655,7 +655,7 @@ async function ask(messages, { conv, log = deps.log, reason = null } = {}) {
     if (err?.unavailable) return { error: AI.UNAVAILABLE, code: 'model_unavailable' };
     if (route === 'kea') {
       const e = deps.explainKea(err) || {};
-      return { error: e.error || 'Kea’s AI couldn’t write the concept map.', code: e.code || 'kea' };
+      return { error: e.error || 'Kea’s included AI couldn’t write the concept map.', code: e.code || 'kea' };
     }
     return { error: String(err?.message || err).slice(0, 200), code: 'api' };
   }

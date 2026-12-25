@@ -7,11 +7,11 @@
 // Lean on purpose: no tools, no MCP, no project settings, a short system prompt, and only the one question's words.
 // The check questions are practice inside the lesson: their answers are never saved, so they don't count as learned.
 //
-// Without a Claude of its own (Claude Code not on this PC), Kea asks Kea's shared Claude instead (the Kea owner's
-// plan, through the Kea account: hub.cjs requestTeach), when the account server offers it (features: sharedTeach).
-// Settings → Teach → Where lessons are written (study.teach.via): auto (own Claude first), own, or shared. Through
-// the shared Claude a lesson always runs on Sonnet with effort medium and no tools, within the account's daily limits;
-// a follow-up sends the lesson it follows (there's no conversation to continue on someone else's PC).
+// Lessons run on the AI the person chose in Settings → AI (route() below). With none of their own, asking offers to
+// set one up; on an account the Kea owner marked, the lesson is asked through the Kea account instead (the Kea
+// owner's plan: hub.cjs requestTeach), when the account server offers it (features: sharedTeach). Through the account
+// a lesson always runs on Sonnet with effort medium and no tools, within the account's daily limits; a follow-up
+// sends the lesson it follows (there's no conversation to continue on someone else's PC).
 // On the Kea owner's PC, writeShared() is the other end: it writes those lessons for others (hub.cjs teachLoop), on the
 // backend the account server sent (backend.cjs): the owner's API credits (turnApi: one streamed Messages API call with
 // the owner's key, the same system prompt and lesson format, no tools) or the owner's plan (turn: Claude Code).
@@ -22,7 +22,7 @@ const settings = require('../../../electron/core/packs/api.cjs').settings;
 const plan = require('../../../electron/core/packs/api.cjs').claudeCodeEngine;
 const study = require('./study.cjs');
 const { usageOf, checkJob, lockedFor, callRows } = require('../../../electron/core/packs/api.cjs').usage;
-const { fallbackOn, fallbackReason, noteFor } = require('../../../electron/core/packs/api.cjs').claudeRoute;
+const { noteFor } = require('../../../electron/core/packs/api.cjs').claudeRoute;
 const B = require('../../../electron/core/packs/api.cjs').backend;
 
 const SYSTEM = `You are Kea's tutor. A college student has just answered one practice question and wants to understand the concept behind it. Teach it so they could answer any question on it, not only this one.
@@ -213,7 +213,7 @@ async function withDrawings(x, id) {
 
 /**
  * Run one turn: streams the text as it comes (onText), resolves { text, session, usage } or { error }. `lock` (a lesson
- * for someone else through the shared Claude) fixes the model, effort and check count instead of this Kea's settings.
+ * for someone else through the Kea account's worker) fixes the model, effort and check count instead of this Kea's settings.
  */
 async function turn(id, message, session, onText, lock = null) {
   const claude = lock?.claude || (await plan.findClaude());
@@ -307,7 +307,7 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
     // (Lessons think as much as the lesson needs, within the effort; a mark sends no thinking field, as before.)
     ...(lock.thinking ? { thinking: lock.thinking } : {}),
     ...(lock.effort || lock.format ? { output_config: { ...(lock.effort ? { effort: lock.effort } : {}), ...(lock.format ? { format: lock.format } : {}) } } : {}),
-    // (No model fallback on the shared Claude: the owner locks its lessons to one model. A refusal is just a refusal.)
+    // (No model fallback on the Kea account's worker: the owner locks its lessons to one model. A refusal is just a refusal.)
   };
   let text = '';
   let stream = null;
@@ -336,7 +336,7 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
     const ran = { model, stop: msg.stop_reason || null, ms: Date.now() - started, effort: lock.effort || null };
     // (Kea 0.116.4: an answer that ran out of room is never saved as if it were whole.)
     if (msg.stop_reason === 'max_tokens') return { error: kea ? 'That lesson was cut short, probably because today’s AI allowance is nearly used. Ask again, or try tomorrow.' : 'The lesson was cut short. Ask again.', cut: true, usage, ...ran };
-    if (msg.stop_reason === 'refusal') return { error: kea ? 'Kea’s AI declined to answer this one.' : 'Claude declined to write this lesson.', ownerNote: `The API declined the lesson (refusal${msg.stop_details?.category ? `: ${msg.stop_details.category}` : ''}).`, usage, ...ran };
+    if (msg.stop_reason === 'refusal') return { error: 'The AI declined to write this lesson.', ownerNote: `The API declined the lesson (refusal${msg.stop_details?.category ? `: ${msg.stop_details.category}` : ''}).`, usage, ...ran };
     return { text, usage, ...ran };
   } catch (err) {
     if (handle.killedByUser || err instanceof Anthropic.APIUserAbortError) return { text, stopped: true, usage: null };
@@ -346,7 +346,7 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
     }
     if (B.isBillingError(err)) return { error: B.BILLING_REASON, ownerNote: B.BILLING_REASON, billing: true, usage: null };
     const what = err instanceof Anthropic.APIError ? `The Claude API answered ${err.status ?? 'with an error'}${err.type ? ` (${err.type})` : ''}: ${String(err.message || '').slice(0, 300)}` : `Couldn’t reach the Claude API: ${String(err?.message || err).slice(0, 300)}`;
-    return { error: 'Kea’s shared Claude couldn’t write this lesson. Ask again.', ownerNote: B.redact(what, apiKey), usage: null };
+    return { error: 'This lesson couldn’t be written. Ask again.', ownerNote: B.redact(what, apiKey), usage: null };
   } finally {
     running.delete(id);
   }
@@ -356,8 +356,8 @@ async function turnApi(id, message, onText, lock, { apiKey, fetch: fetchImpl = n
 // Settings → AI → Run AI features on (assistant.provider): kea (the default, owner's decision 2026-11-28) writes
 // lessons and marks answers through the Kea account's AI relay (POST /v1/ai/v1/messages) on Kea's AI allowance:
 // one plain streamed call, no tools, no agent loop. api: the same call with the person's own API key. plan: their own
-// Claude plan through Claude Code, with Kea's shared Claude as the fallback (route() below, as before).
-// "Use my own Claude" (claude.ownOnly) keeps Teach on their own Claude plan whatever the provider says.
+// Claude plan through Claude Code (route() below). Since the included AI only sets things up, 'kea' writes lessons
+// for the Kea owner alone; anyone else asking is offered an AI of their own (includedAi.cjs).
 //
 // The models on Kea's AI are Kea's choice, never the person's settings (the owner's decision, 2026-12-14):
 //   lessons and follow-ups   Opus 5.5 (LESSON_MODEL), effort from study.teach.effort (medium unless changed), adaptive
@@ -468,7 +468,7 @@ async function turnDirect(id, via, kind, message, onText, lock, tags = null) {
 }
 /**
  * What kind of lesson a request is, for its feature name (`teach:<kind>`, the same on every route: Kea's AI, the
- * person's own key or plan, and the shared Claude): followup, again, highlight, dunno, wrong, right or lesson.
+ * person's own key or plan, and the Kea account's worker): followup, again, highlight, dunno, wrong, right or lesson.
  */
 const lessonKind = (req, followup = !!req?.lessonId || !!req?.followup) => (followup ? 'followup' : req?.again ? 'again' : req?.focus ? 'highlight' : req?.dunno ? 'dunno' : req?.right === false ? 'wrong' : req?.right === true ? 'right' : 'lesson');
 /** A lesson or a follow-up written in one plain call: saved like any other lesson. */
@@ -571,14 +571,6 @@ async function teachOnce(id, req, onText = () => {}) {
   if (way.via === 'kea' || way.via === 'key' || way.via === 'ai') return teachDirect(id, k, req, onText, way);
   if (way.via === 'shared') return teachShared(id, k, req, onText);
   if (way.via === 'none' && way.error) return { error: way.error };
-  // Their own Claude couldn't (signed out, or at its plan's limit): Kea's shared Claude instead, with a note saying so.
-  // Never after an ordinary failure or a lesson they stopped.
-  const fallback = async (r) => {
-    const why = r.error ? fallbackReason(r.raw || r.error, { stopped: r.stopped }) : null;
-    if (!why || !way.sharedOk || !(await sharedAvailable())) return r;
-    const s = await teachShared(id, k, req, onText);
-    return s.error ? { error: `${r.error} ${s.error}` } : { ...s, note: noteFor(why) };
-  };
   if (req.lessonId) {
     const lesson = study.lessons(k).find((l) => l.id === req.lessonId);
     if (!lesson) return { error: 'That lesson isn’t saved any more. Ask for a new one.' };
@@ -586,7 +578,7 @@ async function teachOnce(id, req, onText = () => {}) {
     if (!ask) return { error: 'Type a question first.' };
     const r = await turn(id, ask, lesson.session, onText);
     tallied(r, 'teach:followup', { conv: lesson.conv || `teach-${lesson.id}`, effort: settings.get('study.teach.effort', 'medium') });
-    if (r.error || r.stopped) return fallback(r);
+    if (r.error || r.stopped) return r;
     const next = { ...lesson, session: r.session || lesson.session, followups: [...(lesson.followups || []), { ask, text: bodyOf(r.text), checks: checksOf(r.text), at: new Date().toISOString() }] };
     const drawn = await withDrawings(next.followups.at(-1), `${next.id}-f${next.followups.length}`);
     next.followups[next.followups.length - 1] = drawn;
@@ -600,7 +592,7 @@ async function teachOnce(id, req, onText = () => {}) {
   const feature = `teach:${lessonKind(req, false)}`;
   const conv = `teach-${id}`;
   tallied(r, feature, { conv, effort: settings.get('study.teach.effort', 'medium') });
-  if (r.error || r.stopped) return fallback(r);
+  if (r.error || r.stopped) return r;
   // (Kea 0.128: not a lesson. A lesson always has its title and its check questions. A turn a safety filter stopped
   // part-way can come back as an explanation or a refusal instead. Seen in the 2026-12-03 A/B on a toxin question.
   // It isn't saved as the lesson, and the student is told plainly.)
@@ -686,17 +678,17 @@ function stopOf(r) {
 function stop(id) {
   const c = running.get(id);
   if (c) (c.killedByUser = true), c.kill();
-  else stopped.add(id); // (a lesson being written through the shared Claude: its request loop sees this)
+  else stopped.add(id); // (a lesson being written through the Kea account's worker: its request loop sees this)
   return true;
 }
 
-// ---------- Through Kea's shared Claude ----------
+// ---------- Through the Kea account's worker ----------
 const stopped = new Set(); // request ids stopped while a shared lesson was being written
 const hub = () => require('../../../electron/core/packs/api.cjs').hub;
 /**
- * Where a lesson is written now: { via: 'kea' | 'key' | 'ai' | 'own' | 'shared' | 'none', model, error? } ('own' is
- * the person's own Claude plan; 'ai' another AI of theirs, with `label`, its name). auto (the default) is this PC's
- * Claude Code when it's here, else Kea's shared Claude when the Kea account is online and its server offers it.
+ * Where a lesson is written now: { via: 'kea' | 'key' | 'ai' | 'own' | 'shared' | 'none', model, error?, setup? }
+ * ('own' is the person's own Claude plan; 'ai' another AI of theirs, with `label`, its name; 'shared' through the
+ * Kea account, for an account the Kea owner marked). `setup`: no AI of their own yet, so asking offers to set one up.
  */
 async function route() {
   const p = provider();
@@ -706,22 +698,20 @@ async function route() {
     const why = ownAi().problem();
     return why ? { via: 'none', error: why } : { via: 'ai', model: ownAi().usageName(), label: ownAi().label() };
   }
-  if (p === 'kea') return { via: 'kea', model: LESSON_MODEL };
+  // No AI of their own chosen: the Kea owner's lessons run on Kea's included AI; an account the owner marked asks
+  // through the Kea account (signed out, it is asked to sign in); for everyone else asking offers to set an AI up
+  // (`setup`: the window says so where the lesson would be).
+  if (p === 'kea') {
+    if (hub().cached()?.owner) return { via: 'kea', model: LESSON_MODEL };
+    if (hub().accountJobs() && (!hub().signedIn() || (await sharedAvailable()))) return { via: 'shared', model: lockedFor('explain').model };
+    return { via: 'kea', model: LESSON_MODEL, setup: true };
+  }
   if (p === 'api') return { via: 'key', model: settings.get('study.teach.model', 'claude-sonnet-5-5') };
-  // (auto: Kea's shared Claude only as the fallback; own: never; shared: always. "Use my own Claude" makes it own.)
-  const want = fallbackOn() ? String(settings.get('study.teach.via', 'auto')) : 'own';
-  const sharedOk = want === 'shared' || want === 'auto';
-  const own = want !== 'shared' && !!(await plan.findClaude().catch(() => null));
-  if (own) return { via: 'own', model: settings.get('study.teach.model', 'claude-sonnet-5-5'), sharedOk };
-  const shared = sharedOk && (await sharedAvailable());
-  if (shared) return { via: 'shared', model: lockedFor('explain').model };
-  if (want === 'own') return { via: 'none', error: 'Teach uses Claude Code on this PC, which isn’t set up yet. Choose Claude in Settings → AI and Kea sets it up.' };
-  if (want === 'shared') return { via: 'none', error: hub().signedIn() ? 'Kea’s shared Claude doesn’t write lessons through your Kea account server. Use your own Claude: Settings → AI.' : 'Sign in to your Kea account to use Kea’s shared Claude, or use your own Claude: Settings → Claude Assistant.' };
-  // (auto with neither: the usual message about installing Claude Code.)
-  return { via: 'none', error: null };
+  if (await plan.findClaude().catch(() => null)) return { via: 'own', model: settings.get('study.teach.model', 'claude-sonnet-5-5') };
+  return { via: 'none', error: 'Teach uses Claude Code on this PC, which isn’t set up yet. Choose Claude in Settings → AI and Kea sets it up.' };
 }
 
-/** Whether Kea's shared Claude can write lessons now: signed in online, and the account server offers it. */
+/** Whether the Kea account's worker can write lessons now: signed in online, and the account server offers it. */
 async function sharedAvailable() {
   try {
     return hub().signedIn() && (await require('../../../electron/core/packs/api.cjs').features.accountFeatures()).includes('sharedTeach');
@@ -730,7 +720,7 @@ async function sharedAvailable() {
   }
 }
 
-/** What the shared Claude needs for this lesson: the question, the answers, and for a follow-up the lesson it follows. */
+/** What the Kea account's worker needs for this lesson: the question, the answers, and for a follow-up the lesson it follows. */
 function sharedRequest(k, req) {
   const w = study.questionOf(k) || (req.question ? { item: req.question, courseCode: req.courseCode || '', chapter: req.question.chapter || null } : null);
   if (!w) return { error: 'Kea couldn’t find this question.' };
@@ -757,7 +747,7 @@ async function teachShared(id, k, req, onText) {
   try {
     out = await hub().requestTeach(r.body, onText, { stopped: () => stopped.has(id) });
   } catch (e) {
-    return { error: hub().sharedClaudeMessage(e), limit: e.data?.limit || null };
+    return { error: hub().accountJobMessage(e), limit: e.data?.limit || null };
   } finally {
     stopped.delete(id);
   }

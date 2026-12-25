@@ -1,7 +1,7 @@
 // Study work as plain calls (Kea 0.113): practice sets and question banks (task practice) and worked steps (task
 // steps) written by one conversation with the model, on Kea's own AI (through the Kea account's AI relay) or the
-// person's own API key, instead of a Claude Code agent run. Settings → AI → Run AI features on (assistant.provider):
-// kea (the default) or api use this; plan (their own Claude plan), or "Use my own Claude", keeps the agent run.
+// person's own API key, instead of a Claude Code agent run. By the AI chosen in Settings → AI (claudeRoute.cjs
+// provider()): kea (none of their own yet) or api use this; plan (their own Claude plan) keeps the agent run.
 // own (Kea 0.186: another AI of theirs, with no Claude at all) uses this too, through ownRoute.cjs: the same
 // conversation, checks and files, with JSON answers read leniently and asked for once more when unreadable.
 //
@@ -246,7 +246,7 @@ function words(c, err) {
   if (err?.refusal) return err.message;
   // (One of the person's own connections, Kea 0.155: ownAi.cjs already words its errors plainly, key scrubbed.)
   if (c?.own) return `${c.own.label}: ${String(err?.message || err).slice(0, 300)}`;
-  if (c?.kea) return deps.explainKea(err).error || 'Kea’s AI couldn’t finish this.';
+  if (c?.kea) return deps.explainKea(err).error || 'Kea’s included AI couldn’t finish this.';
   return `The API answered ${err?.status ?? 'with an error'}: ${String(err?.message || err).slice(0, 300)}`;
 }
 

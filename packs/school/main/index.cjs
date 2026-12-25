@@ -679,10 +679,6 @@ async function pollAll() {
 }
 
 function register() {
-  // (Moves an old "Use my own Claude" to the own-plan provider before any screen asks.)
-  try {
-    require('../../../electron/core/packs/api.cjs').claudeRoute.provider();
-  } catch {}
   const p = () => profiles.paths();
   // (A class site named by the window: one Kea has, or the first.)
   const at = (site, fn) => profiles.within(typeof site === 'string' && profiles.exists(site) ? site : profiles.home(), fn);
@@ -805,7 +801,7 @@ function register() {
   // (Starting a Claude run answers only Kea's own page: ipcGuard.cjs.)
   // Each run goes to its class site (runAnywhere): the one named, or the one its class or set is from, or every site.
   ipcMain.handle('scholar:run', require('../../../electron/core/packs/api.cjs').ipcGuard.appOnly((_e, task, arg, site) => {
-    // (Scans with this computer's own Claude need no online account: only Kea's shared Claude does, hub.cjs.)
+    // (Scans with this computer's own Claude need no online account: only the Kea account's worker does, hub.cjs.)
     if (task !== 'probe' && devices.follower() && !(site && site !== profiles.home())) return devices.relay({ task, arg: arg || '' });
     if (!runner.TASKS[task]) throw new Error(`Unknown run: ${task}`);
     runAnywhere(task, arg || '', 'manual', typeof site === 'string' ? site : null);
@@ -1169,7 +1165,7 @@ function register() {
   handleApp(ipcMain, 'scholar:teach', (e, id, req) => inKey(id, () => require('./teach.cjs').teach(String(id), req || {}, (text) => !e.sender.isDestroyed() && e.sender.send('scholar:teach-event', { id: String(id), text }))));
   handleApp(ipcMain, 'scholar:teachStop', (_e, id) => require('./teach.cjs').stop(String(id)));
   handleApp(ipcMain, 'scholar:markShort', (_e, id, req) => require('./teach.cjs').mark(String(id), req || {}));
-  // Where a lesson is written now: this PC's Claude, Kea's shared Claude, or neither.
+  // Where a lesson is written now: this PC's Claude, the Kea account's worker, or neither.
   // Whether new study sets can be made here, and why not: on Kea's own AI, a signed-in Kea account (Kea's study tools
   // are set up on first need); on the person's own key, the key; on their own Claude plan, Claude Code and the engine.
   handleApp(ipcMain, 'scholar:makeRoute', async () => {
@@ -1215,7 +1211,7 @@ function register() {
   handleApp(ipcMain, 'scholar:chunkStartOver', (_e, target) => require('./chunks.cjs').startOver(chunkTarget(target)));
   // (A chapter's ideas were opened: which of them have a lesson the student has started. Nothing is written.)
   handleApp(ipcMain, 'scholar:lessonSaved', (_e, code, chapter) => require('./lesson.cjs').savedFor(String(code || ''), String(chapter || '')));
-  handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error, label }) => ({ via, model, error: error || null, ...(label ? { label } : {}) })));
+  handleApp(ipcMain, 'scholar:teachRoute', () => require('./teach.cjs').route().then(({ via, model, error, label, setup }) => ({ via, model, error: error || null, ...(label ? { label } : {}), ...(setup ? { setup: true } : {}) })));
   handleApp(ipcMain, 'scholar:lessons', (_e, k) => inKey(k, () => study.lessons(String(k || ''))));
   // (Kea 0.128: a Try one answered at the end of a lesson, kept on the lesson so the usage review can see whether lessons work.)
   handleApp(ipcMain, 'scholar:lessonTry', (_e, k, id, t) => inKey(k, () => study.lessonTry(String(k || ''), String(id || ''), t)));
@@ -1353,7 +1349,7 @@ function register() {
     await devices.step();
     return devices.publishes() ? cloud.sync(snapshot) : null;
   });
-  // Worker mode (a shared-Claude job for someone else): no schedule of its own; worker.cjs runs the one job.
+  // Worker mode (an account job for someone else): no schedule of its own; worker.cjs runs the one job.
   if (require('./remote.cjs').active()) return;
   syncSoon(90000);
   // Phone and other computers' changes arrive within about a minute of the drive bringing them down.
