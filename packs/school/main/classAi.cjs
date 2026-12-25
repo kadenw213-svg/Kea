@@ -1,7 +1,7 @@
 // Make your own class on any of the person's own AI (Kea 0.155, audit 2026-12-11 M4). Before, a class could be made
-// only on Claude (their Claude plan, or an Anthropic key with Kea Plus): the research used Claude's web search and the
+// only on Claude (their Claude plan, or an Anthropic key): the research used Claude's web search and the
 // outline and questions used Claude's prompt caching. Now each stage (research, outline, questions) can run
-// on any AI connection of theirs (OpenAI, Gemini, OpenRouter, a local model…) through Which AI, with Kea Plus as for
+// on any AI connection of theirs (OpenAI, Gemini, OpenRouter, a local model…) through Which AI, as for
 // every own connection. Kea's own AI still never makes a class.
 //
 // - The calls: client() gives ownClass.cjs a client shaped like the Anthropic SDK's (messages.stream), so the same
@@ -24,7 +24,6 @@
 const deps = {
   connFor: (brain) => require('../../../electron/core/packs/api.cjs').ownAi.connFor(brain),
   chat: (req, o) => require('../../../electron/core/packs/api.cjs').ownAi.chat(req, o),
-  gate: () => require('../../../electron/core/packs/api.cjs').ownAi.gateFor('own'),
   P: () => require('../../../electron/core/packs/api.cjs').ownAiProviders,
   fetchStep: (cfg) => require('../../../electron/core/packs/api.cjs').web.fetchStep(cfg),
   stopWeb: (run) => {
@@ -61,10 +60,8 @@ function providerName(brain) {
 
 /** Why an own brain can't run on this PC now (plain words), or ''. */
 function problem(brain) {
-  // (A program on this PC, Codex or Gemini CLI: nothing to connect and no Kea Plus; it says itself when it isn't signed in.)
+  // (A program on this PC, Codex or Gemini CLI: nothing to connect; it says itself when it isn't signed in.)
   if (deps.connFor(brain)?.viaEngine) return '';
-  const g = deps.gate();
-  if (g) return g;
   if (deps.connFor(brain)) return '';
   const { parseOwn, splitRef } = require('../../../electron/core/packs/api.cjs').aiRef;
   const p = parseOwn(brain);
@@ -80,7 +77,7 @@ function problem(brain) {
  */
 function client(brain) {
   const why = problem(brain);
-  if (why) return { error: why, code: deps.gate() ? 'plus' : 'gone' };
+  if (why) return { error: why, code: 'gone' };
   const conn = deps.connFor(brain);
   // (deps.chat: ownAi.cjs chatTurn, which sends a program's model through the adapter.)
   const own = { brain, provider: conn.provider, label: providerName(brain) };

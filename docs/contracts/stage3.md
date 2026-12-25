@@ -172,7 +172,7 @@ or gate of its own. It goes with those steps (Stage 12).
 ### The one choice (Settings → AI and the chat's picker)
 `ai.engine` (`kea-account` by default), `ai.model` (`''`: the engine's own choice; on `api`
 `own:<connection>:<model>`), `ai.effort`, and `ai.models` (what each engine was last set to). Read in main by
-`engineChoice.cjs`, in the window by `core/account/plus.ts` (`aiEngine()`, `programFor()`). `aiEngine:list` gives the
+`engineChoice.cjs`, in the window by `core/account/aiChoice.ts` (`aiEngine()`, `programFor()`). `aiEngine:list` gives the
 picker every engine's capabilities, status and models. Data move 3 (`dataMoves/0003-one-engine.cjs`) made them from
 `assistant.provider`, `assistant.ownModel`, `assistant.model`, `assistant.funnel` and `assistant.effort`; the Claude
 API key Kea kept by itself (`assistant-key.bin`) becomes a connection at the next start (`ownAi.cjs adoptClaudeKey`).

@@ -1,4 +1,4 @@
-// The Kea account (one sign-in for Kea and KeaS), its profile picture and Kea Plus.
+// The Kea account (one sign-in for Kea and KeaS) and its profile picture.
 
 // ---------- The Kea Hub (one account for Kea and KeaS) ----------
 /** Every Hub call resolves (never throws): ok + value, or the Hub's error with its status and extra data. */
@@ -112,72 +112,6 @@ export interface HubTermsStatus {
   accepted: number | null;
   needsAgreement: boolean;
 }
-/**
- * Kea Plus as Kea last saw it (electron/core/account/plus.cjs). allowed: own AI may be used now. why: 'worker' | 'signedOut' |
- * 'owner' | 'unknown' (not heard from the server yet) | 'oldServer' / 'notSold' (the server doesn't sell Plus, or not
- * yet: own AI works as before) | 'active' | 'notActive'. serverHasPlus / available: null until the server answered for this account.
- */
-export interface PlusState {
-  signedIn: boolean;
-  allowed: boolean;
-  why: string;
-  claudePlan: boolean;
-  owner: boolean;
-  serverHasPlus: boolean | null;
-  available: boolean | null;
-  price: string;
-  active: boolean;
-  status: 'active' | 'trialing' | 'past_due' | 'canceled' | 'none' | 'owner';
-  since: number | null;
-  renews: number | null;
-  endsAt: number | null;
-  checkedAt: number | null;
-  unreachable: boolean;
-  problem: string;
-  /** Waiting for a payment (checked every few seconds until `until`). */
-  waiting: { startedAt: number; until: number } | null;
-  /** How the last wait ended. */
-  lastWait: 'active' | 'timeout' | 'cancelled' | null;
-}
-export interface PlusApi {
-  /** What Kea kept (at once), or after asking the server (refresh). */
-  status(a?: { refresh?: boolean }): Promise<HubResult<PlusState>>;
-  /** Opens Stripe Checkout in the browser and waits for the payment; or says Plus is on already, or not sold yet. */
-  checkout(): Promise<HubResult<{ opened?: boolean; already?: boolean; unavailable?: boolean; state: PlusState }>>;
-  /** Opens Stripe's billing page (manage or cancel) in the browser. */
-  portal(): Promise<HubResult<{ opened: boolean }>>;
-  cancelWait(): Promise<HubResult<PlusState>>;
-  onChanged(cb: (s: PlusState) => void): () => void;
-  /** Payments setup, the owner's account only (Kea account feature plusRemote). Older copies of Kea's main lack these. */
-  owner?(): Promise<HubResult<PlusOwnerResult>>;
-  /** Saves or replaces the Stripe secret key on the Kea account server (kept encrypted there; Kea keeps nothing). */
-  ownerKey?(a: { key: string }): Promise<HubResult<PlusOwnerResult>>;
-  ownerSettings?(a: { checkout?: boolean; priceId?: string | null; quotaGb?: number }): Promise<HubResult<PlusOwnerResult>>;
-  ownerWebhook?(a: Record<string, never>): Promise<HubResult<PlusOwnerResult>>;
-  ownerForget?(a: Record<string, never>): Promise<HubResult<PlusOwnerResult>>;
-  /** Signs in with Google again (in the browser), so payment changes work for 15 minutes (Kea account feature plusReauth). */
-  ownerReauth?(): Promise<HubResult<{ ok: boolean }>>;
-}
-/** Kea Plus payments as the owner's Kea account server has them (never a key or secret: only whether one is saved). */
-export interface PlusOwnerView {
-  setUp: boolean;
-  available: boolean;
-  checkout: boolean;
-  keySet: boolean;
-  mode: 'test' | 'live' | null;
-  stripeAccount: string | null;
-  checkedAt: number | null;
-  price: { text: string; id: string | null; found: string | null; override: string | null };
-  webhook: { url: string | null; secretSet: boolean; auto: boolean; problem: string | null; lastEventAt: number | null; lastEventType: string | null };
-  /** known: the server reports the manage page (Stripe's billing page) at all. */
-  portal: { known: boolean; ready: boolean; isDefault: boolean; problem: string | null };
-  quotaBytes: number | null;
-  defaultQuotaBytes: number | null;
-  counts: { active: number; all: number };
-  members: { id: string; name: string | null; email: string | null; deleted: boolean; active: boolean; status: string; since: string | null; renews: string | null; endsAt: string | null }[];
-}
-/** reauth: the server asks for a recent Google sign-in instead of a two-step code (plusReauth); older servers lack it. */
-export type PlusOwnerResult = { supported: false; tooOld?: boolean } | { supported: true; view: PlusOwnerView; reauth?: boolean };
 export interface HubMe {
   account: HubAccount;
   /** The name and optional phone (the Kea account server; older servers keep them in account). */
@@ -187,10 +121,8 @@ export interface HubMe {
   progress: { level: number; xp: number; floor: number; next: number; today: number };
   terms: HubTermsStatus;
   /** over: using more than the limit (after it went down). Nothing is deleted; new files wait. */
-  storage: { used: number; quota: number; over?: boolean; custom?: boolean; supporter?: boolean; standard?: number; supporterQuota?: number };
+  storage: { used: number; quota: number; over?: boolean; custom?: boolean };
   notifications?: { unread: number; latest: number };
-  /** Kea Plus (a server that sells it). */
-  plus?: { active: boolean; status: string; renews?: number | string | null; endsAt?: number | string | null };
 }
 /**
  * The account on this computer, from its files alone (never the network):
@@ -429,6 +361,4 @@ export interface AccountApi {
 export interface AccountPart {
   account: AccountApi;
   hub: HubApi;
-  /** Kea Plus (electron/core/account/plus.cjs): this account's Plus, paying and managing it in the browser (Stripe). */
-  plus?: PlusApi;
 }

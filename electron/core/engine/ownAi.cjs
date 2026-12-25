@@ -15,17 +15,9 @@ const crypto = require('crypto');
 const P = require('./ownAiProviders.cjs');
 const { findConn, splitRef, portableBrain } = require('./aiRef.cjs');
 
-// ---------- No gate ----------
-/**
- * Kea Plus ($5 a month) is the supporter badge and 10 GB of Kea cloud. Since the rebuild's Stage 3 (owner, 2026-12-22:
- * "any engine runs all of Kea", "nothing behind a paywall") connecting and using AI of your own needs no Kea Plus:
- * any API key, a model on this PC, your own Claude plan, Codex, Gemini or Antigravity. The one place the short
- * explainer is written:
- */
-const KEA_PLUS_TEXT = 'Kea Plus — $5 a month — gives you a supporter badge and 10 GB of Kea cloud, and supports Kea. Every AI works without it: Kea’s own, and any AI of your own.';
-
-/** Whether this person may connect and use AI of their own: always (it was part of Kea Plus until Stage 3). */
-const ownAiAllowed = () => true;
+// ---------- Free for everyone ----------
+// Connecting and using AI of your own is free and needs nothing else: any API key, a model on this PC, your own Claude
+// plan, Codex, Gemini or Antigravity (owner, 2026-12-24: Kea Plus is gone). The one switch left is below.
 
 /**
  * Whether the "your own Claude plan" path may be used. It works only through Anthropic's supported sign-in (their own
@@ -51,14 +43,8 @@ function claudePlanAllowed() {
   return CLAUDE_PLAN_DEFAULT && !planOff;
 }
 
-/**
- * Why a path can't be used right now, or '' when it can. `path`: 'own' (these connections), 'api' (own Anthropic key),
- * 'plan' (own Claude plan).
- */
-function gateFor(which) {
-  if (which === 'plan' && !claudePlanAllowed()) return 'Using your own Claude plan in Kea is switched off for now. Choose another AI in Settings → AI.';
-  return '';
-}
+/** Why the "your own Claude plan" path can't be used right now (plain words), or '' when it can. */
+const planOffWords = () => (claudePlanAllowed() ? '' : 'Using your own Claude plan in Kea is switched off for now. Choose another AI in Settings → AI.');
 
 // ---------- The store ----------
 const MAX_CONNECTIONS = 40;
@@ -308,10 +294,8 @@ async function op(name, args, deps) {
   try {
     switch (name) {
       case 'list':
-        return { connections: store.list(), providers: providerList(), allowed: ownAiAllowed(), claudePlan: claudePlanAllowed(), plusText: KEA_PLUS_TEXT, available: store.available() };
+        return { connections: store.list(), providers: providerList(), claudePlan: claudePlanAllowed(), available: store.available() };
       case 'save': {
-        const g = gateFor('own');
-        if (g) return { error: g, code: 'plus' };
         const c = store.save(a);
         modelCache.delete(c.id);
         return { connection: c };
@@ -331,8 +315,6 @@ async function op(name, args, deps) {
         return result;
       }
       case 'test': {
-        const g = gateFor('own');
-        if (g) return { ok: false, error: g, code: 'plus' };
         // (A connection being set up is tested before it's saved: its fields, with the saved key when none is typed.)
         const saved = a.id ? store.get(String(a.id)) : null;
         const provider = saved?.provider || String(a.provider || '');
@@ -347,8 +329,6 @@ async function op(name, args, deps) {
         return await P.testConnection(conn, opts);
       }
       case 'complete': {
-        const g = gateFor('own');
-        if (g) return { error: g, code: 'plus' };
         const ref = parseModelId(a.model);
         if (!ref) return { error: 'That isn’t one of your own AI models.', code: 'model' };
         const c = store.resolve(ref.conn, ref.model);
@@ -376,7 +356,7 @@ async function op(name, args, deps) {
         running.get(String(a.id || ''))?.abort();
         return { ok: true };
       case 'gate':
-        return { allowed: ownAiAllowed(), claudePlan: claudePlanAllowed(), plusText: KEA_PLUS_TEXT };
+        return { claudePlan: claudePlanAllowed() };
       default:
         return { error: 'Unknown request.' };
     }
@@ -393,10 +373,8 @@ async function op(name, args, deps) {
  */
 async function chatTurn(req, { store, fetch: f = globalThis.fetch, emit, signal, sleep } = {}) {
   // (An engine that is a program on this PC, "own:@codex:…": one run through the adapter, engineChat.cjs. It is the
-  // person's own program and sign-in, offered to everyone like the engine itself: no Kea Plus check.)
+  // person's own program and sign-in.)
   if (require('./engineChat.cjs').parse(req?.model)) return require('./engineChat.cjs').chat(req, { emit, signal });
-  const g = gateFor('own');
-  if (g) return { error: g, code: 'plus' };
   const ref = parseModelId(req?.model);
   if (!ref) return { error: 'That isn’t one of your own AI models.', code: 'model' };
   let c;
@@ -527,4 +505,4 @@ const portable = (raw) => {
 const list = () => main().list();
 const run = (name, args) => op(name, args, { store: main(), fetch: globalThis.fetch });
 
-module.exports = { register, list, run, ownAiAllowed, claudePlanAllowed, gateFor, KEA_PLUS_TEXT, parseModelId, chat, adopt, forgetCredential, call, connFor, portable, _test: { adoptClaudeKey, setStore: (st) => (store = st), chatTurn, adoptKey, goneText, makeStore, op, publicOf, setPlanOff: (v) => (planOff = !!v), setGate: () => {} } };
+module.exports = { register, list, run, claudePlanAllowed, planOffWords, parseModelId, chat, adopt, forgetCredential, call, connFor, portable, _test: { adoptClaudeKey, setStore: (st) => (store = st), chatTurn, adoptKey, goneText, makeStore, op, publicOf, setPlanOff: (v) => (planOff = !!v) } };

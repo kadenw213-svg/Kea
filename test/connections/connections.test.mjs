@@ -43,7 +43,7 @@ const signedIn = () => ({
   ...signedOut(),
   account: { state: 'online', email: 'sam@example.com', signedIn: true, reachable: true, canSignIn: true },
   sync: { kind: 'kea', label: 'Kea cloud', locked: false, available: true },
-  plus: { allowed: true, claudePlan: true }
+  claudePlan: true
 });
 const byKey = (items, k) => items.find((i) => i.key === k);
 
@@ -53,8 +53,8 @@ test('a new person: only Kea-account-free things are offered, the rest say they 
   assert.equal(byKey(items, 'kea-account').state, 'off');
   assert.equal(byKey(items, 'ai-kea').state, 'needs-account');
   assert.equal(byKey(items, 'phone').state, 'needs-account');
-  assert.equal(byKey(items, 'ai-own').state, 'needs-plus', 'own AI is Kea Plus');
-  assert.equal(byKey(items, 'ai-plan').state, 'needs-plus', 'own Claude plan is Kea Plus');
+  assert.equal(byKey(items, 'ai-own').state, 'off', 'own AI: free for everyone, none connected yet');
+  assert.equal(byKey(items, 'ai-plan').state, 'off', 'the own Claude plan needs nothing else');
   // Kea cloud waiting for the account online is a connected place with a problem, not a broken screen.
   assert.equal(byKey(items, 'sync').state, 'problem');
   assert.deepEqual(connected.map((i) => i.key), ['sync']);
@@ -98,16 +98,16 @@ test('Google with only some parts, or a Google-less copy of Kea', () => {
   assert.equal(byKey(none, 'gcal').state, 'unavailable');
 });
 
-test('own Claude plan follows Kea Plus: used, waiting, switched off', () => {
+test('own Claude plan: used, or switched off from the Kea account server; own AI is on for everyone', () => {
   const on = C.connectionItems({ ...signedIn(), aiChoice: 'plan', aiRoute: 'plan', plan: { loggedIn: true, email: 'sam@x.com' } });
   assert.equal(byKey(on, 'ai-plan').state, 'on');
-  const waits = C.connectionItems({ ...signedIn(), aiChoice: 'plan', aiRoute: 'kea', plus: { allowed: false, claudePlan: true } });
-  assert.equal(byKey(waits, 'ai-plan').state, 'problem', 'chosen without Plus: shown as connected, waiting');
-  assert.match(byKey(waits, 'ai-kea').detail, /until Kea Plus/);
-  const off = C.connectionItems({ ...signedIn(), plus: { allowed: true, claudePlan: false } });
+  assert.equal(byKey(on, 'ai-kea').detail, 'Only used while you have no AI of your own');
+  const off = C.connectionItems({ ...signedIn(), claudePlan: false });
   assert.equal(byKey(off, 'ai-plan').state, 'unavailable');
-  const own = C.connectionItems({ ...signedIn(), plus: { allowed: false, claudePlan: true }, ownAi: [{ id: 'c1', name: 'Mine', provider: 'OpenAI' }] });
-  assert.equal(byKey(own, 'ai-own:c1').state, 'problem', 'saved own AI without Plus waits');
+  const own = C.connectionItems({ ...signedIn(), ownAi: [{ id: 'c1', name: 'Mine', provider: 'OpenAI' }] });
+  assert.equal(byKey(own, 'ai-own:c1').state, 'on');
+  // (No connection says Kea Plus any more.)
+  assert.ok(!C.CATALOG.some((d) => /Kea Plus/.test(d.blurb)));
 });
 
 test('nothing known yet: everything is loading, nothing offered or connected', () => {

@@ -493,10 +493,6 @@ async function refresh({ timeout } = {}) {
   const me = await flushProfile(await req('GET', '/v1/me', undefined, { timeout }), { timeout });
   saveCache(me);
   lastMe = me;
-  // (Kea Plus: a server that sells it says this account's Plus in /v1/me: plus.cjs keeps it for the own-AI gate.)
-  try {
-    require('./plus.cjs').seenMe(me);
-  } catch {}
   const a = accounts().active();
   if (!a || core.norm(a.email) !== core.norm(me.account.email) || a.hub?.id !== me.account.id) accounts().attachOnline({ email: me.account.email, name: me.account.displayName, hubId: me.account.id, url: hubUrl() });
   // A newer notification than Kea has seen: fetch it now instead of at the next poll.
@@ -677,13 +673,6 @@ async function continueSignIn({ code, termsVersion, termsSections, age13, name }
 async function freshProof(provider) {
   const p = provider === 'microsoft' ? 'microsoft' : 'google';
   return { provider: p, idToken: await idTokenFor(p, cached()?.email) };
-}
-/**
- * Signing in with Google again while signed in (KeaC 0.33, POST /v1/me/reauth): the server counts this sign-in as just
- * made with Google, which the owner's payment settings need within 15 minutes. Returns { ok, signedInAt }.
- */
-async function reauth({ provider } = {}) {
-  return req('POST', '/v1/me/reauth', await freshProof(provider), { reauth: true });
 }
 /** The owner's two-step sign-in off, proved by a Google sign-in instead of a code (KeaC 0.33); the new status. */
 async function twoStepOff({ provider } = {}) {
@@ -1667,4 +1656,4 @@ module.exports = {
     setBackground: (on) => (background = on),
   },
   current: () => activeAccount(),
-  register, cached, req, reauth, signedIn: isSignedIn, syncRoot, syncNow, url: hubUrl, refreshStatus: status, DEFAULT_HUB_URL, syncState: () => ({ ...syncState }), syncLog: () => syncLines.slice(), startSync, restartSync, _token: readToken };
+  register, cached, req, signedIn: isSignedIn, syncRoot, syncNow, url: hubUrl, refreshStatus: status, DEFAULT_HUB_URL, syncState: () => ({ ...syncState }), syncLog: () => syncLines.slice(), startSync, restartSync, _token: readToken };

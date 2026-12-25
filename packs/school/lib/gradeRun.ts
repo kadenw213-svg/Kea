@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { api } from '../../../src/core/packs/api/app';
 import { setting } from '../../../src/core/packs/api/settings';
 import { uid } from '../../../src/lib/util';
-import { aiEngine, aiProvider, ownMain, programFor } from '../../../src/core/account/plus';
+import { aiEngine, aiProvider, ownMain, programFor } from '../../../src/core/account/aiChoice';
 import { editorRegistry } from '../../../src/core/packs/api/store';
 import { assignmentOf, assignmentSig, type AssignmentRef } from './assignmentContext';
 import { fileKey, onFileKeyChange } from '../../../src/core/packs/api/files';

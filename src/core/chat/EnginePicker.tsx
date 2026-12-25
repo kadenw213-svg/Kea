@@ -3,6 +3,9 @@
 // the same three choices at the top of Settings → AI. It is the one choice for all of Kea
 // (ai.engine, ai.model, ai.effort): the sidebar, pipeline steps on "Default", and School's own AI on the engines it
 // knows. Everything else about AI is under Advanced in Settings → AI.
+// The order and the notes are the recommendation (owner, 2026-12-24): Claude Code or Codex for someone who has one,
+// Gemini (free with a Google account) for students and most people, and Kea's included AI last: it is a small, capped
+// fallback, used only while no AI of the person's own is ready on this PC (leaveIncluded).
 import { useEffect, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { Check, ChevronDown, ChevronLeft } from 'lucide-react';
@@ -12,18 +15,42 @@ import { MenuButton } from '../../components/Popover';
 import { api } from '../../lib/api';
 import type { EngineInfo } from '../../lib/api/tools';
 import { openSettings, useSettings } from '../settings';
-import { EFFORTS, type EngineId } from '../account/plus';
-import { chooseEngine, useEngineChoice } from '../account/plusUi';
+import { EFFORTS, type EngineId } from '../account/aiChoice';
+import { chooseEngine, useEngineChoice } from '../account/aiChoiceUi';
 import { MODEL_CHOICES } from '../../lib/assistant';
+import { toast } from '../../store';
 
 export const ENGINE_NAMES: Record<EngineId, { name: string; note: string }> = {
-  'kea-account': { name: 'Kea’s AI', note: 'Included with your Kea account' },
-  'claude-code': { name: 'Claude', note: 'Your own Claude plan, through Claude Code' },
-  codex: { name: 'Codex', note: 'Your own ChatGPT plan, through Codex' },
-  'gemini-cli': { name: 'Gemini', note: 'Your own Google account, through Gemini CLI' },
+  'claude-code': { name: 'Claude', note: 'Your own Claude plan, through Claude Code. The best choice if you have one' },
+  codex: { name: 'Codex', note: 'Your own ChatGPT plan, through Codex. The best choice if you have one' },
+  'gemini-cli': { name: 'Gemini', note: 'Free with a Google account, through Gemini CLI. The best start for students and most people' },
   antigravity: { name: 'Antigravity', note: 'Your own Google account, through Antigravity' },
-  api: { name: 'An API key or a model on this PC', note: 'Any AI you connected under Your own AI' }
+  api: { name: 'An API key or a model on this PC', note: 'Any AI you connected under Your own AI' },
+  'kea-account': { name: 'Kea’s AI', note: 'Included, small and capped: chats and studying only, until you connect an AI of your own' }
 };
+/** What Settings → AI says under the choice while Kea is on its included AI. */
+export const RECOMMEND = 'Kea works best on an AI of your own. If you have Claude Code or Codex, choose it. If not, Gemini is free with a Google account and is the best start for students and most people. A model on your own PC (Ollama and others, under Your own AI below) is private and works offline, but is weaker.';
+
+/** The person's own AI that is ready on this PC, best first, or '' (an engine that can't say counts as ready). */
+export function ownReady(list: EngineInfo[]): EngineId | '' {
+  for (const id of ['claude-code', 'codex', 'gemini-cli', 'antigravity'] as EngineId[]) {
+    const e = list.find((x) => x.id === id);
+    if (e && e.status?.installed && e.status?.loggedIn) return id;
+  }
+  return list.find((x) => x.id === 'api')?.models?.length ? 'api' : '';
+}
+/**
+ * Kea's included AI is only for someone with no AI of their own: with one ready on this PC, Kea moves to it and says
+ * so once. (`ai.keepIncluded`, set by hand in the settings file, keeps the included AI: the owner's own tests.)
+ */
+function leaveIncluded(list: EngineInfo[]) {
+  const v = useSettings.getState().values;
+  if (String(v['ai.engine'] || 'kea-account') !== 'kea-account' || v['ai.keepIncluded'] === true) return;
+  const own = ownReady(list);
+  if (!own) return;
+  pickEngine(own, list);
+  toast(`Kea runs on ${own === 'api' ? 'the AI you connected' : ENGINE_NAMES[own].name} now. Kea’s included AI is only for when you have no AI of your own.`, 'info');
+}
 const EFFORT_NAMES: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' };
 
 // What main knows about each engine (ready or not, its models). Asked when a picker is first shown and again when
@@ -37,6 +64,7 @@ export async function loadEngines(force = false) {
     .list()
     .catch(() => [] as EngineInfo[]);
   useEngines.setState({ list, at: Date.now(), loading: false });
+  leaveIncluded(list);
 }
 
 /** The models to offer for an engine: "Automatic" first, then what the engine says it has. */
@@ -222,7 +250,8 @@ export function EngineSettings() {
         <p className="pl-sub">
           {ENGINE_NAMES[c.engine].note}.{why ? ` ${why}${info?.status?.help ? `: ${info.status.help}` : '.'}` : ''}
           {c.engine === 'api' && !models.length ? ' Connect one under Your own AI, below.' : ''}
-          {['codex', 'gemini-cli', 'antigravity'].includes(c.engine) ? ' The sidebar and pipeline steps run on it; class scans, lessons and study questions run on Kea’s AI for now.' : ''}
+          {['codex', 'gemini-cli', 'antigravity'].includes(c.engine) ? ' Chats, pipelines, lessons and study questions run on it. Class scans need a Claude plan of your own; your classes still update without one.' : ''}
+          {c.engine === 'kea-account' ? ` ${RECOMMEND}` : ''}
         </p>
       </section>
     </div>

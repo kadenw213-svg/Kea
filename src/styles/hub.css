@@ -132,11 +132,9 @@
   color: var(--accent);
   margin-bottom: 8px;
 }
-.hub-support {
-  margin: 40px 0 0;
-  text-align: center;
+.about-coffee {
+  margin: 4px 0 0;
   font-size: 12px;
-  color: var(--text-3);
 }
 .hub-shared {
   margin-top: 20px;
@@ -241,18 +239,6 @@
 .hub-supporter.compact {
   padding: 2px 4px;
 }
-.hub-supporter-note {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-}
-.hub-supporter-note svg {
-  color: var(--accent);
-  fill: currentColor;
-  flex: none;
-  margin-top: 3px;
-}
-
 /* The optional phone number. */
 .hub-phone,
 .hub-notes {
@@ -908,179 +894,4 @@
 .own-claude.small {
   font-size: 12px;
   margin: 8px 0 0;
-}
-
-/* Kea Plus (Settings → Accounts & cloud → Kea Plus, and the short card in Settings → AI). */
-.plus-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-.plus-title svg,
-.plus-status.on svg,
-.plus-h svg {
-  color: var(--accent);
-  fill: currentColor;
-  flex: none;
-}
-.plus-lead {
-  margin: 0;
-  font-size: 13.5px;
-}
-.plus-gives {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-}
-.plus-gives li {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-.plus-gives svg {
-  flex: none;
-  margin-top: 2px;
-  color: var(--accent);
-}
-.plus-wait {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.plus-status {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.plus-h {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  font-size: 13.5px;
-  margin-bottom: 6px;
-}
-.plus-supports p {
-  margin: 0 0 6px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-.plus-supports p:last-child {
-  margin-bottom: 0;
-}
-.plus-upsell {
-  margin: 10px 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--accent-soft);
-}
-.plus-upsell .pl-sub svg {
-  vertical-align: -2px;
-}
-
-/* Kea Plus payments setup (components/settings/PlusPayments.tsx): the owner's account only. */
-.plus-pay .plus-title svg {
-  fill: none;
-}
-.plus-pay-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px 14px;
-}
-.plus-pay-fact {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.plus-pay-label {
-  font-size: 12px;
-  color: var(--text-2);
-}
-.plus-pay-value {
-  font-size: 13px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.plus-pay-value.ok {
-  color: var(--success);
-}
-.plus-pay-value.warn {
-  color: var(--warning);
-}
-.plus-pay-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-.plus-pay-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.plus-pay-code .input {
-  max-width: 180px;
-  letter-spacing: 0.08em;
-}
-.plus-pay-inline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.plus-pay-inline .input {
-  flex: 1 1 160px;
-  min-width: 0;
-}
-.plus-pay-confirm {
-  padding: 10px 12px;
-  border-radius: var(--radius);
-  background: var(--surface-2);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.plus-pay-adv {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.plus-pay-members {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 260px;
-  overflow-y: auto;
-}
-.plus-pay-members li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px 10px;
-  font-size: 13px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
-}
-.plus-pay-members li:last-child {
-  border-bottom: 0;
-}
-.plus-pay-who {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }

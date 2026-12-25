@@ -1,4 +1,4 @@
-import { useClaudeRoute } from './plusUi';
+import { useClaudeRoute } from './aiChoiceUi';
 import { openSettings, useSetting } from '../settings';
 import { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, Bell, Check, Copy, ExternalLink, Heart, LogIn, LogOut, Pencil, Phone, Trash2 } from 'lucide-react';
@@ -16,8 +16,6 @@ import { SignInSecurity, YourData } from './Security';
 import { watchPairLinks } from './PhonePair';
 import { ProfileHead, VerifiedBadge, useAccount } from './Account';
 import { UpdateRequired } from '../../components/Updates';
-import { usePlus } from './plus';
-import { watchPlus } from './plusUi';
 
 // The Kea account: one sign-in for Kea and KeaS, made with Google or Microsoft once the Kea account server answers.
 // Without one everything on this computer works. Its state lives in hubStore.ts (shared with the title bar,
@@ -33,13 +31,6 @@ export function SupporterBadge({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** 5 GB, 5,000 GB, 300 MB, 3 KB (the way the Hub writes sizes in its notices). */
-const sizeText = (b: number) => {
-  const at = (unit: string, size: number) => `${(Math.round((b / size) * 10) / 10).toLocaleString()} ${unit}`;
-  return b >= 1024 ** 3 ? at('GB', 1024 ** 3) : b >= 1024 ** 2 ? at('MB', 1024 ** 2) : b >= 1024 ? at('KB', 1024) : `${Math.max(0, b)} bytes`;
-};
-// (In UTC, the way the Hub writes dates in its notices, so both say the same day.)
-const dayText = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 function agoText(ms: number) {
   const m = Math.round((Date.now() - ms) / 60_000);
   if (m < 1) return 'just now';
@@ -407,7 +398,6 @@ export function HubPanel() {
   const status = useHubStatus();
   const [account] = useAccount();
   const kc = useKeaCloud((x) => x.status);
-  const plus = usePlus((x) => x.state);
   useEffect(() => {
     refreshHub();
     return watchKeaCloud();
@@ -462,8 +452,6 @@ export function HubPanel() {
   // Offline: what Kea last saw.
   const c = status.cached;
   const supporter = me?.account.supporter ?? c?.supporter ?? null;
-  // (Kea Plus brings the supporter badge too: what /v1/me says, else what Kea last saw: core/account/plus.ts.)
-  const plusOn = !!(me?.plus?.active ?? plus?.active);
   const who = me?.account ?? (c ? { displayName: c.name, email: c.email, owner: !!c.owner } : status.account ? { displayName: status.account.name, email: status.account.email, owner: false } : null);
   const storage = me ? { used: kc?.storage?.used ?? me.storage.used, quota: kc?.storage?.quota ?? me.storage.quota } : null;
   const games = usePackOn('school');
@@ -485,7 +473,7 @@ export function HubPanel() {
           <ProfileHead>
             <div className="acct-who">
               <div className="acct-name">
-                {status.profile?.name || who.displayName || <span className="muted">No name yet</span>} <VerifiedBadge account={account} size={16} /> {(supporter?.active || plusOn) && <SupporterBadge />}
+                {status.profile?.name || who.displayName || <span className="muted">No name yet</span>} <VerifiedBadge account={account} size={16} /> {supporter?.active && <SupporterBadge />}
               </div>
               <div className="muted">
                 {who.email}
@@ -515,15 +503,7 @@ export function HubPanel() {
             Your Kea storage is over its limit: you’re using {formatBytes(me.storage.used)} of {formatBytes(me.storage.quota)}. Nothing has been deleted, and you can still open, change and delete your files. New files wait until you’re under the limit, so delete some to make room.
           </p>
         )}
-        {supporter?.active && supporter.until && (
-          <p className="muted acct-note hub-supporter-note">
-            <Heart size={13} /> Thank you for supporting Kea. Until {dayText(supporter.until)} your storage is {me ? sizeText(me.storage.quota) : 'bigger'} and a supporter badge shows next to your name in classes and organizations.
-          </p>
-        )}
         <div className="acct-actions">
-          <button className="btn sm" onClick={() => openSettings('plus')} data-testid="acct-plus">
-            <Heart size={13} /> {plusOn ? 'Kea Plus is on' : 'Kea Plus'}
-          </button>
           <button className="btn sm" onClick={() => api.hub.openTerms()}>
             <ExternalLink size={13} /> Terms
           </button>
@@ -600,8 +580,6 @@ export function AccountWatch() {
   useEffect(() => {
     loadLocal();
     refreshHub();
-    // (Kea Plus: the own-AI gate and the Plus page, kept current from the start: core/account/plus.ts.)
-    watchPlus();
     // (A phone's sign-in QR scanned with the camera app: Settings → Account → Sign in a phone, filled in.)
     return watchPairLinks();
   }, []);
@@ -867,20 +845,24 @@ export function HubAddress() {
   );
 }
 
-/** Donations: one quiet line at the bottom of the home screen, and nowhere else. Never a pop-up, never a reminder,
- * nothing locked behind it. Hidden until the Hub's owner sets a donation link. */
-export function SupportLink() {
-  const [s, setS] = useState<{ url: string | null; message: string | null } | null>(null);
+/**
+ * Donations: one quiet link in Settings → About, and nowhere else. Never a pop-up, never a reminder, nothing locked
+ * behind it: a supporter gets a badge next to their name. The page's address comes from the Kea account server (the
+ * owner sets it in the console); hidden until there is one.
+ */
+export function CoffeeLink() {
+  const [url, setUrl] = useState('');
   useEffect(() => {
-    api.hub.support().then((r) => r.ok && setS(r.value));
+    api.hub.support().then((r) => r.ok && setUrl(r.value.url || ''));
   }, []);
-  if (!s?.url) return null;
+  if (!url) return null;
   return (
-    <p className="hub-support">
-      {s.message || 'Kea is free. If it helps you, you can chip in.'}{' '}
-      <button className="btn link sm" onClick={() => api.hub.openSupport()}>
-        Support Kea
-      </button>
+    <p className="about-coffee muted" data-testid="coffee">
+      Kea is free. If it helps you, you can{' '}
+      <a href="#" onClick={(e) => (e.preventDefault(), void api.hub.openSupport())}>
+        buy me a coffee
+      </a>
+      : supporters get a badge next to their name.
     </p>
   );
 }

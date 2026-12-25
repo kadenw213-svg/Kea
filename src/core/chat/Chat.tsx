@@ -14,7 +14,7 @@ import { ask, stop, noteAnswer } from '../../lib/assistant';
 import { answerAsk, openAsk } from '../../lib/askPerson';
 import { addAttachment, isAttachable, ATTACHABLE, type Attachment } from '../../lib/attachments';
 import { uid } from '../../lib/util';
-import { useAiProvider, useEngineChoice } from '../account/plusUi';
+import { useAiProvider, useEngineChoice } from '../account/aiChoiceUi';
 import { PackSlot } from '../packs/PackSlot';
 import { openBar } from '../vault/bar';
 import { under, useSpaces, useWorkspace, workspaceOf } from '../../lib/spaces';
@@ -47,7 +47,7 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
   const focus = useAssistant((s) => s.focus[tabId]);
   const listRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
-  // (Your own key or plan only while Kea Plus allows it; otherwise Kea's AI: core/account/plus.ts.)
+  // (Which AI runs this chat: core/account/aiChoice.ts.)
   const provider = useAiProvider();
   const choice = useEngineChoice();
   // (The person's own Claude plan: its sign-in card and its limits. Another program says what it needs when asked.)

@@ -10,7 +10,8 @@
 import { create } from 'zustand';
 import { api } from './api';
 import { LOCAL_MODELS } from './localModels';
-import { aiProvider, ownMain, usePlus } from '../core/account/plus';
+import { aiProvider, ownMain, useClaudePlan } from '../core/account/aiChoice';
+import { hubStatusNow } from '../core/account/hubStore';
 import { setting } from '../core/settings';
 import { BADGE_TEXT, brainGroups, findConnIn, kindDefault, kindKey, portableBrain, portableRef, setBrainLookup, splitRef, TASK_KINDS, type BrainEnv, type ConnType } from './brains';
 
@@ -112,9 +113,7 @@ export const stepTakesAnyModel = (_type?: string) => true;
 // ---------- The connections, kept for the window ----------
 interface OwnState {
   loaded: boolean;
-  allowed: boolean;
   claudePlan: boolean;
-  plusText: string;
   available: boolean;
   providers: OwnProvider[];
   connections: OwnConnection[];
@@ -126,9 +125,7 @@ interface OwnState {
 let loading: Promise<void> | null = null;
 export const useOwnAi = create<OwnState>((set, get) => ({
   loaded: false,
-  allowed: true,
   claudePlan: true,
-  plusText: '',
   available: true,
   providers: [],
   connections: [],
@@ -138,7 +135,7 @@ export const useOwnAi = create<OwnState>((set, get) => ({
     if (get().loaded && !force) return Promise.resolve();
     if (loading && !force) return loading;
     loading = ownCall('list')
-      .then((r) => set({ loaded: true, allowed: r.allowed !== false, claudePlan: r.claudePlan !== false, plusText: String(r.plusText || ''), available: r.available !== false, providers: r.providers || [], connections: r.connections || [], problem: '' }))
+      .then((r) => set({ loaded: true, claudePlan: r.claudePlan !== false, available: r.available !== false, providers: r.providers || [], connections: r.connections || [], problem: '' }))
       .catch((e) => set({ loaded: true, problem: String(e?.message || e) }))
       .finally(() => {
         loading = null;
@@ -158,9 +155,9 @@ export const useOwnAi = create<OwnState>((set, get) => ({
   }
 }));
 
-// (Kea Plus turning on or off reaches every picker at once: core/account/plus.ts keeps the gate main last sent.)
-usePlus.subscribe((p) => {
-  if (p.state && useOwnAi.getState().allowed !== p.state.allowed) useOwnAi.setState({ allowed: p.state.allowed, claudePlan: p.state.claudePlan });
+// (The Claude plan switched off from the Kea account server reaches every route at once: core/account/aiChoice.ts.)
+useOwnAi.subscribe((s) => {
+  if (useClaudePlan.getState().allowed !== s.claudePlan) useClaudePlan.setState({ allowed: s.claudePlan });
 });
 
 /** The models a connection offers in a picker: its own default, the live (or built-in) list, and names typed by hand. */
@@ -206,12 +203,11 @@ export function loadBrainExtras(force = false) {
 }
 const connType = (c: OwnConnection): ConnType => c.type || (c.provider === 'anthropic' ? 'anthropic' : c.provider === 'gemini' ? 'gemini' : 'openai');
 /** What's connected right now, as lib/brains.ts takes it. */
-export function brainEnvOf(own: Pick<OwnState, 'allowed' | 'claudePlan' | 'connections' | 'models' | 'providers'>, extras: BrainExtras, o: { usual: 'kea' | 'api' | 'plan' | 'own'; ownMain?: string; signedIn: boolean; pipelineDefault: string; kinds?: Record<string, string>; flowKinds?: Record<string, string> }): BrainEnv {
+export function brainEnvOf(own: Pick<OwnState, 'claudePlan' | 'connections' | 'models' | 'providers'>, extras: BrainExtras, o: { usual: 'kea' | 'api' | 'plan' | 'own'; ownMain?: string; signedIn: boolean; pipelineDefault: string; kinds?: Record<string, string>; flowKinds?: Record<string, string> }): BrainEnv {
   return {
     usual: o.usual,
     ownMain: o.ownMain,
     signedIn: o.signedIn,
-    plusAllowed: own.allowed,
     planReady: extras.planReady,
     planAllowed: own.claudePlan,
     claudeKey: extras.claudeKey,
@@ -229,7 +225,7 @@ export function kindsNow(): Record<string, string> {
 }
 /** What's connected right now, outside React (the pipeline AI builder's pipeline_ai_choices). */
 export function brainEnvNow(): BrainEnv {
-  return brainEnvOf(useOwnAi.getState(), useBrainExtras.getState(), { usual: aiProvider(), ownMain: ownMain(), signedIn: usePlus.getState().state?.signedIn !== false, pipelineDefault: String(setting('pipelines.model') || 'default') });
+  return brainEnvOf(useOwnAi.getState(), useBrainExtras.getState(), { usual: aiProvider(), ownMain: ownMain(), signedIn: hubStatusNow()?.state !== 'none', pipelineDefault: String(setting('pipelines.model') || 'default') });
 }
 /** Every AI a step can run on, in words, for the pipeline AI builder. */
 export function brainChoicesNow(stepType?: string): { id: string; label: string; sub: string; about: string; provider?: string }[] {

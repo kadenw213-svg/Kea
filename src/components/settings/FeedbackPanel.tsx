@@ -1,4 +1,4 @@
-import { aiEngine } from '../../core/account/plus';
+import { aiEngine } from '../../core/account/aiChoice';
 import { useEffect, useState } from 'react';
 import { Bug, Lightbulb, MessageSquare, Send, Copy } from 'lucide-react';
 import { api } from '../../lib/api';

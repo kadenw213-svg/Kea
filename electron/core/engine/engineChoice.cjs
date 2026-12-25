@@ -57,7 +57,7 @@ function route() {
   const c = chosen();
   if (c.engine === 'claude-code') {
     try {
-      if (require('./ownAi.cjs').gateFor('plan')) return 'kea';
+      if (!require('./ownAi.cjs').claudePlanAllowed()) return 'kea';
     } catch {}
     return 'plan';
   }

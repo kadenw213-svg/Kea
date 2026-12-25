@@ -21,10 +21,10 @@ export const CATEGORY_ORDER: ConnCategory[] = ['account', 'ai', 'google', 'files
 
 /**
  * on: connected and working. problem: connected but something needs a look (shown with the connected ones).
- * off: can be connected. needs-account / needs-plus: needs a Kea account or Kea Plus first. unavailable: not in this
+ * off: can be connected. needs-account: needs a Kea account first. unavailable: not in this
  * copy of Kea or on this PC. loading: not known yet.
  */
-export type ConnState = 'on' | 'problem' | 'off' | 'needs-account' | 'needs-plus' | 'unavailable' | 'loading';
+export type ConnState = 'on' | 'problem' | 'off' | 'needs-account' | 'unavailable' | 'loading';
 
 export interface ConnDef {
   id: string;
@@ -44,9 +44,9 @@ export interface ConnDef {
 export const CATALOG: ConnDef[] = [
   { id: 'kea-account', name: 'Kea account', category: 'account', blurb: 'One sign-in with Google or Microsoft for Kea’s AI, your classes, Kea cloud, your phone and organizations.', words: 'sign in login log in google microsoft email account hub profile' },
   { id: 'sync', name: 'Where your things sync', category: 'account', blurb: 'Kea cloud, OneDrive, Google Drive, Dropbox or any synced folder for your classes, documents and phone files.', words: 'sync kea cloud storage onedrive google drive dropbox folder backup devices' },
-  { id: 'ai-kea', name: 'Kea’s AI', category: 'ai', blurb: 'The AI in chats, School and pipelines. Included with your Kea account, nothing to set up.', words: 'ai assistant claude chat sidebar included free' },
-  { id: 'ai-plan', name: 'Your own Claude plan', category: 'ai', blurb: 'Use your Claude Pro or Max plan for Kea’s AI instead of Kea’s allowance. Part of Kea Plus.', words: 'claude pro max subscription anthropic own plan plus' },
-  { id: 'ai-own', name: 'Your own AI keys and models', category: 'ai', blurb: 'OpenAI, Gemini, Claude API, Grok, Mistral, DeepSeek, OpenRouter, or a model on your PC (Ollama, LM Studio). Part of Kea Plus.', words: 'api key openai chatgpt gpt gemini google xai grok mistral deepseek openrouter ollama lm studio local model llama plus own', many: true },
+  { id: 'ai-kea', name: 'Kea’s AI', category: 'ai', blurb: 'A small included AI for chats and studying until you connect one of your own. It has a monthly budget and stops when that runs out.', words: 'ai assistant claude chat sidebar included free fallback' },
+  { id: 'ai-plan', name: 'Your own Claude plan', category: 'ai', blurb: 'Run Kea on your Claude Pro or Max plan. The best choice if you have one.', words: 'claude pro max subscription anthropic own plan code' },
+  { id: 'ai-own', name: 'Your own AI keys and models', category: 'ai', blurb: 'OpenAI, Gemini, Claude API, Grok, Mistral, DeepSeek, OpenRouter, or a model on your PC (Ollama, LM Studio): private and offline, but weaker.', words: 'api key openai chatgpt gpt gemini google xai grok mistral deepseek openrouter ollama lm studio local model llama own free', many: true },
   { id: 'ai-claude-key', name: 'Claude API key', category: 'ai', blurb: 'An Anthropic API key saved for Kea’s chats.', words: 'anthropic api key claude', onlyConnected: true },
   { id: 'ai-connectors', name: 'Your Claude connectors', category: 'ai', blurb: 'Connectors from your own Claude that Kea’s AI may look things up with.', words: 'connectors mcp claude tools', onlyConnected: true },
   { id: 'google', name: 'Google', category: 'google', blurb: 'Open and save Google Docs, Sheets and Slides in Kea, find contacts, and send emails you approve.', words: 'google drive docs sheets slides gmail contacts email' },
@@ -72,8 +72,8 @@ export interface ConnFacts {
   aiRoute: 'kea' | 'plan' | 'api' | 'own';
   /** assistant.provider as set (the route above is what really runs). */
   aiChoice: 'kea' | 'plan' | 'api';
-  /** Kea Plus allows own AI now (null: not known, or this Kea has no Plus). */
-  plus: { allowed: boolean; claudePlan: boolean } | null;
+  /** The own Claude plan isn't switched off from the Kea account server (null: not known yet). */
+  claudePlan: boolean | null;
   plan: { loggedIn: boolean; email: string } | null;
   ownAi: { id: string; name: string; provider: string }[] | null;
   claudeKey: boolean;
@@ -94,7 +94,7 @@ export interface ConnFacts {
   gensvc?: { name: string; kinds: string[]; host: string }[] | null;
   control: { enabled: boolean; clients: number } | null;
 }
-export const NO_FACTS: ConnFacts = { account: null, sync: null, aiRoute: 'kea', aiChoice: 'kea', plus: null, plan: null, ownAi: null, claudeKey: false, connectorsOn: false, google: null, gcal: null, calLink: null, drives: null, sites: null, orgs: null, phones: null, pipe: null, control: null };
+export const NO_FACTS: ConnFacts = { account: null, sync: null, aiRoute: 'kea', aiChoice: 'kea', claudePlan: null, plan: null, ownAi: null, claudeKey: false, connectorsOn: false, google: null, gcal: null, calLink: null, drives: null, sites: null, orgs: null, phones: null, pipe: null, control: null };
 
 export interface ConnItem {
   /** Unique: the catalog id, or kind:instance ("drive:onedrive", "pipe:3f9a"). */
@@ -106,7 +106,7 @@ export interface ConnItem {
   category: ConnCategory;
   words: string;
   state: ConnState;
-  /** Plain words for its state: "Signed in as sam@example.com", "Needs Kea Plus". */
+  /** Plain words for its state: "Signed in as sam@example.com", "Not set up". */
   detail: string;
 }
 
@@ -139,12 +139,11 @@ export function connectionItems(f: ConnFacts): ConnItem[] {
       case 'ai-kea':
         if (!f.account) out.push(item(d, 'loading', ''));
         else if (!signedIn) out.push(item(d, 'needs-account', 'Sign in to your Kea account to use it'));
-        else out.push(item(d, 'on', f.aiRoute === 'kea' ? (f.aiChoice === 'kea' ? 'Runs AI features' : 'Runs AI features until Kea Plus is on') : 'Ready if your own AI isn’t'));
+        else out.push(item(d, 'on', f.aiRoute === 'kea' ? 'Runs AI features' : 'Only used while you have no AI of your own'));
         break;
       case 'ai-plan': {
         const using = f.aiChoice === 'plan';
-        if (f.plus && !f.plus.claudePlan) out.push(item(d, using ? 'problem' : 'unavailable', 'Switched off for now: connect an API key instead'));
-        else if (f.plus && !f.plus.allowed) out.push(item(d, using ? 'problem' : 'needs-plus', using ? 'Waiting for Kea Plus: AI runs on Kea’s AI meanwhile' : 'Needs Kea Plus'));
+        if (f.claudePlan === false) out.push(item(d, using ? 'problem' : 'unavailable', 'Switched off for now: connect an API key instead'));
         else if (using && f.plan?.loggedIn) out.push(item(d, 'on', `Runs AI features${f.plan.email ? ` (${f.plan.email})` : ''}`));
         else if (using) out.push(item(d, 'problem', 'Not signed in to Claude yet'));
         else out.push(item(d, 'off', f.plan?.loggedIn ? 'Signed in to Claude, not in use' : 'Not set up'));
@@ -152,9 +151,8 @@ export function connectionItems(f: ConnFacts): ConnItem[] {
       }
       case 'ai-own': {
         const list = f.ownAi || [];
-        const blocked = !!f.plus && !f.plus.allowed;
-        for (const c of list) out.push(item(d, blocked ? 'problem' : 'on', blocked ? `${c.provider}: waits for Kea Plus` : c.provider, { key: `ai-own:${c.id}`, name: c.name }));
-        out.push(item(d, f.ownAi == null ? 'loading' : blocked ? 'needs-plus' : 'off', blocked ? 'Needs Kea Plus' : list.length ? `Add another (${plural(list.length, 'connected')})` : 'Not set up'));
+        for (const c of list) out.push(item(d, 'on', c.provider, { key: `ai-own:${c.id}`, name: c.name }));
+        out.push(item(d, f.ownAi == null ? 'loading' : 'off', list.length ? `Add another (${plural(list.length, 'connected')})` : 'Not set up'));
         break;
       }
       case 'ai-claude-key':

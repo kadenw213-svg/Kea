@@ -1,26 +1,15 @@
-// Kea Plus in the window: the copy of what main last said (electron/core/account/plus.cjs asks the Kea account server and keeps the
-// answer; the rules are in electron/core/account/plusCore.cjs). Kea Plus, $5 a month: a supporter badge and 10 GB of Kea
-// cloud. Every AI works without it, the person's own included (the rebuild's Stage 3).
-//
-// Also here: which AI runs Kea, as the window reads it (the one choice in Settings → AI: ai.engine, ai.model,
-// ai.effort; electron/core/engine/engineChoice.cjs reads the same settings in the main process). (Kept small, with only
-// the settings reader: pipelines and their tests import it. Paying, waiting and the hooks are in plusUi.ts.)
+// Which AI runs Kea, as the window reads it (the one choice in Settings → AI: ai.engine, ai.model, ai.effort;
+// electron/core/engine/engineChoice.cjs reads the same settings in the main process). Kept small, with only the
+// settings reader: pipelines and their tests import it. The hooks and choosing are in aiChoiceUi.ts.
 import { create } from 'zustand';
-import type { PlusState } from '../../lib/api';
 import { setting } from '../settings';
 
-interface PlusStore {
-  /** What main last said (null: not loaded yet, or a copy of Kea without Plus). */
-  state: PlusState | null;
-  busy: '' | 'checkout' | 'portal' | 'check';
-  error: string;
-  /** Plus just turned on: Settings → AI opens with "Connect an AI" open (OwnAiPanel reads and clears it). */
-  openConnect: boolean;
-}
-export const usePlus = create<PlusStore>(() => ({ state: null, busy: '', error: '', openConnect: false }));
-
-/** The words for the Get button: "Get Kea Plus — $5 a month". */
-export const getPlusLabel = (s: PlusState | null) => `Get Kea Plus — ${s?.price || '$5 a month'}`;
+/**
+ * Whether the person's own Claude plan may be used in Kea. The Kea account server can switch it off if Anthropic's
+ * policy changes (electron/core/engine/ownAi.cjs claudePlanAllowed); lib/ownAi.ts keeps this current.
+ */
+export const useClaudePlan = create<{ allowed: boolean }>(() => ({ allowed: true }));
+const planOk = () => useClaudePlan.getState().allowed;
 
 // ---------- Which AI runs Kea ----------
 export type EngineId = 'kea-account' | 'claude-code' | 'codex' | 'gemini-cli' | 'antigravity' | 'api';
@@ -50,8 +39,8 @@ export const aiEngine = (): EngineChoice => choiceOf({ 'ai.engine': setting('ai.
  *   'own'  an API key or a model on this PC      'api'   the person's Claude API key, named by a Claude model
  */
 export type AiRoute = 'kea' | 'api' | 'plan' | 'own';
-export function routeOf(c: EngineChoice, s: PlusState | null): AiRoute {
-  if (c.engine === 'claude-code') return s?.claudePlan === false ? 'kea' : 'plan';
+export function routeOf(c: EngineChoice, claudePlan = planOk()): AiRoute {
+  if (c.engine === 'claude-code') return claudePlan ? 'plan' : 'kea';
   if (PROGRAMS.includes(c.engine)) return 'plan';
   if (c.engine === 'api') return c.model.startsWith('own:') ? 'own' : 'kea';
   return 'kea';
@@ -60,8 +49,8 @@ export function routeOf(c: EngineChoice, s: PlusState | null): AiRoute {
  * The same, for what is about Claude only (School's own AI calls, the Claude plan's usage bars and connectors):
  * 'plan' is the person's Claude plan and nothing else, 'api' a Claude key. As engineChoice.cjs route() in main.
  */
-export function claudeRouteOf(c: EngineChoice, s: PlusState | null): AiRoute {
-  if (c.engine === 'claude-code') return s?.claudePlan === false ? 'kea' : 'plan';
+export function claudeRouteOf(c: EngineChoice, claudePlan = planOk()): AiRoute {
+  if (c.engine === 'claude-code') return claudePlan ? 'plan' : 'kea';
   if (c.engine === 'api') return /^own:anthropic:/.test(c.model) ? 'api' : c.model.startsWith('own:') ? 'own' : 'kea';
   return 'kea';
 }
@@ -70,7 +59,7 @@ export const ownMain = (): string => {
   const c = aiEngine();
   return c.engine === 'api' && c.model.startsWith('own:') ? c.model : '';
 };
-export const aiProvider = (): AiRoute => routeOf(aiEngine(), usePlus.getState().state);
+export const aiProvider = (): AiRoute => routeOf(aiEngine());
 /**
  * The program a 'plan' request runs on, and its model. A request that names a Claude model (a pipeline step that
  * chose one, "plan:…") is the person's Claude plan; anything else is the program chosen in Settings → AI.

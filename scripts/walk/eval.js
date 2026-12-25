@@ -636,6 +636,44 @@
       const s = await window.api.hub.status();
       if (!s.ok || s.value.me?.terms?.needsAgreement !== false) throw new Error(`after agreeing: ${JSON.stringify(s.value?.me?.terms)}`);
     }, 900);
+    // ---------- Kea is free: the coffee link, what Kea recommends, and the included AI's budget used up ----------
+    const settingsPage = async (cat, page) => {
+      if (!q('.snav-item')) {
+        need(tid('account-menu'), 'the account menu').click();
+        need(await waitFor(() => tid('menu-settings'), 3000), 'Settings in the account menu').click();
+      }
+      need(await waitFor(() => qa('.snav-item').find((b) => b.textContent.trim() === cat), 8000), `the ${cat} category`).click();
+      need(await waitFor(() => qa('.stab').find((b) => b.textContent.trim() === page), 3000), `the ${page} page`).click();
+      await sleep(500);
+    };
+    // (The "You're in" card a new sign-in gets: skipped, as a person in a hurry would.)
+    const skip = await waitFor(() => qa('.dialog button, .scrim button').find((b) => b.textContent.trim() === 'Skip'), 3000);
+    if (skip) {
+      skip.click();
+      await sleep(400);
+    }
+    await step(`${an}-about-coffee`, async () => {
+      await settingsPage('Help & about', 'About & licenses');
+      const link = need(await waitFor(() => tid('coffee'), 8000), 'the coffee link in Settings → About');
+      if (!/buy me a coffee/.test(link.textContent)) throw new Error(`its words: ${link.textContent}`);
+      if (/Kea Plus/.test(q('.dialog')?.textContent || '')) throw new Error('About still names Kea Plus');
+    }, 700);
+    await step(`${an}-ai-recommended`, async () => {
+      await settingsPage('AI & tools', 'AI');
+      need(await waitFor(() => /Gemini is free with a Google account/.test(q('.dialog')?.textContent || ''), 8000), 'what Kea recommends, in Settings → AI');
+      if (/Kea Plus/.test(q('.dialog').textContent)) throw new Error('Settings → AI still names Kea Plus');
+    }, 700);
+    await esc();
+    await step(`${an}-included-ai-used-up`, async () => {
+      need(tid('new-chat'), 'New chat').click();
+      const box = need(await waitFor(() => q('[data-testid="chat"] textarea'), 5000), 'the chat box');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, 'What is a kea?');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      await sleep(300);
+      need(tid('chat-send'), 'Send').click();
+      need(await waitFor(() => /used all of this month’s budget/.test(tid('chat')?.textContent || ''), 20000), `the chat saying the month’s budget is used up (it says: ${(tid('chat')?.textContent || '').slice(-300)})`);
+      if (!/Gemini/.test(tid('chat').textContent)) throw new Error('it does not name Gemini');
+    }, 900);
   }
 
   const out = { shots: done.length, failed, goTimes };

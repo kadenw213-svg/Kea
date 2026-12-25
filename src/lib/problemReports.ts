@@ -7,7 +7,7 @@
 // emails, links, file paths, phone numbers, long numbers and handles are taken out here and again on the server, which
 // keeps no account or address with it. The step shows in the chat like any other, with what was sent. Settings → AI,
 // "Send anonymous problem reports" (on by default) turns it off, and then the tool isn't offered at all.
-import { aiEngine } from '../core/account/plus';
+import { aiEngine } from '../core/account/aiChoice';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { useTabs, editorRegistry, type AssistantTool } from '../store';

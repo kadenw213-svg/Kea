@@ -8,7 +8,7 @@ export const assistant: Section = {
   id: 'assistant',
   label: 'AI',
   icon: 'Sparkles',
-  blurb: 'Press Ctrl+Shift+J in any file (document, PDF, spreadsheet, slides, code, photo or video), or click the ✦ button, to ask about it. It reads the file and makes the changes you ask for with the editor’s own tools; each change is one Ctrl+Z. It works with your Kea account, nothing to set up. Advanced: use your own Claude plan or API key instead.',
+  blurb: 'Press Ctrl+Shift+J in any file (document, PDF, spreadsheet, slides, code, photo or video), or click the ✦ button, to ask about it. It reads the file and makes the changes you ask for with the editor’s own tools; each change is one Ctrl+Z. It runs on the AI you choose below.',
   fields: [
     // One switch, not under Advanced: the person's own Claude only, never Kea's shared Claude (claudeRoute.cjs).
     // (On by default on the person's own plan, Kea 0.137: their work stays between this PC and Claude unless they turn it off.)

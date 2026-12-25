@@ -3,14 +3,13 @@
 // Each connection: Test (one tiny request), its models (read from the provider), Edit and Remove. Keys are saved in the
 // main process with Windows' protection (electron/core/engine/ownAi.cjs) and never shown again; only their last 4 characters.
 // Kea's own AI and the existing Claude choices above stay as they are.
-import { useClaudeRoute, useEngineChoice } from '../../core/account/plusUi';
+import { useClaudeRoute, useEngineChoice } from '../../core/account/aiChoiceUi';
 import { useEffect, useRef, useState } from 'react';
 import { Cpu, Plus, RefreshCw, Sparkles, Trash2 } from 'lucide-react';
 import { toast, ask } from '../../store';
 import { useSettings } from '../../core/settings';
 import { modelsOf, ownCall, useOwnAi, type OwnConnection, type OwnProvider } from '../../lib/ownAi';
 import './triggers.css';
-import { usePlus } from '../../core/account/plus';
 import { useKeyServices } from '../connections/QuickConnect';
 import { ConnectRun } from '../../core/connect/ConnectRun';
 
@@ -240,24 +239,16 @@ export function OwnAiPanel() {
   const provider = useClaudeRoute();
   const choice = useEngineChoice();
   const [form, setForm] = useState<Form | null>(null);
-  const openConnect = usePlus((x) => x.openConnect);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     own.load(true);
   }, []);
-  // (Kea Plus just turned on: "Connect an AI" opens here at once.)
-  useEffect(() => {
-    if (!openConnect || !own.allowed || !own.providers.length) return;
-    usePlus.setState({ openConnect: false });
-    setForm(blank(own.providers[0]));
-    setTimeout(() => box.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 50);
-  }, [openConnect, own.allowed, own.providers.length]);
   return (
     <div className="sextras pl-panel" style={{ display: 'block' }} data-testid="ownai-panel" ref={box}>
       <section>
         <h3>Your own AI</h3>
         <p className="pl-sub">
-          Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp). Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. To run all of Kea on one, choose “An API key or a model on this PC” under Which AI runs Kea, above.
+          Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp), which is private and works offline but is weaker. Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. To run all of Kea on one, choose “An API key or a model on this PC” under Which AI runs Kea, above.
         </p>
         <p className="pl-sub">Keys are saved on this PC with Windows’ protection, sent only to that provider, and never shown again. Requests go straight from this PC to the provider, on your own account; they never use Kea’s AI credits.</p>
         {provider === 'kea' && choice.engine === 'claude-code' && !own.claudePlan && <p className="pl-sub bad">Using your own Claude plan in Kea is switched off for now, so AI features run on Kea’s AI. Choose another AI above.</p>}
@@ -271,7 +262,6 @@ export function OwnAiPanel() {
         {form ? (
           <ConnectionForm key={form.id || form.provider} start={form} onDone={() => setForm(null)} />
         ) : (
-          own.allowed &&
           own.providers.length > 0 && (
             <div className="pl-row-acts">
               <button className="btn sm" onClick={() => setForm(blank(own.providers[0]))} data-testid="ownai-add">

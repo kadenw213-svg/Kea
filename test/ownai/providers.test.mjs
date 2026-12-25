@@ -6,7 +6,7 @@
 // - JSON answers for Extract and Classify (JSON mode, prompt-only, fences, retry, schema check);
 // - errors in plain words (wrong key, no credit, unknown model, local server not running, time limit);
 // - keys never in the saved file in plain text, never in what the page gets, never in an error or a log line;
-// - the gate (ownAiAllowed, claudePlanAllowed) and the address checks.
+// - the Claude plan's remote switch (claudePlanAllowed) and the address checks.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,8 +17,6 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const P = require('../../electron/core/engine/ownAiProviders.cjs');
 const O = require('../../electron/core/engine/ownAi.cjs');
-// (The Kea Plus gate itself is tested in test/plus/plus.test.mjs; here it's open unless a test closes it.)
-O._test.setGate(() => true);
 
 const KEY = 'sk-test-SECRET-1234567890abcdWXYZ';
 
@@ -344,33 +342,22 @@ test('a step’s request runs on the connection it names, with the model after t
 });
 
 // ---------- The gate ----------
-test('gate: every own-AI path is open, with or without Kea Plus; the Claude plan can be switched off remotely', async () => {
-  assert.equal(O.ownAiAllowed(), true);
-  assert.equal(O.gateFor('own'), '');
-  assert.equal(O.gateFor('api'), '');
-  assert.equal(O.gateFor('plan'), '');
-  assert.match(O.KEA_PLUS_TEXT, /^Kea Plus — \$5 a month — gives you a supporter badge and 10 GB of Kea cloud.*Every AI works without it/);
+test('own AI is free for everyone; only the Claude plan can be switched off remotely', async () => {
+  assert.equal(O.planOffWords(), '');
   const listed = await O._test.op('list', {}, { store: tmpStore().store });
-  assert.deepEqual([listed.allowed, listed.claudePlan, listed.plusText], [true, true, O.KEA_PLUS_TEXT]);
+  assert.deepEqual([listed.claudePlan, 'allowed' in listed, 'plusText' in listed], [true, false, false]);
   // The account server's "noClaudePlan" switch: the plan path closes, nothing else does, and Scholar falls back to Kea's AI.
   O._test.setPlanOff(true);
   try {
     assert.equal(O.claudePlanAllowed(), false);
-    assert.match(O.gateFor('plan'), /switched off/);
-    assert.equal(O.gateFor('api'), '');
-    assert.equal(O.gateFor('own'), '');
+    assert.match(O.planOffWords(), /switched off/);
   } finally {
     O._test.setPlanOff(false);
   }
 });
 
-test('no Kea Plus is needed: a connection is saved and used whatever the account’s Plus says (the rebuild’s Stage 3)', async () => {
-  // (What used to turn the gate off does nothing now.)
-  O._test.setGate(() => false);
+test('a connection is saved and used with nothing else needed', async () => {
   const { store } = tmpStore();
-  for (const p of ['own', 'api', 'plan']) assert.equal(O.gateFor(p), '', p);
-  const listed = await O._test.op('list', {}, { store });
-  assert.equal(listed.allowed, true);
   const f = fakeFetch(() => ({ body: {} }));
   const saved = await O._test.op('save', { provider: 'openai', key: KEY }, { store, fetch: f });
   assert.equal(saved.code, undefined);

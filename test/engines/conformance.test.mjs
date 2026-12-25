@@ -298,14 +298,17 @@ variants.push(
   loopVariant('API key: Gemini (a stand-in for Gemini’s API)', 'api', 'geminiApi.cjs', connection('gemini', (api) => `${api.url}/v1beta`, 'gemini-2.5-flash')),
   loopVariant('API key: OpenAI-compatible (a stand-in service)', 'api', 'chatApi.cjs', connection('compatible', (api) => `${api.url}/v1`, 'stand-in-model')),
   loopVariant('Kea account (a stand-in for the Kea account’s AI relay)', 'kea-account', 'anthropicApi.cjs', async function (api) {
-    const was = { signedIn: hub.signedIn, url: hub.url, token: hub._token, feats: hub.accountFeatures };
+    const was = { signedIn: hub.signedIn, url: hub.url, token: hub._token, feats: hub.accountFeatures, cached: hub.cached };
     hub.signedIn = () => true;
+    // (The owner's own account: every kind of run goes through, so the engine is held to the whole contract. What
+    // the included AI refuses for everyone else is the last test of this variant, and test/engines/includedAi.test.mjs.)
+    hub.cached = () => ({ id: 'acct-owner', owner: true });
     hub.url = () => api.url;
     hub._token = () => 'stand-in-token';
     hub.accountFeatures = async () => ['aiRelay'];
     this.more = {};
     this.row = 'claude-sonnet-5-5';
-    return () => Object.assign(hub, { signedIn: was.signedIn, url: was.url, _token: was.token, accountFeatures: was.feats });
+    return () => Object.assign(hub, { signedIn: was.signedIn, url: was.url, _token: was.token, accountFeatures: was.feats, cached: was.cached });
   })
 );
 
@@ -712,6 +715,25 @@ for (const v of variants) {
           assert.match(out.outcome.error, /Sign in to your Kea account/);
         } finally {
           hub.signedIn = was;
+        }
+      });
+
+      test('Kea account: for anyone but the owner, a background job is refused before anything is sent, naming Gemini', async () => {
+        const was = hub.cached;
+        hub.cached = () => ({ id: 'acct-1', owner: false });
+        const n = v.api.requests.length;
+        try {
+          const j = jobs.start(jobInput('SCENARIO:plain Hello.', 'Refused'), { chat: 'tab-jobs' });
+          await until('the job’s end', () => jobs.get(j.id).state !== 'running');
+          assert.equal(jobs.get(j.id).state, 'failed');
+          assert.match(jobs.get(j.id).error, /This runs only on an AI of your own\..*Gemini is free with a Google account\./);
+          assert.equal(v.api.requests.length, n, 'nothing was sent');
+          // (A chat still answers.)
+          const out = await turn(engine, 'SCENARIO:plain Hello.');
+          assert.equal(out.outcome.error, undefined, out.outcome.error);
+        } finally {
+          hub.cached = was;
+          jobs.takeNews('tab-jobs');
         }
       });
     }

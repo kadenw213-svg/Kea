@@ -221,8 +221,6 @@ export interface BrainEnv {
   /** The AI that runs everything when `usual` is 'own' (Kea 0.186). */
   ownMain?: string;
   signedIn: boolean;
-  /** Kea Plus allows own AI (connections, the plan, the API key). */
-  plusAllowed: boolean;
   /** Signed in to Claude on this PC (Claude Code). */
   planReady: boolean;
   /** The plan path isn't switched off from the Kea account server. */
@@ -265,15 +263,11 @@ export const kindOf = (type?: string): TaskKind | null => TASK_KINDS.find((k) =>
 /** The setting that holds a kind's AI. */
 export const kindKey = (kind: string) => `pipelines.ai.${kind}`;
 /**
- * The AI chosen for building pipelines, as the builder can use it (audit 2026-12-11 M9). `use`: false means the usual
- * AI builds. `notice`: when the choice can't be used because Kea Plus is off, one line for the chat; every pipeline
- * step says the same in its run log (brainRoute.ts), and the builder fell back without a word.
+ * Whether the AI chosen for building pipelines is used by the builder (false: the usual AI builds).
  */
-export function builderChoice(raw: unknown, plusAllowed: boolean | undefined): { use: boolean; notice: string } {
+export function builderUses(raw: unknown): boolean {
   const b = parseBrain(raw);
-  if (b.kind === 'default' || b.kind === 'local' || b.kind === 'unknown') return { use: false, notice: '' };
-  if ((b.kind === 'own' || b.kind === 'plan') && plusAllowed === false) return { use: false, notice: `Building on Kea’s AI: ${b.kind === 'plan' ? 'your Claude plan' : 'your own AI'} (Which AI does what → Building pipelines) needs Kea Plus (Settings → Accounts & cloud → Kea Plus).` };
-  return { use: true, notice: '' };
+  return !(b.kind === 'default' || b.kind === 'local' || b.kind === 'unknown');
 }
 const isSet = (v: unknown) => !!v && parseBrain(v).kind !== 'default';
 /**
@@ -376,13 +370,12 @@ export function brainGroups(env: BrainEnv, stepType?: string, config: Record<str
   const opt = (id: string, label: string, sub: string, via: Via, f: ModelFacts, claude: boolean): BrainOption => ({ id, label, sub, via, facts: f, badges: badgesOf(f), price: priceText(f, stepType, via), disabled: cantDo(needs, f, claude) });
   const groups: BrainGroup[] = [];
   groups.push({ id: 'kea', label: 'Kea’s AI', options: [opt('kea', 'Kea’s AI', env.signedIn ? 'Kea picks the Claude model' : 'Sign in to your Kea account first', 'kea', KEA_FACTS, true)] });
-  if (env.plusAllowed && env.planAllowed && (env.planReady || env.usual === 'plan'))
+  if (env.planAllowed && (env.planReady || env.usual === 'plan'))
     groups.push({ id: 'plan', label: 'Your Claude plan', options: CLAUDE.map((m) => opt(`plan:${m.id}`, `Claude ${m.label}`, '', 'plan', factsOf(m.id), true)) });
-  if (env.plusAllowed && (env.usual === 'api' || env.claudeKey))
+  if (env.usual === 'api' || env.claudeKey)
     groups.push({ id: 'claude', label: 'Your Claude API key', options: CLAUDE.filter((m) => !m.planOnly).map((m) => opt(m.id, `Claude ${m.label}`, env.usual === 'api' ? 'Your Claude API key' : 'Your usual AI (Settings → AI)', env.usual, factsOf(m.id), true)) });
-  if (env.plusAllowed)
-    for (const c of env.connections)
-      groups.push({ id: `own:${c.id}`, label: c.name === c.providerLabel ? c.name : `${c.name} (${c.providerLabel})`, conn: c, options: c.models.map((m) => opt(`own:${optionRef(c, env.connections)}:${m.id}`, m.label || m.id, c.name, 'own', factsOf(m.id, c.type, c.local), c.provider === 'anthropic')) });
+  for (const c of env.connections)
+    groups.push({ id: `own:${c.id}`, label: c.name === c.providerLabel ? c.name : `${c.name} (${c.providerLabel})`, conn: c, options: c.models.map((m) => opt(`own:${optionRef(c, env.connections)}:${m.id}`, m.label || m.id, c.name, 'own', factsOf(m.id, c.type, c.local), c.provider === 'anthropic')) });
   if (env.locals.length) groups.push({ id: 'local', label: 'On this PC (free; downloads once)', options: env.locals.map((m) => opt(`local:${m.key}`, m.label, 'On this PC', 'local', LOCAL_FACTS, false)) });
   return groups;
 }
@@ -404,13 +397,12 @@ export interface BrainState {
   /** What's missing, in words ('' when connected). */
   why: string;
   /** How to connect it. provider: an own provider's id (keyServices id when it has one). */
-  connect?: { kind: 'own' | 'plan' | 'account' | 'plus' | 'removed'; provider?: string; label: string };
+  connect?: { kind: 'own' | 'plan' | 'account' | 'removed'; provider?: string; label: string };
 }
 /** A brain as the step shows it, and whether it's connected here (no silent fallback: what's missing is said). */
 export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): BrainState {
   const b = parseBrain(raw);
   const yes = (label: string, sub: string, facts: ModelFacts, via: Via): BrainState => ({ label, sub, facts, via, connected: true, why: '' });
-  const plusOff = (label: string, sub: string, facts: ModelFacts, via: Via): BrainState => ({ label, sub, facts, via, connected: false, why: 'Your own AI is part of Kea Plus, so this step runs on Kea’s AI until Kea Plus is on.', connect: { kind: 'plus', label: 'Get Kea Plus' } });
   switch (b.kind) {
     case 'default': {
       const d = kindDefault(kind, { flowKinds: env.flowKinds, kinds: env.kinds, all: env.pipelineDefault });
@@ -426,7 +418,6 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
     case 'plan': {
       const f = factsOf(b.model!);
       const label = `Claude ${claudeLabel(b.model!)}`;
-      if (!env.plusAllowed) return plusOff(label, 'Your Claude plan', f, 'plan');
       if (!env.planAllowed) return { label, sub: 'Your Claude plan', facts: f, via: 'plan', connected: false, why: 'Using your own Claude plan in Kea is switched off for now. Pick another AI for this step.' };
       if (!env.planReady) return { label, sub: 'Your Claude plan', facts: f, via: 'plan', connected: false, why: 'Your Claude plan isn’t connected on this PC.', connect: { kind: 'plan', label: 'Connect your Claude plan' } };
       return yes(label, 'Your Claude plan', f, 'plan');
@@ -443,7 +434,6 @@ export function describeBrain(raw: unknown, env: BrainEnv, kind?: string): Brain
       const pid = c?.provider || splitRef(b.conn!).provider;
       const prov = env.providers.find((p) => p.id === pid);
       const facts = factsOf(b.model!, c?.type || (pid === 'gemini' ? 'gemini' : pid === 'anthropic' ? 'anthropic' : 'openai'), !!(c?.local || prov?.local));
-      if (!env.plusAllowed) return plusOff(b.model!, c?.name || prov?.label || 'Your own AI', facts, 'own');
       if (c) return yes(c.models.find((m) => m.id === b.model)?.label || b.model!, c.name, facts, 'own');
       if (prov) {
         const name = prov.label.replace(/ \(on this PC\)$/, '');

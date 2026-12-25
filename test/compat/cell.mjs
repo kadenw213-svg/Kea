@@ -460,6 +460,38 @@ const FLOWS = {
       check(typeof res.pass === 'string' && res.exp, `POST /v1/pass ${JSON.stringify(res).slice(0, 200)}`);
       return verifyPass(res.pass, ok(await call(K.base, 'GET', '/v1/keys')).keys, serverId, me.account.id);
     });
+    // (Only against the Kea account server as it is now: its older releases are from before Kea Plus and these terms.)
+    if (world.spec.keac?.current) {
+      // Kea Plus has ended (KeaC 0.46). A Kea from before it (0.145 to 0.216) still asks: it must let the person use AI of
+      // their own, and never be sent to a payment page.
+      await r.step('Kea Plus has ended: AI of your own is allowed, nothing to pay', async () => {
+        const health = await pc.hub.req('GET', '/v1/health', undefined, { auth: false });
+        check(!health.features.includes('plus'), 'the server still says it sells Kea Plus');
+        const me = await pc.hub.req('GET', '/v1/me');
+        check(me.plus === undefined, `GET /v1/me still has plus: ${JSON.stringify(me.plus)}`);
+        const asked = await pc.hub.req('GET', '/v1/plus');
+        check(asked.available === false && asked.plus?.active === false, `GET /v1/plus ${JSON.stringify(asked).slice(0, 200)}`);
+        let refused = null;
+        try {
+          await pc.hub.req('POST', '/v1/plus/checkout', {});
+        } catch (e) {
+          refused = e;
+        }
+        check(refused?.status === 503, `POST /v1/plus/checkout ${refused?.status}`);
+        // (This Kea's own gate, when it has one: asked as the app asks, it comes out open, and "Get Kea Plus" says it
+        // isn't available instead of opening a page.)
+        let plus = null;
+        try {
+          plus = pc.req('./plus.cjs');
+        } catch {}
+        if (!plus?.allowed || !plus.refresh) return { gate: 'none' };
+        await plus.refresh().catch(() => {});
+        check(plus.allowed() === true, `this Kea would not let the person use AI of their own: ${JSON.stringify(plus.state?.())?.slice(0, 300)}`);
+        const out = await plus.checkout();
+        check(out?.unavailable === true && !out.opened, `checkout ${JSON.stringify(out).slice(0, 200)}`);
+        return { gate: 'open', why: plus.state?.().why ?? null };
+      });
+    }
     await r.step('files sync', async () => {
       const root = pc.hub.syncRoot();
       const local = path.join(root, 'Documents', 'compat-from-pc.txt');

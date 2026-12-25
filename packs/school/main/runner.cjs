@@ -1245,7 +1245,7 @@ async function begin(job) {
     const direct = DIRECT_TASKS.has(job.task) && !inWorker() && (!!require('./direct.cjs').way() || (job.task === 'ownclass' && require('./ownClass.cjs').runsOnOwnAi(job.arg)));
     // Another AI of the person's own (Settings → AI): every run that isn't plain calls goes through Kea's own agent
     // loop on that AI (ownAgent.cjs). Never Claude Code, and never Kea's shared Claude, whatever is installed here:
-    // when that AI can't run (Kea Plus, no model chosen, the connection gone), the run says why and stops.
+    // when that AI can't run (no model chosen, the connection gone), the run says why and stops.
     const ownRun = onOwnAi() && !direct;
     if (onOwnAi()) {
       const why = ownAi().problem();

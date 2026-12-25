@@ -1,5 +1,5 @@
 // "Make your own class" (Add a class → Make your own class): a whole class on any topic, built by the person's own AI
-// (their own Claude plan, or their own API key through Kea Plus; never Kea's own AI or Kea's shared Claude). It is the
+// (their own Claude plan, their own API key or any other AI they connected; never Kea's included AI or Kea's shared Claude). It is the
 // old Class Calendar Import skill /custom-curriculum, brought into Kea and taken further:
 //
 //   1. The outline (AI): chapters in real prerequisite order, each with a summary, section headings, 6–12 objectives
@@ -36,7 +36,7 @@
 //   fresh questions. Its old checkpoint quizzes stay on the calendar as they were.)
 //
 // Since Kea 0.155 (audit 2026-12-11 M4) each stage can also run on any of the person's own AI connections (OpenAI,
-// Gemini, OpenRouter, a local model…) with Kea Plus, chosen under Make your own class (an "own:…" brain in
+// Gemini, OpenRouter, a local model…), chosen under Make your own class (an "own:…" brain in
 // advanced.model / advanced.itemsModel): the same prompts and checks through classAi.cjs, with research by the
 // provider's own web search where it has one, else open textbooks Kea reads itself. The Claude path is unchanged.
 //
@@ -963,7 +963,7 @@ const brainsNow = (b) => (b.status === 'done' ? [itemsModelFor(b)] : [modelFor(b
 /**
  * Whether the person has their own AI for this: { ok, route, why, text? }. Without a build: whether Claude of their
  * own is set up (the usual route). With one: every AI the build still needs, each one of their own connections here
- * (with Kea Plus) or Claude on their own route. `text`: what's missing, in words, for an own connection.
+ * or Claude on their own route. `text`: what's missing, in words, for an own connection.
  */
 function aiFor(b) {
   const route = deps.route();
@@ -1138,7 +1138,7 @@ async function pre(job, step) {
 }
 
 /** What a build waiting for AI says when Claude of the person's own isn't set up (and no own connection was chosen). */
-const NEEDS_AI = 'Making a whole class runs on your own AI: your own Claude plan, your own Anthropic (Claude) API key, or with Kea Plus any AI you connect (OpenAI, Gemini, OpenRouter, a local model…). Kea’s own AI isn’t used for this. Pick the AI under Make your own class, or set one up in Settings → AI.';
+const NEEDS_AI = 'Making a whole class runs on your own AI: your own Claude plan, your own Anthropic (Claude) API key, or any AI you connect (OpenAI, Gemini, OpenRouter, a local model…). Kea’s included AI isn’t used for this. Pick the AI under Make your own class, or set one up in Settings → AI.';
 
 /** On their own Claude plan: the agent run writes the research and outline, or the question items, then Kea continues. */
 function agentRun(b, step, items = []) {
@@ -1317,16 +1317,12 @@ function register(ipcMain, handleApp) {
   // Since Kea 0.174 a made class studies on the same engine as a real class (madeStudy.cjs).
   require('./madeStudy.cjs').register(ipcMain, handleApp);
   // Whether a class can be made here, and if not, what's needed.
-  // (Kea 0.155: `claude` is whether Claude of their own is ready; `plus` whether their own connections may be used. A
-  // class can be made when the AI chosen in the form is one of them: the form checks the connection is here.)
+  // (`claude`: whether Claude of their own is ready. A class can also be made on any other AI of theirs: the form
+  // checks the chosen connection is here.)
   handleApp(ipcMain, 'scholar:ownClassReady', () =>
     home(async () => {
-      let plus = false;
-      try {
-        plus = !require('../../../electron/core/packs/api.cjs').ownAi.gateFor('own');
-      } catch {}
       const claude = await claudeReady();
-      return { ...claude, claude: claude.ok, plus, ok: claude.ok || plus };
+      return { ...claude, claude: claude.ok };
     })
   );
   handleApp(ipcMain, 'scholar:ownClassList', () => home(() => list().filter((b) => b.status !== 'removed').map(summary)));

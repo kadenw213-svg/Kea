@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 const NOW = {
   'settings.cjs': 'core/settings.cjs',
   'hub.cjs': 'core/account/hub.cjs',
+  // (Kea Plus's own module, 0.145 to 0.216; gone since.)
+  'plus.cjs': 'core/account/plus.cjs',
   'servers.cjs': 'core/connect/servers.cjs',
   'serversCore.cjs': 'core/connect/serversCore.cjs',
   // (Stage 2: the Claude Code engine; Stage 1 kept the old name in core/engine.)

@@ -118,9 +118,5 @@ test('turning two-step off: asks the server first, then sends a fresh Google sig
   assert.equal(sent.provider, 'google');
   assert.equal(JSON.parse(Buffer.from(sent.idToken.split('.')[1], 'base64url')).email, 'ana@x.org', 'Google for this account’s email');
   assert.ok(fs.existsSync(token));
-  // Signing in with Google again (for the payment settings) sends the same kind of proof.
-  routes['/v1/me/reauth'] = [200, { ok: true, signedInAt: 1 }];
-  assert.deepEqual(await hub.reauth({ provider: 'google' }), { ok: true, signedInAt: 1 });
-  assert.deepEqual(Object.keys(asked.at(-1).body).sort(), ['idToken', 'provider']);
   org._resetFeatures();
 });

@@ -3,14 +3,14 @@
 // Manage) and Add a connection (cards by kind). Opening one shows the panel that already does that job (GooglePanel,
 // OwnAiPanel, PhonePair, SyncPicker, ControlPanel, the pipelines' Connections, ConnectDrives), so connecting, keys
 // and sign-ins work exactly as they do elsewhere. What's shown and in which list: src/lib/connections.ts.
-import { useClaudeRoute, chooseRoute } from '../../core/account/plusUi';
+import { useClaudeRoute, chooseRoute } from '../../core/account/aiChoiceUi';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Building2, CalendarDays, Check, ChevronDown, Cpu, GraduationCap, KeyRound, Link2, Loader2, Network, Plug, Search, ShieldCheck, Smartphone, Sparkles, Workflow, X } from 'lucide-react';
 import { api, DriveId, DriveInfo } from '../../lib/api';
 import { CATEGORY_LABEL, CATEGORY_ORDER, ConnFacts, ConnItem, NO_FACTS, connectionItems, isConnected, searchConnections, splitConnections } from '../../lib/connections';
 import { openSettings, useSetting, useSettings } from '../../core/settings';
 import { useOwnAi } from '../../lib/ownAi';
-import { useAiProvider } from '../../core/account/plusUi';
+import { useAiProvider } from '../../core/account/aiChoiceUi';
 import { clientLabel, deviceLabel } from '../../core/account/pairing';
 import { credentials } from '../../core/connect/credentials';
 import { Logo } from '../Logo';
@@ -116,7 +116,7 @@ export function useConnFacts(): [ConnFacts, () => void] {
     aiChoice: aiChoice === 'plan' || aiChoice === 'api' ? aiChoice : 'kea',
     aiRoute,
     connectorsOn,
-    plus: own.loaded ? { allowed: own.allowed, claudePlan: own.claudePlan } : null,
+    claudePlan: own.loaded ? own.claudePlan : null,
     ownAi: own.loaded ? own.connections.map((c) => ({ id: c.id, name: c.name, provider: c.providerLabel })) : null,
     plan: loaded.plan ?? null,
     mcp: mcpServers.map((m) => ({ url: m.url, name: m.name, tools: m.tools.length, connection: m.connection })),
@@ -184,7 +184,7 @@ const goTo = (fn: () => void, onLeave?: () => void) => () => {
   fn();
 };
 
-/** The own Claude plan: Kea Plus first, then signing in to Claude, then using it for AI features. */
+/** The own Claude plan: signing in to Claude, then using it for AI features. */
 function PlanDrawer({ facts, refresh }: { facts: ConnFacts; refresh(): void }) {
   const own = useOwnAi();
   const [busy, setBusy] = useState(false);
@@ -253,9 +253,6 @@ function KeaAiDrawer({ facts, refresh, tour }: { facts: ConnFacts; refresh(): vo
           ? 'Kea’s AI is on: press Ctrl+Shift+J in any file, or the ✦ button, to ask about it or have it make changes. It also reads your class sites and makes study questions. Nothing to set up.'
           : 'Kea’s AI comes with a free Kea account: sign in first (the Kea account step). Your documents and editors work without it.'}
       </p>
-      {/* (M5, audit 2026-12-11: Kea Plus is never offered as a way to use a Claude subscription (memory kea-plus-own-ai),
-          and the tour doesn't suggest the plan route at all; it stays in Settings for the people it's open to.) */}
-      <p className="conn-note">Have your own AI key or a local model? Connect it with Kea Plus.</p>
       <div className="conn-acts">
         {!tour && (
           <button className={`btn sm ${more === 'plan' ? 'primary' : ''}`} onClick={() => setMore(more === 'plan' ? '' : 'plan')}>
@@ -438,13 +435,13 @@ export function ConnDrawer({ item, facts, refresh, tour, onLeave }: { item: Conn
   return null;
 }
 
-const STATE_WORD: Partial<Record<ConnItem['state'], string>> = { 'needs-account': 'Kea account', 'needs-plus': 'Kea Plus', unavailable: 'Not available' };
+const STATE_WORD: Partial<Record<ConnItem['state'], string>> = { 'needs-account': 'Kea account', unavailable: 'Not available' };
 
 /** One connection: a row (Connected) or a card (Add a connection); opening it shows its drawer below. */
 export function ConnEntry({ item, facts, refresh, open, onToggle, card = false, tour = false, onLeave }: { item: ConnItem; facts: ConnFacts; refresh(): void; open: boolean; onToggle(): void; card?: boolean; tour?: boolean; onLeave?(): void }) {
   const on = isConnected(item);
   const badge = STATE_WORD[item.state];
-  const action = on ? 'Manage' : item.state === 'needs-plus' ? 'Learn more' : item.state === 'needs-account' ? 'Sign in first' : item.state === 'unavailable' ? 'Details' : item.key.includes(':') || item.kind === 'kea-account' ? 'Connect' : item.kind === 'sync' ? 'Choose' : 'Connect';
+  const action = on ? 'Manage' : item.state === 'needs-account' ? 'Sign in first' : item.state === 'unavailable' ? 'Details' : item.key.includes(':') || item.kind === 'kea-account' ? 'Connect' : item.kind === 'sync' ? 'Choose' : 'Connect';
   return (
     <div className={`conn-entry ${card ? 'card' : 'row'} ${open ? 'open' : ''} ${item.state}`} data-conn={item.key}>
       <button className="conn-head" onClick={onToggle} aria-expanded={open}>

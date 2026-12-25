@@ -1,6 +1,6 @@
 // School on every engine (the rebuild's Stage 9): with Codex, Gemini CLI or Antigravity CLI chosen in Settings → AI,
 // School's own calls (lessons, questions, marking) are "another AI of theirs" and each one is a run of that program
-// through the adapter (electron/core/engine/engineChat.cjs); class scans don't run on them; no Kea Plus is asked for.
+// through the adapter (electron/core/engine/engineChat.cjs); class scans don't run on them.
 // And with no AI at all, School's screens still have their data.
 //   node --test packs/school/test/engines/anyEngine.test.mjs
 import { test } from 'node:test';
@@ -29,7 +29,7 @@ const pick = (engine, model = 'auto') => {
 };
 
 for (const [engine, name] of [['codex', 'Codex'], ['gemini-cli', 'Gemini CLI'], ['antigravity', 'Antigravity']]) {
-  test(`${name} chosen: School’s calls go to it as the person’s own AI, by name, with no Kea Plus and no connection to make`, () => {
+  test(`${name} chosen: School’s calls go to it as the person’s own AI, by name, with no connection to make`, () => {
     pick(engine);
     assert.equal(choice.route(), 'own');
     assert.equal(choice.viaEngine(), engine);

@@ -2,7 +2,7 @@
 // (engineChoice.cjs route() 'own'), every Scholar AI feature runs on the one model chosen there ("own:<connection>:<model>"):
 // OpenAI, Gemini, Grok, OpenRouter, any OpenAI-compatible service or a model on this PC. Nothing then goes to Claude
 // Code, the Kea account's AI or Kea's shared Claude: each request goes from this PC straight to that connection
-// (../ownAi.cjs chat, Anthropic's message shapes for every provider), with Kea Plus as for every own connection.
+// (../ownAi.cjs chat, Anthropic's message shapes for every provider).
 //
 // This file is the one place the Scholar code asks "is that the route?", gets a client for it, makes one call on it
 // (ask), and counts what it used:
@@ -53,10 +53,7 @@ function brain() {
 /** Why the chosen AI can't run on this PC right now (plain words), or ''. */
 function problem() {
   const b = brain();
-  if (!b) {
-    const g = ai().gate();
-    return g || NO_MODEL;
-  }
+  if (!b) return NO_MODEL;
   return deps.classAi().problem(b).replace(/This class is made with (.+?) on (.+?), which isn’t connected on this PC\..*$/, 'Kea is set to run on $1 ($2), which isn’t connected on this PC. Connect it in Settings → Connections, or pick another AI in Settings → AI.').replace(/^The AI connection chosen for this class was removed from this PC\..*$/, 'The AI connection Kea is set to run on was removed from this PC. Pick another AI in Settings → AI.');
 }
 /** The AI's name for wording ("OpenAI", "Ollama"), or "your AI". */
@@ -107,7 +104,7 @@ const callModel = (b = brain()) => {
 /** The client direct.cjs's reply() takes: { client, kea: false, own } or { error, code }. */
 function client() {
   const why = problem();
-  if (why) return { error: why, code: ai().gate() ? 'plus' : brain() ? 'gone' : 'nomodel' };
+  if (why) return { error: why, code: brain() ? 'gone' : 'nomodel' };
   return deps.classAi().client(brain());
 }
 
@@ -166,7 +163,7 @@ const sumUsage = (a, u) => {
  */
 async function ask({ system = '', messages = [], maxTokens = 0, effort = 'medium', json = false, schema = null, note = '', onText = null, signal = null, retry = true } = {}) {
   const why = problem();
-  if (why) return { error: why, code: ai().gate() ? 'plus' : brain() ? 'gone' : 'nomodel' };
+  if (why) return { error: why, code: brain() ? 'gone' : 'nomodel' };
   const b = brain();
   const conn = ai().connFor(b);
   const name = usageName(b);

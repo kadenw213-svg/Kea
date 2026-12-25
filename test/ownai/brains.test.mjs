@@ -20,7 +20,6 @@ import { bundleWith, src } from '../stubBundle.mjs';
 const require = createRequire(import.meta.url);
 const P = require('../../electron/core/engine/ownAiProviders.cjs');
 const O = require('../../electron/core/engine/ownAi.cjs');
-O._test.setGate(() => true);
 
 const KEY = 'sk-test-STANDIN-9876543210abcdQRST';
 const hits = [];
@@ -273,7 +272,6 @@ let B;
 const env = (o = {}) => ({
   usual: 'kea',
   signedIn: true,
-  plusAllowed: true,
   planReady: false,
   planAllowed: true,
   claudeKey: false,
@@ -295,15 +293,11 @@ before(async () => {
   B = await bundleWith(`export * from '${src('src/lib/brains.ts')}';`);
 });
 
-test('the builder’s own AI choice with Kea Plus off: the usual AI builds, and the chat says why (audit M9)', () => {
-  assert.deepEqual(B.builderChoice('default', false), { use: false, notice: '' });
-  assert.deepEqual(B.builderChoice('own:openai:gpt-6.2-sol', true), { use: true, notice: '' });
-  const own = B.builderChoice('own:openai:gpt-6.2-sol', false);
-  assert.equal(own.use, false);
-  assert.match(own.notice, /^Building on Kea’s AI: your own AI .*needs Kea Plus/);
-  assert.match(B.builderChoice('plan:claude-opus-5-5', false).notice, /your Claude plan/);
-  // (Plus not known yet: as before, the choice is used.)
-  assert.equal(B.builderChoice('own:openai:gpt-6.2-sol', undefined).use, true);
+test('the builder’s own AI choice: any AI of the person’s builds; Default and a model on this PC leave it to the usual AI', () => {
+  assert.equal(B.builderUses('default'), false);
+  assert.equal(B.builderUses('local:llm/best'), false);
+  assert.equal(B.builderUses('own:openai:gpt-6.2-sol'), true);
+  assert.equal(B.builderUses('plan:claude-opus-5-5'), true);
 });
 
 test('Gemini Flash’s text price doubles on 1 January 2027 (audit M7); Flash-Lite and others don’t', () => {
@@ -329,9 +323,8 @@ test('the picker’s options: Kea’s AI, each connection’s models with abilit
   const twin = env({ connections: [...env().connections, { ...env().connections[0], id: 'c3' }] });
   assert.ok(B.brainGroups(twin, 'ai').flatMap((x) => x.options.map((o) => o.id)).includes('own:c3:gpt-6.2-sol'));
   assert.equal(g[0].options[0].price, 'Included with your Kea account');
-  // (With the plan signed in and an API key saved, they're there too; without Kea Plus only Kea's AI and this PC.)
+  // (With the plan signed in and an API key saved, they're there too.)
   assert.deepEqual(B.brainGroups(env({ planReady: true, claudeKey: true }), 'ai').map((x) => x.id).slice(0, 3), ['kea', 'plan', 'claude']);
-  assert.deepEqual(B.brainGroups(env({ plusAllowed: false }), 'ai').map((x) => x.id), ['kea', 'local']);
 });
 
 test('Claude can do every task: nothing Claude is ever greyed out; only other AIs that can’t use tools are', () => {
@@ -346,7 +339,7 @@ test('Claude can do every task: nothing Claude is ever greyed out; only other AI
   assert.equal(B.brainGroups(env(), 'ai').find((x) => x.id === 'own:c1').options[0].disabled, '', 'GPT can use the editors’ tools');
 });
 
-test('“Connect …” when a step names an AI that isn’t here: by provider, a removed one, the plan, Kea Plus', () => {
+test('“Connect …” when a step names an AI that isn’t here: by provider, a removed one, the plan', () => {
   const x = B.describeBrain('own:xai:grok-4.7', env());
   assert.equal(x.connected, false);
   assert.deepEqual(x.connect, { kind: 'own', provider: 'xai', label: 'Connect xAI (Grok)' });
@@ -354,7 +347,6 @@ test('“Connect …” when a step names an AI that isn’t here: by provider, 
   assert.equal(B.describeBrain('own:deadbeef0000:gpt-5', env()).connect.kind, 'removed');
   assert.equal(B.describeBrain('plan:claude-opus-5-5', env()).connect.kind, 'plan');
   assert.equal(B.describeBrain('plan:claude-opus-5-5', env({ planReady: true })).connected, true);
-  assert.equal(B.describeBrain('own:c1:gpt-6.2-sol', env({ plusAllowed: false })).connect.kind, 'plus');
   const ok = B.describeBrain('own:openai:gpt-6.2-sol', env());
   assert.equal(ok.connected, true, 'a provider id finds its connection');
   assert.equal(ok.sub, 'My OpenAI');

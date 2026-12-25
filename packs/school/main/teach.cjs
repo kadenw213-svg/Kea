@@ -700,7 +700,7 @@ const hub = () => require('../../../electron/core/packs/api.cjs').hub;
  */
 async function route() {
   const p = provider();
-  // (Another AI of their own: only ever that one. With something missing (Kea Plus, the model, the connection), the
+  // (Another AI of their own: only ever that one. With something missing (the model, the connection), the
   // plain reason, never Claude or Kea's AI instead.)
   if (p === 'own') {
     const why = ownAi().problem();

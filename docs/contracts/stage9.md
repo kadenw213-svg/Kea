@@ -97,7 +97,7 @@ core's, are recorded in `migrations.json` with `pack: '<id>'`, get the same back
 - `engineChoice.route()`: `kea-account` → `kea`; `claude-code` → `plan`; `api` → `api` or `own`; `codex`,
   `gemini-cli`, `antigravity` → `own`, with the model `own:@<engine>:<model>` (`auto` for the program's default).
 - `ownAi.chat` sends such a model to `engineChat.chat`: one adapter run with `tools: 'none'`, the conversation written
-  out as one message, the answer and its usage in Anthropic's shape. No Kea Plus check: it is the person's own
+  out as one message, the answer and its usage in Anthropic's shape. Nothing to check: it is the person's own
   program. The adapter records the usage under the caller's feature.
 - Class scans do not run on those three (`ownRoute.viaEngine()`): they stay on the Kea account's scan or the person's
   Claude plan. Lessons, questions, marking, concept maps, guides and made classes do.

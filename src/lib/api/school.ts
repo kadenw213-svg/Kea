@@ -603,15 +603,13 @@ export interface ScholarChapter {
 }
 /** Make your own class: whether the person's own AI can build one here, and if not why. */
 export interface OwnClassReady {
-  /** Claude of their own is ready, or (Kea Plus) their own connections may be used. */
+  /** Claude of their own is ready. */
   ok: boolean;
   route: 'kea' | 'api' | 'plan' | 'own';
   /** Why Claude of their own isn't ready. own: AI runs on Kea's own AI; nokey: no API key; noclaude / signedout: the Claude plan isn't ready. */
   why?: 'own' | 'nokey' | 'noclaude' | 'signedout';
   /** (Kea 0.155) Claude of their own is ready (their plan, or their Anthropic key in Settings → AI). */
   claude?: boolean;
-  /** (Kea 0.155) Kea Plus lets them use their own AI connections (OpenAI, Gemini, local models…). */
-  plus?: boolean;
 }
 export interface OwnClassRequest {
   topic: string;

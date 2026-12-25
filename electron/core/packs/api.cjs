@@ -30,7 +30,6 @@ const SERVICES = {
   hubsync: '../account/hubsync.cjs',
   drives: '../account/drives.cjs',
   syncChoice: '../account/syncChoice.cjs',
-  plus: '../account/plus.cjs',
   ownerauth: '../account/ownerauth.cjs',
   // The AI: engines, routing, single calls.
   claudeRoute: '../engine/claudeRoute.cjs',

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, AlertCircle, ChevronRight, KeyRound, ExternalLink, Wrench, FileText, RefreshCw, LogIn, Undo2 } from 'lucide-react';
 import MarkdownIt from 'markdown-it';
-import { chooseRoute } from '../account/plusUi';
+import { chooseRoute } from '../account/aiChoiceUi';
 import { setting } from '../settings';
 import { editorRegistry, toast } from '../../store';
 import { api, type PlanUsage } from '../../lib/api';

@@ -79,7 +79,6 @@ app.whenReady().then(() => {
   require('./core/tools/server.cjs').register({ getWindow, wakeWindow: () => win.create({ hidden: true }), log });
   require('./core/account/account.cjs').register();
   require('./core/account/hub.cjs').register();
-  require('./core/account/plus.cjs').register();
   require('./core/account/keaCloud.cjs').register();
   // The feed of dated items the packs publish into (core/dates): registered before any pack starts.
   require('./core/dates/index.cjs').register();

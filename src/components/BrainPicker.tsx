@@ -10,8 +10,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, Cpu, Plug, Sparkles } from 'lucide-react';
 import { BADGE_TEXT, brainGroups, describeBrain, kindKey, kindOf, optionRef, portableBrain, TASK_KINDS, type Badge, type BrainOption } from '../lib/brains';
 import { brainEnvOf, loadBrainExtras, ownCall, ownModelId, useBrainExtras, useOwnAi } from '../lib/ownAi';
-import { usePlus } from '../core/account/plus';
-import { useAiProvider, useEngineChoice } from '../core/account/plusUi';
+import { useAiProvider, useEngineChoice } from '../core/account/aiChoiceUi';
+import { useHubStatus } from '../core/account/hubStore';
 import { openSettings, useSettings } from '../core/settings';
 import { PasteKey } from './connections/QuickConnect';
 import './brainPicker.css';
@@ -36,7 +36,7 @@ export function useBrainEnv() {
   const own = useOwnAi();
   const extras = useBrainExtras();
   const usual = useAiProvider();
-  const signedIn = usePlus((s) => s.state?.signedIn) !== false;
+  const signedIn = useHubStatus()?.state !== 'none';
   const pipelineDefault = String(useSettings((s) => s.values['pipelines.model']) || 'default');
   const ownNow = useEngineChoice().engine === 'api' ? useEngineChoice().model : '';
   const kindsSig = useSettings((s) => TASK_KINDS.map((k) => String(s.values[kindKey(k.id)] || 'default')).join('|'));
@@ -149,7 +149,7 @@ export function BrainPicker({
                 data-testid="brain-connect"
                 onClick={() => {
                   if (connect.kind === 'own' && connect.provider && PASTE.has(connect.provider)) return setConnecting(true);
-                  openSettings(connect.kind === 'plus' ? 'plus' : connect.kind === 'account' ? 'account' : connect.kind === 'plan' ? 'connections' : 'assistant');
+                  openSettings(connect.kind === 'account' ? 'account' : connect.kind === 'plan' ? 'connections' : 'assistant');
                 }}
               >
                 <Plug size={13} /> {connect.label}

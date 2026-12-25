@@ -9,8 +9,8 @@ import { spokenHint } from '../core/voice/text';
 import { api } from './api';
 import { setting } from '../core/settings';
 import { uid } from './util';
-import { aiEngine, aiProvider, ownMain, programFor, usePlus, type EngineId } from '../core/account/plus';
-import { builderChoice, kindKey, routeOfBrain } from './brains';
+import { aiEngine, aiProvider, ownMain, programFor, type EngineId } from '../core/account/aiChoice';
+import { builderUses, kindKey, routeOfBrain } from './brains';
 import { editorRegistry, useTabs, type AiHooks } from '../store';
 import { useSelections } from './selections';
 import { chatOf, patchChat, setActivity, doing, focusOf, setFocus, type ChatItem, type Focus } from '../core/chat/store';
@@ -215,22 +215,14 @@ export interface AskOpts {
 const runTags = new Map<string, { feature: string; reason: string; conv: string; start?: StartHow }>();
 
 /**
- * The AI chosen for building pipelines (Settings → Pipelines → Which AI does what), or null for the usual one (Claude).
- * Kea Plus rules as everywhere: without it, the person's own AI isn't used.
+ * The AI chosen for building pipelines (Settings → Pipelines → Which AI does what), or null for the usual one.
  */
-const builderTold = new Set<string>();
 /** Chats building something (2026-12-11): once a request builds, the rest of that conversation stays on the builder. */
 const buildingChats = new Set<string>();
 export const isBuildingChat = (tabId: string) => buildingChats.has(tabId);
 function builderBrain(tabId: string): { via: 'kea' | 'api' | 'plan' | 'own'; model: string } | null {
   const id = String(setting(kindKey('building')) || 'default');
-  const choice = builderChoice(id, usePlus.getState().state?.allowed);
-  // (Audit 2026-12-11 M9: said once per pipeline chat, not silently.)
-  if (choice.notice && !builderTold.has(tabId)) {
-    builderTold.add(tabId);
-    addItem(tabId, { kind: 'tool', name: choice.notice, text: '', ok: true });
-  }
-  if (!choice.use) return null;
+  if (!builderUses(id)) return null;
   const r = routeOfBrain(id, aiProvider(), ownMain());
   return r.via === 'local' ? null : { via: r.via, model: r.model };
 }

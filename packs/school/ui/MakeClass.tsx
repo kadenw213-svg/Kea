@@ -4,7 +4,7 @@
 // each concept, studied by mastery (Mastery.tsx: chapter tests open the next chapter). No notes or readings written by
 // the AI (owner, 2026-12-11: no fake textbook for any class): teaching happens only in the Teach panel.
 // The work itself runs as a scan of its own (packs/school/main/ownClass.cjs), shown in Scans like every other run.
-// Since Kea 0.155 (audit M4) "Which AI makes it" lists Claude (their plan or Anthropic key) and, with Kea Plus, every
+// Since Kea 0.155 (audit M4) "Which AI makes it" lists Claude (their plan or Anthropic key) and every
 // model of their own AI connections (OpenAI, Gemini, OpenRouter, local models…). Claude stays the default and the
 // recommended choice; nobody is moved off it. The choice is remembered (scholar.ownClassModel), in the form that
 // follows them to their other PCs, where a connection that isn't there says so with Connect.
@@ -35,16 +35,14 @@ interface AiGroup {
   label: string;
   options: AiOption[];
 }
-/** Every AI a class can be made with here: Claude (when theirs is ready), then each own connection's models (Kea Plus). */
-function aiGroups(ready: OwnClassReady | null, conns: OwnConnection[], models: ReturnType<typeof useOwnAi.getState>['models'], plus: boolean): AiGroup[] {
+/** Every AI a class can be made with here: Claude (when theirs is ready), then each own connection's models. */
+function aiGroups(ready: OwnClassReady | null, conns: OwnConnection[], models: ReturnType<typeof useOwnAi.getState>['models']): AiGroup[] {
   const out: AiGroup[] = [];
   if (ready?.claude) out.push({ label: ready.route === 'plan' ? 'Your Claude plan' : 'Your Claude API key', options: MODELS.map((m) => ({ value: m.id, label: m.label })) });
-  if (plus) {
-    const brainConns = conns.map((c) => ({ id: c.id, name: c.name, provider: c.provider, providerLabel: c.providerLabel, type: c.type || 'openai', local: c.local, models: [] }));
-    for (const c of conns) {
-      const ref = optionRef(brainConns.find((x) => x.id === c.id)!, brainConns);
-      out.push({ label: c.name === c.providerLabel ? c.name : `${c.name} (${c.providerLabel})`, options: modelsOf(c, models[c.id]).map((m) => ({ value: ownModelId(ref, m.id), label: `${m.label} · ${c.name}` })) });
-    }
+  const brainConns = conns.map((c) => ({ id: c.id, name: c.name, provider: c.provider, providerLabel: c.providerLabel, type: c.type || 'openai', local: c.local, models: [] }));
+  for (const c of conns) {
+    const ref = optionRef(brainConns.find((x) => x.id === c.id)!, brainConns);
+    out.push({ label: c.name === c.providerLabel ? c.name : `${c.name} (${c.providerLabel})`, options: modelsOf(c, models[c.id]).map((m) => ({ value: ownModelId(ref, m.id), label: `${m.label} · ${c.name}` })) });
   }
   return out;
 }
@@ -67,24 +65,9 @@ const LENGTHS = [
   { hours: 135, label: '135 hours · an in-depth course' },
 ];
 
-/**
- * What making a class needs, in one line, said the same way everywhere (the "Make your own class" card, the form). The
- * truth in code: every own-AI route, Claude plan and Claude API key included, sits behind Kea Plus wherever Kea Plus is
- * on sale (ownAi.cjs gateFor; `allowed` is true once they have it, or where it isn't sold). 2026-12-13 retest: the card
- * read as if a Claude plan worked without Plus, while its only button was "See Kea Plus".
- */
-export function makeClassNeeds(allowed: boolean) {
-  return allowed
-    ? 'Needs: your own AI (your Claude plan, a Claude API key, or another AI you connect). Kea’s free AI doesn’t make whole classes.'
-    : 'Needs: Kea Plus ($5 a month), which lets Kea use your own AI (your Claude plan, a Claude API key, or another AI you connect). Kea’s free AI doesn’t make whole classes.';
-}
 /** The needs line on the "Make your own class" card (ScholarScreen.tsx). */
 export function MakeClassNeeds({ className = 'add-needs' }: { className?: string }) {
-  const own = useOwnAi();
-  useEffect(() => {
-    if (!own.loaded) void own.load().catch(() => {});
-  }, []);
-  return <div className={className}>{makeClassNeeds(own.allowed)}</div>;
+  return <div className={className}>Needs: your own AI (your Claude plan, a Claude API key, or another AI you connect). Kea’s included AI doesn’t make whole classes.</div>;
 }
 
 /** What's needed before a class can be made, in plain words. */
@@ -169,11 +152,9 @@ function Builds({ list, reload }: { list: OwnClassBuild[]; reload(): void }) {
 }
 
 /**
- * "Set up your own AI", where it's needed (2026-12-13 usability review: the button used to land on Settings → AI, under
- * a "$5 a month" Kea Plus box, with the Claude routes hidden behind Advanced). One plain line and one action, opening
- * the real choices right here: your Claude plan, your own Anthropic API key, or (with Kea Plus) any AI you connect.
- * Truthfully: every own-AI route, Claude included, is part of Kea Plus wherever Kea Plus is on sale (ownAi.cjs gateFor,
- * memory kea-plus-own-ai.md); when it isn't (`allowed`), the routes simply work.
+ * "Set up your own AI", where it's needed (2026-12-13 usability review: the button used to land on Settings → AI, with
+ * the Claude routes hidden behind Advanced). One plain line and one action, opening
+ * the real choices right here: your Claude plan, your own Anthropic API key, or any AI you connect.
  */
 export function OwnAiSetup({ line, onDone }: { line: string; onDone?(): void }) {
   const own = useOwnAi();
@@ -282,8 +263,7 @@ export function MakeClass() {
   useEffect(() => {
     for (const c of own.connections) void own.loadModels(c.id);
   }, [own.connections]);
-  const plus = !!ready?.plus && own.allowed;
-  const groups = useMemo(() => aiGroups(ready, own.connections, own.models, plus), [ready, own.connections, own.models, plus]);
+  const groups = useMemo(() => aiGroups(ready, own.connections, own.models), [ready, own.connections, own.models]);
   // (First choice: what they chose before; else Claude when theirs is ready; else, with no Claude of their own, the
   // first model of their own connections, with the note that Claude is recommended. Never moved off Claude.)
   const firstOwn = groups.find((g) => g.options.some((o) => isOwn(o.value)))?.options[0]?.value || '';
@@ -315,9 +295,9 @@ export function MakeClass() {
       setBusy(false);
     }
   };
-  // (Their own connection: Kea Plus and the connection here. Claude: theirs set up.)
+  // (Their own connection: it is here. Claude: theirs set up.)
   const ownMissing = isOwn(ai) && !ownConn;
-  const can = isOwn(ai) ? plus && !!ownConn : !!ready?.claude;
+  const can = isOwn(ai) ? !!ownConn : !!ready?.claude;
   const itemsOwn = isOwn(itemsModel) && !findConnIn(own.connections, parseBrain(itemsModel).conn || '', parseBrain(itemsModel).model);
   const aiSelect = (value: string, onPick: (v: string) => void, first: string, testid: string) => (
     <select className="select" value={value} onChange={(e) => onPick(e.target.value)} data-testid={testid}>
@@ -397,18 +377,7 @@ export function MakeClass() {
           <OwnAiSetup line={needText(ready)} onDone={load} />
         </div>
       )}
-      {ready && isOwn(ai) && !plus && (
-        <div className="mk-need" data-testid="mk-need-plus">
-          <Info size={15} />
-          <div>
-            <div>Making a class on your own AI (Claude or any other) is part of Kea Plus ($5 a month).</div>
-            <button className="btn sm" onClick={() => openSettings('plus')}>
-              See Kea Plus
-            </button>
-          </div>
-        </div>
-      )}
-      {ready && plus && ownMissing && (
+      {ready && ownMissing && (
         <div className="mk-need" data-testid="mk-need-conn">
           <Info size={15} />
           <div>

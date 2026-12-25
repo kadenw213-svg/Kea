@@ -55,6 +55,11 @@ await s.keac.close();
 
 fs.writeFileSync(termsFile, JSON.stringify(current));
 s = await start();
+// (A stand-in page for "Buy me a coffee", so Settings → About shows the link; and the included AI's monthly budget
+// at nothing, so the walk can show what the chat says when it is used up. No AI is asked: the refusal comes first.)
+const set = (k, v) => s.keac.h.run('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, JSON.stringify(v));
+set('donate', { url: 'https://example.invalid/buy-me-a-coffee', message: null });
+set('api', { monthlyBudgetUsd: 0 });
 const idTokenFile = path.join(work, 'account-idtoken.txt');
 fs.writeFileSync(idTokenFile, token());
 fs.writeFileSync(path.join(work, 'account.json'), JSON.stringify({ url: s.url, idTokenFile, email: EMAIL, from: before.label, to: current.label }));

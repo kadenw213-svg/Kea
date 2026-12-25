@@ -106,7 +106,7 @@ test('PC 1 → PC 2: old choices migrated, carried in the pipelines folder with 
 
   // The picker on PC 2 (lib/brains.ts): connected for OpenAI; "not connected here" with Connect for Gemini.
   const env = {
-    usual: 'kea', signedIn: true, plusAllowed: true, planReady: false, planAllowed: true, claudeKey: false, pipelineDefault: 'default',
+    usual: 'kea', signedIn: true, planReady: false, planAllowed: true, claudeKey: false, pipelineDefault: 'default',
     connections: s2.list().map((c) => ({ id: c.id, name: c.name, provider: c.provider, providerLabel: c.providerLabel, type: c.type, local: c.local, models: [{ id: 'gpt-6.2-sol', label: 'gpt-6.2-sol' }] })),
     providers: [{ id: 'openai', label: 'OpenAI', local: false }, { id: 'gemini', label: 'Google Gemini', local: false }],
     locals: [],

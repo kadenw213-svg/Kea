@@ -1,4 +1,5 @@
-// The Kea account engine: Kea's own AI, for everyone with a Kea account and nothing else set up. The same loop as an
+// The Kea account engine: Kea's included AI, a last resort for someone with a Kea account and no AI of their own
+// connected (includedAi.cjs: chats and essential School tasks only, capped by the Kea account server). The same loop as an
 // API key (apiLoop.cjs: the lean tool list through the registry and the gate, the conversation kept in the main
 // process, streaming, usage per feature); what answers a model call is the Kea account server's AI relay (KeaC
 // POST /v1/ai/v1/messages, feature aiRelay), which speaks Anthropic's Messages API, runs the call on Kea's API credits
@@ -33,6 +34,13 @@ function tagHeaders(tags) {
  * `tags`: { feature, reason, conv }.
  */
 async function relay(kind = 'panel', tags = null) {
+  // (Nothing Kea does behind the screen runs on the included AI: said here, before anything is sent.)
+  let owner = false;
+  try {
+    owner = !!hub().cached()?.owner;
+  } catch {}
+  const no = require('./includedAi.cjs').refuse(kind, tags?.feature, { owner });
+  if (no) return no;
   if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use Kea’s AI (Sign in, at the bottom left).', code: 'signin' };
   const org = hub();
   const feats = await org.accountFeatures().catch(() => []);
@@ -63,7 +71,7 @@ function explain(err) {
   const body = err?.error && typeof err.error === 'object' ? err.error : null;
   // (overflow: Kea's owner lets this account carry on on the owner's own plan when the AI credits are out: Teach and
   // practice then go through the shared queue instead. KeaC 0.19+.)
-  if (body && typeof body.error === 'string') return { error: body.error, code: body.code || null, retryAt: body.retryAt || null, overflow: body.overflow === true };
+  if (body && typeof body.error === 'string') return { error: body.error, code: body.code || null, retryAt: body.retryAt || null, overflow: body.overflow === true, ...(body.connect ? { connect: String(body.connect) } : {}) };
   if (err instanceof Anthropic.AuthenticationError) return { error: 'Your Kea account sign-in has expired. Sign in again (Sign in, at the bottom left).', code: 'signin' };
   if (err instanceof Anthropic.APIConnectionError) return { error: 'Kea couldn’t reach your Kea account. Check your internet connection, then try again.', code: 'offline' };
   if (err instanceof Anthropic.InternalServerError || err?.status === 529) return { error: 'The AI service is busy right now. Try again in a moment.', code: 'busy' };
@@ -71,7 +79,7 @@ function explain(err) {
   return { error: String(err?.message || err) };
 }
 /** The loop's kind of failure for one of the relay's refusals: out of allowance is a limit, a lapsed sign-in is that. */
-const codeOf = (e, status) => (e.code === 'signin' ? 'signin' : status === 429 || status === 402 || /allowance|limit|credit|quota|budget/i.test(String(e.code || '')) ? 'limit' : e.code || 'failed');
+const codeOf = (e, status) => (e.code === 'signin' ? 'signin' : status === 429 || status === 402 || /allowance|limit|credit|quota|budget|_cap$/i.test(String(e.code || '')) ? 'limit' : e.code || 'failed');
 
 const modelOf = (m) => (MODELS.includes(String(m)) ? String(m) : DEFAULT_MODEL);
 

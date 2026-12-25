@@ -49,8 +49,6 @@ function resolve(spec) {
   const brain = raw.startsWith('own:') ? raw : spec.connection && raw ? `own:${spec.connection}:${raw}` : '';
   const ref = own().parseModelId(brain);
   if (!ref) return { error: 'Choose which of your AI models Kea uses in Settings → AI.', code: 'model' };
-  const why = own().gateFor('own');
-  if (why) return { error: why, code: 'denied' };
   let conn = null;
   try {
     conn = own().connFor(brain);

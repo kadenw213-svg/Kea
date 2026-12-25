@@ -24,7 +24,7 @@ export const CATEGORIES: Category[] = [
   { id: 'general', label: 'General', icon: 'Settings', blurb: 'Starting up, Home, packs, saving and updates', sections: ['general', 'home', 'personal', 'packs', 'files', 'updates'] },
   { id: 'editors', label: 'Documents & editors', icon: 'FileText', blurb: 'Docs, spelling, sheets, slides, PDFs', sections: ['docs', 'writing', 'sheets', 'slides', 'pdf', 'code', 'video'] },
   { id: 'school', label: 'School', icon: 'GraduationCap', blurb: 'Class checks, notifications, studying, class sites', sections: ['scholar', 'sites'] },
-  { id: 'accounts', label: 'Accounts & cloud', icon: 'UserCircle', blurb: 'Kea account, Kea Plus, Kea cloud, Google, privacy', sections: ['account', 'plus', 'keacloud', 'google', 'privacy'] },
+  { id: 'accounts', label: 'Accounts & cloud', icon: 'UserCircle', blurb: 'Kea account, Kea cloud, Google, privacy', sections: ['account', 'keacloud', 'google', 'privacy'] },
   { id: 'tools', label: 'AI & tools', icon: 'Sparkles', blurb: 'Claude, voice, image tools, other apps', sections: ['assistant', 'voice', 'pipelines', 'aimodels', 'control'] },
   { id: 'help', label: 'Help & about', icon: 'Info', blurb: 'Shortcuts, feedback, licenses', sections: ['shortcuts', 'feedback', 'about'] },
 ];
@@ -53,7 +53,6 @@ export const PANELS: Panel[] = [
   { id: 'p-aimodels', label: 'AI image tools: models', section: 'aimodels', words: 'background removal upscale download models gpu image ai' },
   { id: 'p-local-model', label: 'A small model on this PC', section: 'assistant', words: 'llama qwen ai model download offline local gpu' },
   { id: 'p-account', label: 'How you use Kea, and your Kea account', section: 'account', words: 'sign in sign out log in log out google microsoft modes personal school work email password leaderboard' },
-  { id: 'p-plus', label: 'Kea Plus: your own AI, supporter badge, 10 GB', section: 'plus', words: 'plus subscription subscribe pay payment $5 price own ai api key local model ollama supporter badge storage 10 gb billing cancel manage stripe support donate' },
   { id: 'p-cloud', label: 'Kea cloud storage', section: 'keacloud', words: 'storage space quota cloud sync documents full used free room' },
   { id: 'p-sync', label: 'Where your things sync', section: 'keacloud', words: 'sync syncing onedrive google drive dropbox folder phone devices other computers kea cloud server keas organization off where' },
   { id: 'p-history', label: 'Version history on this PC', section: 'files', words: 'version history space disk storage delete versions' },
@@ -63,7 +62,7 @@ export const PANELS: Panel[] = [
   { id: 'a-print', label: 'Print the open file', section: 'docs', words: 'print printer printing paper copies', hint: 'Ctrl+P in any document, sheet, slide or PDF.', action: 'print' },
   { id: 'p-wordcount', label: 'Word count and word goal', section: 'docs', words: 'word count words characters goal length how long essay limit', hint: 'At the bottom of every document. Click it to set a word goal.' },
   { id: 'p-feedback', label: 'Send feedback', section: 'feedback', words: 'bug report problem idea suggestion feedback contact help' },
-  { id: 'p-about', label: 'About Kea and licenses', section: 'about', words: 'version license open source about credits' },
+  { id: 'p-about', label: 'About Kea and licenses', section: 'about', words: 'version license open source about credits support donate coffee buy me a coffee supporter badge' },
 ];
 
 // ---------- Extra words people use ----------

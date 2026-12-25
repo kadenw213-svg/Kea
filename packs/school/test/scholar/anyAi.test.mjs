@@ -2,7 +2,7 @@
 // school"): with Settings → AI → Run AI features on set to another AI of the person's own (ai.engine 'api', a connection that isn't a Claude key),
 // every Scholar AI feature runs on that connection and nothing goes to Claude Code, Kea's AI or the shared Claude.
 // Driven against a stand-in OpenAI-compatible server on this PC (scripted replies, tool calls included):
-//   - the routes: provider 'own', study work as plain calls, Teach on the AI, never a fallback; Kea Plus off says so;
+//   - the routes: provider 'own', study work as plain calls, Teach on the AI, never a fallback;
 //   - a study set written as plain calls (direct.cjs): a fenced, broken JSON reply is asked for once more with what
 //     was wrong, the independent key check runs, the set is saved;
 //   - a Teach lesson streamed and saved, a typed answer marked (the JSON asked for again when the first reply has
@@ -92,7 +92,6 @@ before(async () => {
   const safe = { isEncryptionAvailable: () => true, encryptString: (s) => Buffer.from(`enc:${Buffer.from(s).toString('base64')}`), decryptString: (b) => Buffer.from(String(b).slice(4), 'base64').toString() };
   const store = O._test.makeStore({ file: () => path.join(dir, 'ai-connections.bin'), safe });
   const conn = store.save({ provider: 'local', baseUrl: base, name: 'Study server', model: 'test-model' });
-  O._test.setGate(() => true);
   classAi.deps.connFor = (brain) => {
     const r = O.parseModelId(brain);
     return r ? store.resolve(r.conn, r.model) : null;
@@ -100,7 +99,6 @@ before(async () => {
   classAi.deps.chat = (req, o) => O._test.chatTurn(req, { ...o, store });
   // (The agent's own turns go to the same stand-in.)
   agent._test.deps.chat = classAi.deps.chat;
-  classAi.deps.gate = () => O.gateFor('own');
   settings.set({ 'ai.engine': 'api', 'ai.model': `own:${conn.id}:test-model` });
 
   // Anything that would reach Claude or Kea's AI fails the test that caused it.
@@ -143,8 +141,6 @@ test('another AI is the route for everything in School, and never falls back', a
   assert.equal(r.via, 'ai');
   assert.equal(r.model, 'own:local:test-model');
 
-  // (No Kea Plus is needed for it: the rebuild's Stage 3.)
-  assert.equal(O.gateFor('own'), '');
   // No model chosen yet.
   const model = settings.get('ai.model');
   settings.set({ 'ai.model': '' });

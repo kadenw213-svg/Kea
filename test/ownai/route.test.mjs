@@ -28,7 +28,6 @@ const STUBS = {
 
 before(async () => {
   globalThis.__O = S;
-  P = await bundleWith(`export { usePlus, routeOf } from '${src('src/core/account/plus.ts')}';`, STUBS);
   O = await bundleWith(`export * from '${src('src/lib/ownAi.ts')}';`, STUBS);
 });
 
@@ -44,6 +43,3 @@ test('model ids and which steps can use any model', () => {
   // (Kea 0.147, "Which AI": every AI step runs on any connected AI; what a step needs is checked per model, brains.test.mjs.)
   for (const t of ['ai-write', 'ai-summarize', 'ai-extract', 'ai-classify', 'compare', 'ai', 'ai-guidelines', 'search', 'webagent']) assert.equal(O.stepTakesAnyModel(t), true, t);
 });
-
-// ---------- Kea Plus (core/account/plus.ts): without it, a step on one of your own models runs on Kea's AI instead ----------
-const plusState = (allowed, extra = {}) => ({ signedIn: true, allowed, why: allowed ? 'active' : 'notActive', claudePlan: true, owner: false, serverHasPlus: true, available: true, price: '$5 a month', active: allowed, status: allowed ? 'active' : 'canceled', since: null, renews: null, endsAt: null, checkedAt: 1, unreachable: false, problem: '', waiting: null, lastWait: null, ...extra });

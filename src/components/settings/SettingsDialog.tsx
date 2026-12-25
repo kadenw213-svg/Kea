@@ -25,10 +25,10 @@ import { ControlPanel } from '../control/ControlPanel';
 import { AiModelsPanel } from './AiModelsPanel';
 import { OwnAiPanel } from './OwnAiPanel';
 import { EngineSettings } from '../../core/chat/EnginePicker';
-import { PlusPanel } from './PlusPanel';
 import { ConnectorsPanel } from './ConnectorsPanel';
 import { WhichAiDoesWhat } from '../BrainPicker';
 import { KeaAccountSettings } from './KeaAccountSettings';
+import { CoffeeLink } from '../../core/account/HubAccount';
 import { SyncLine } from './SyncPicker';
 import { KeaCloudPanel } from '../home/KeaCloud';
 import { Fold, FoldGroup } from '../Fold';
@@ -283,6 +283,7 @@ function AboutPanel() {
         <div>
           <div className="about-name">Kea {version}</div>
           <div className="muted">Free and open source under the MIT license.</div>
+          <CoffeeLink />
         </div>
       </div>
       <UpdateStatusCard />
@@ -577,7 +578,6 @@ function SectionBody({ cur, showAdvanced }: { cur: Section; showAdvanced: boolea
       {cur.id === 'control' && <ControlPanel />}
       {cur.id === 'aimodels' && <AiModelsPanel />}
       {cur.id === 'account' && <KeaAccountSettings />}
-      {cur.id === 'plus' && <PlusPanel />}
       {cur.id === 'keacloud' && <KeaCloudPanel />}
       {cur.id === 'packs' && <PacksPanel showAdvanced={showAdvanced} />}
       <FoldGroup screen={`settings:${cur.id}`}>

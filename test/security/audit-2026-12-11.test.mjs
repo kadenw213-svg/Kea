@@ -6,7 +6,7 @@
 //      are never continued by themselves; .kea\.gitignore keeps them out of git; a folder inside a git repo is noticed;
 //   3. MCP and saved-API tools: descriptions are marked as outside data; a server's own readOnlyHint never decides
 //      whether Kea asks; Claude Code sessions get read-only hints from a field, not from matching English text;
-//   4. KEA_WORKER_JOB alone doesn't open the Plus own-AI gate in the packaged app;
+//   4. (was the Kea Plus gate and the worker: Kea Plus ended, 2026-12-24;)
 //   5. no window.__keaPipelines test hook in the app.
 //   node --test test/security/audit-2026-12-11.test.mjs
 import { test } from 'node:test';
@@ -285,35 +285,3 @@ test('3d. Claude Code sessions get readOnlyHint from what Kea decided, not from 
   assert.deepEqual(by, { search: true, send: false });
 });
 
-// ---------- 4. KEA_WORKER_JOB and the Plus gate ----------
-test('4. in the packaged app, KEA_WORKER_JOB alone doesn’t count as Kea Plus; a worker the owner console answered does', () => {
-  const plus = require('../../electron/core/account/plus.cjs');
-  const D = plus._test.deps;
-  const saved = { ...D };
-  const wasPackaged = electron.app.isPackaged;
-  const env = process.env.KEA_WORKER_JOB;
-  try {
-    electron.app.isPackaged = true;
-    Object.assign(D, { hub: () => ({ signedIn: () => false, cached: () => null }), file: () => path.join(scratch, 'plus.json') });
-    plus._test.reset();
-    delete process.env.KEA_WORKER_JOB;
-    assert.equal(plus.plusOn(), false, 'signed out: no');
-    process.env.KEA_WORKER_JOB = 'job-1';
-    assert.equal(plus.plusOn(), false, 'the variable alone: still no');
-    plus.workerProven();
-    assert.equal(plus.plusOn(), true, 'a real worker (the owner console answered it): yes');
-    delete process.env.KEA_WORKER_JOB;
-    assert.equal(plus.plusOn(), false, 'and only while it is the worker');
-  } finally {
-    Object.assign(D, saved);
-    electron.app.isPackaged = wasPackaged;
-    if (env === undefined) delete process.env.KEA_WORKER_JOB;
-    else process.env.KEA_WORKER_JOB = env;
-    plus._test.reset();
-  }
-});
-
-test('4b. the worker proves itself on its first owner-console answer', () => {
-  const src = fs.readFileSync(path.join(root, 'packs/school/main/remote.cjs'), 'utf8');
-  assert.match(src, /workerProven\(\)/);
-});

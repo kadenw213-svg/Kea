@@ -75,9 +75,6 @@ test('the Claude API key Kea kept by itself becomes a connection once, and its f
     fs.writeFileSync(file, 'sk-ant-test-key');
     ownAi._test.adoptClaudeKey(st, file, safe);
     assert.equal(saved.length, 1);
-    // No Kea Plus is needed for AI of your own.
-    assert.equal(ownAi.ownAiAllowed(), true);
-    assert.equal(ownAi.gateFor('own'), '');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

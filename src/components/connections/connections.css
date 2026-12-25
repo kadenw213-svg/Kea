@@ -216,10 +216,6 @@
   background: var(--surface-3);
   color: var(--text-2);
 }
-.conn-badge.needs-plus {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 .conn-act {
   flex-shrink: 0;
   display: inline-flex;

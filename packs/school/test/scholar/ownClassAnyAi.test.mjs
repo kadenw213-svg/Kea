@@ -6,7 +6,7 @@
 //   - Google Gemini: research grounded with Google Search, then generateContent;
 //   - OpenRouter (OpenAI-compatible, no web search): Kea reads open-textbook sources itself (a stand-in OpenStax book
 //     list, LibreTexts and MIT OpenCourseWare search pages and their pages) and the AI picks and summarises;
-//   - a provider's search that fails falls back to the open sources; a connection that isn't on this PC, or Kea Plus
+//   - a provider's search that fails falls back to the open sources; a connection that isn't on this PC
 //     off, stops the build with a plain sentence and nothing sent.
 // Every route writes the questions with kea-practice's rules in the system prompt.
 //   node --test packs/school/test/scholar/ownClassAnyAi.test.mjs
@@ -49,7 +49,6 @@ function legacy(input) {
   return own._test.save(b);
 }
 direct.core.deps.skillsDir = () => path.join(import.meta.dirname, '..', '..', '..', '..', 'packs', 'school', 'resources', 'scholar', 'skills');
-O._test.setGate(() => true);
 
 // ---------- A small class ----------
 const kws = (n) => Array.from({ length: 4 }, (_, i) => ({ term: `concept ${n}.${i + 1}`, types: ['define', 'apply'], teach: `Concept ${n}.${i + 1} explained in plain words, with a short example and the mistake people make most often with it.` }));
@@ -129,8 +128,6 @@ cd.connFor = (brain) => {
   return r ? store.resolve(r.conn, r.model) : null;
 };
 cd.chat = (req, o) => O._test.chatTurn(req, { ...o, store });
-let plusOn = true;
-cd.gate = () => (plusOn ? '' : 'Connecting your own AI is part of Kea Plus.');
 cd.render = false;
 cd.allowLocal = true;
 cd.allowed = (u) => u.startsWith(base);
@@ -285,24 +282,19 @@ test('the questions on another AI than the course; Claude stays the default and 
   store.remove(c.id);
 });
 
-test('not connected here, or Kea Plus off: the build stops with a plain sentence and nothing is sent', async () => {
+test('not connected here: the build stops with a plain sentence and nothing is sent', async () => {
   const from = hits.length;
   const gone = await build('own:gemini:gemini-3.8-flash');
   assert.equal(gone.r.ok, false);
   assert.equal(gone.b.status, 'needs-ai');
   assert.match(gone.b.error, /gemini-3\.8-flash on Google Gemini, which isn’t connected on this PC\. Connect Google Gemini in Settings → Connections/);
   const c = store.save({ provider: 'gemini', baseUrl: `${base}/gemini/v1beta`, key: KEY });
-  plusOn = false;
-  const off = await build('own:gemini:gemini-3.8-flash');
-  assert.equal(off.r.ok, false);
-  assert.match(off.b.error, /Kea Plus/);
-  plusOn = true;
   assert.equal(hits.length, from);
   // (Kea's own AI as the usual route and Claude chosen: still refused, naming every way that works.)
   const claude = create({ topic: 'Organic chemistry' });
   const r = await own.pre({ arg: claude.id, direct: {} }, () => {});
   assert.equal(r.ok, false);
-  assert.match(r.skip, /your own Claude plan, your own Anthropic \(Claude\) API key, or with Kea Plus any AI you connect/);
+  assert.match(r.skip, /your own Claude plan, your own Anthropic \(Claude\) API key, or any AI you connect/);
   store.remove(c.id);
 });
 

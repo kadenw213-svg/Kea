@@ -25,8 +25,7 @@ import { updates } from './sections/updates';
 import { privacy } from './sections/privacy';
 import { shortcuts } from './sections/shortcuts';
 import { connections } from './sections/connections';
-import { plus } from './sections/plus';
 import { feedback } from './sections/feedback';
 import { about } from './sections/about';
 
-for (const s of [general, account, keacloud, appearance, files, home, packs, docs, writing, sheets, voice, slides, code, video, pdf, google, sites, assistant, aimodels, control, updates, privacy, shortcuts, connections, plus, feedback, about]) addSection(s);
+for (const s of [general, account, keacloud, appearance, files, home, packs, docs, writing, sheets, voice, slides, code, video, pdf, google, sites, assistant, aimodels, control, updates, privacy, shortcuts, connections, feedback, about]) addSection(s);

@@ -28,8 +28,10 @@
 //   --compare <folder> an earlier run's screenshots: lists the ones that are new, gone or a different size
 //   --account-server <KeaC folder>  run that folder's Kea account server in a scratch copy (scripts/walk/accountServer.mjs)
 //                      with one stand-in account that agreed to the terms before the folder's current ones. At its
-//                      end the walk signs in to it and shows the "terms have changed" screen, then agrees. Without
-//                      it the walk's Kea account address is one nothing answers on.
+//                      end the walk signs in to it and shows the "terms have changed" screen, then agrees; then
+//                      Settings → About with the coffee link, Settings → AI with what Kea recommends, and what the
+//                      chat says when the included AI's monthly budget is used up (the scratch server's is 0, so
+//                      nothing is sent to any AI). Without it the walk's Kea account address is one nothing answers on.
 //
 // What it writes: <out>\<nn>-<place>.png, <out>\walk.json (every screenshot in order with the page's warnings and
 // errors before it, and what couldn't be opened), <out>\electron.log. Exit code 1 when the app didn't finish the walk
@@ -117,6 +119,9 @@ const settings = {
   'pipelines.folder': path.join(work, 'pipelines'),
   ...(opt('theme') ? { 'appearance.theme': opt('theme') } : {}),
   // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
+  // (The walk stays on Kea's included AI, which nothing answers for: without this, Kea would move to an AI of the
+  // person's own that is ready on this PC, and Claude Code has no stand-in here.)
+  'ai.keepIncluded': true,
   ...(args.includes('--chat-edit') || args.includes('--page') ? { 'ai.engine': ENGINE } : {}),
   ...(args.includes('--real-claude') ? { 'ai.engine': 'claude-code', 'ai.effort': 'low' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
