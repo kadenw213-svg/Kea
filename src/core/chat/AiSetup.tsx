@@ -1,6 +1,6 @@
 // The chat's first card while no AI of the person's own is ready on this PC: pick one and Kea does the rest (it gets
-// the program, signs in or makes the account, and says when a plan is needed). One Connect, the same as every other
-// (core/connect/ConnectRun.tsx, electron/core/engine/setup.cjs); nothing to install or type.
+// the program, signs in or makes the account, and asks before it buys a plan the program needs). One Connect, the
+// same as every other (core/connect/ConnectRun.tsx, electron/core/engine/setup.cjs); nothing to install or type.
 import { useState } from 'react';
 import { ask } from '../../store';
 import { api } from '../../lib/api';
@@ -59,7 +59,7 @@ export function AiSetup({ engine, onDone }: { engine?: EngineId; onDone?: () => 
       <div className="muted">
         {picked
           ? 'Kea gets the program, signs you in and checks it works. You don’t install or type anything.'
-          : 'Everything in Kea runs on your own AI plan. Pick one and Kea sets it up: it gets the program, signs you in or makes the account, and says if a plan is needed.'}
+          : 'Everything in Kea runs on your own AI plan. Pick one and Kea sets it up: it gets the program, signs you in or makes the account, and asks you first if a plan has to be bought.'}
       </div>
       <div className="as-setup-actions">
         {picked ? (

@@ -257,7 +257,8 @@ test('a key that needs a paid plan, approved: paid once with the person’s card
 test('needsPurchase({ vendor, plan, price, url }): the plan’s checkout is got ready, the approval card is offered, Approve pays once; No and a bad offer buy nothing', { skip, timeout: 300_000 }, async () => {
   const r = await all();
   assert.deepEqual(r.plan.result, { ok: true, bought: 'Brightwave Pro' });
-  assert.deepEqual(r.plan.lines, ['line: Opening Brightwave', 'line: Looking at 127.0.0.1', 'waiting: Waiting for you: approve the purchase, or say no', 'purchase: {"vendor":"127.0.0.1","item":"Brightwave Pro","price":"$22.00","every":"month","origin":"connect"}', 'line: Bought Brightwave Pro']);
+  // (It was asked for something, "for Claude Code": the line over the card says so, with the price read from the page.)
+  assert.deepEqual(r.plan.lines, ['line: Opening Brightwave', 'line: Looking at 127.0.0.1', 'purchase: {"vendor":"127.0.0.1","item":"Brightwave Pro","price":"$22.00","every":"month","origin":"connect"}', 'waiting: Claude Code needs Brightwave Pro, $22/month. Set it up?', 'line: Bought Brightwave Pro']);
   assert.equal(r.plan.first, 'Get Brightwave Pro from Brightwave.');
   assert.ok(r.plan.offered.includes('connect_checkout'));
   // (From a prices page: the plan's own button led to the checkout, and the same approval went on there, same total.)

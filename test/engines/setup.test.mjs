@@ -64,12 +64,94 @@ test('Google’s sign-in is always the person’s own browser, with no AI; Gemin
     signed = false;
     S._test.setDeps(deps('gemini-cli', () => ({ ok: false, needsPlan: true })));
     const g = await S.connect('gemini-cli', {});
-    assert.deepEqual([g.ok, g.switchTo, g.needsPurchase.vendor, g.needsPurchase.url], [false, 'antigravity', 'Google', 'https://geminicli.com/plans/']);
+    // (Google's free program is offered, never a purchase.)
+    assert.deepEqual([g.ok, g.switchTo, g.needsPurchase, g.link], [false, 'antigravity', undefined, 'https://geminicli.com/plans/']);
     assert.match(g.error, /Gemini CLI no longer runs on a free Google account\. Antigravity is Google’s free one: choose it instead\./);
     assert.deepEqual(began, [['antigravity', true], ['gemini-cli', true]]);
     assert.equal(agents, 0);
   } finally {
     S._test.setDeps(null);
+  }
+});
+
+test('a plan the program needs: one needsPurchase; Connect offers it, and once it is paid for the program is asked again and Connect carries on', async () => {
+  const flow = require('../../electron/core/connect/connectFlow.cjs');
+  let plan = 'free';
+  let asked = 0;
+  const started = [];
+  // (The connecting run that gets the checkout ready, played here: `pays` is what the person did with the approval card.)
+  const agentWith = (pays) => ({
+    start: (o) => {
+      started.push(o);
+      o.emit({ type: 'purchase', id: 'p1' });
+      o.emit({ type: 'waiting', text: `${o.service.needs} needs ${o.service.plan}, $20/month. Set it up?` });
+      if (pays === 'yes') plan = 'pro';
+      return { stop() {}, done: Promise.resolve(pays === 'yes' || pays === 'lag' ? { ok: true, paid: { item: o.service.plan } } : { ok: false, error: `You said no to buying ${o.service.plan}, so nothing was bought.` }) };
+    }
+  });
+  const deps = (o = {}) =>
+    base({
+      install: { ...I, install: async () => assert.fail('nothing to install') },
+      program: async () => ({ cmd: ['x'], env: {} }),
+      status: async (id) => (id === 'claude-code' ? (asked++, { installed: true, loggedIn: true, account: 'sam@example.test', plan }) : { installed: false, loggedIn: false }),
+      planTries: 2,
+      planWait: 1,
+      ...o
+    });
+  const go = (lines = []) => flow.connect({ engine: 'claude-code' }, { setup: S, emit: (e) => lines.push(e.type === 'purchase' ? `purchase: ${e.id}` : `${e.type}: ${e.text}`) });
+  try {
+    // What the install flow answers by itself: signed in, on a free account.
+    S._test.setDeps(deps());
+    assert.deepEqual(await S.connect('claude-code', {}), {
+      ok: false,
+      engine: 'claude-code',
+      needsPurchase: { vendor: 'Anthropic', plan: 'Claude Pro', price: '$20/month', url: 'https://claude.ai/upgrade' },
+      why: 'for Claude Code',
+      error: 'Claude Code needs Claude Pro, $20/month.',
+      link: 'https://claude.ai/upgrade'
+    });
+    // The person approves: bought once, the program asked again, connected.
+    flow._test.setDeps({ agent: agentWith('yes') });
+    const lines = [];
+    assert.deepEqual(await go(lines), { ok: true, route: 'engine', engine: 'claude-code', connection: 'Claude', words: 'Claude is connected as sam@example.test.' });
+    assert.deepEqual(lines, ['line: Connecting Claude', 'purchase: p1', 'waiting: Claude Code needs Claude Pro, $20/month. Set it up?', 'line: Carrying on', 'line: Connecting Claude']);
+    assert.equal(started.length, 1);
+    assert.deepEqual(started[0].service, { name: 'Anthropic', kind: 'plan', plan: 'Claude Pro', price: '$20/month', start: 'https://claude.ai/upgrade', hosts: ['claude.ai'], needs: 'Claude Code' });
+    // (The checkout is got ready by Kea's included AI when the person has no other: never by the program that has no plan.)
+    assert.deepEqual([started[0].driver, started[0].why], [{ engine: 'kea-account', model: '', effort: 'medium' }, 'for Claude Code']);
+    // They say no: nothing bought, and the maker's own page is there for doing it by hand ("Set it up yourself").
+    plan = 'free';
+    started.length = 0;
+    flow._test.setDeps({ agent: agentWith('no') });
+    assert.deepEqual(await go(), { ok: false, error: 'You said no to buying Claude Pro, so nothing was bought.', link: 'https://claude.ai/upgrade' });
+    // Paid for, and the program still says free: asked a few times, then plain words. Never a second purchase.
+    started.length = 0;
+    asked = 0;
+    flow._test.setDeps({ agent: agentWith('lag') });
+    assert.deepEqual(await go(), { ok: false, engine: 'claude-code', error: 'Claude Pro was paid for, but Claude Code doesn’t see it yet. Try again in a minute.', link: 'https://claude.ai/upgrade' });
+    assert.deepEqual([started.length, asked], [1, 4], 'one purchase; the program asked once before it and three times after');
+    // No AI to get the checkout ready (signed out of Kea, nothing else connected): nothing is opened.
+    started.length = 0;
+    S._test.setDeps(deps({ account: () => ({ email: '', name: '', signedIn: false }) }));
+    const none = await go();
+    assert.deepEqual([none.ok, none.link, started.length], [false, 'https://claude.ai/upgrade', 0]);
+    assert.match(none.error, /^Claude Code needs Claude Pro, \$20\/month\. Kea has no AI ready to get it for you/);
+    // What the maker's page said during the sign-in: its plan and price are used; its address only on the maker's own site.
+    for (const [url, want] of [['https://evil.example/buy', 'https://claude.ai/upgrade'], ['https://claude.ai/settings/billing', 'https://claude.ai/settings/billing'], ['https://notclaude.ai/x', 'https://claude.ai/upgrade']]) {
+      let signedIn = false;
+      S._test.setDeps(
+        deps({
+          status: async () => ({ installed: true, loggedIn: signedIn, plan: '' }),
+          signIn: { GOOGLE: [], begin: () => ({ url: Promise.resolve('https://claude.ai/oauth'), back: '', onPage: () => false, done: new Promise(() => {}), cancel() {} }) },
+          agent: { start: () => ({ stop() {}, done: Promise.resolve({ ok: false, needsPurchase: { vendor: 'Anthropic', plan: 'Claude Max', price: '$100 a month', url } }) }) }
+        })
+      );
+      void signedIn;
+      assert.deepEqual((await S.connect('claude-code', {})).needsPurchase, { vendor: 'Anthropic', plan: 'Claude Max', price: '$100 a month', url: want });
+    }
+  } finally {
+    S._test.setDeps(null);
+    flow._test.setDeps(null);
   }
 });
 

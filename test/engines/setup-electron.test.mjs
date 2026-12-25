@@ -1,7 +1,7 @@
 // Kea connecting an AI program by itself (electron/core/engine/setup.cjs through the one connect flow): it installs
 // the program, signs in at the maker's site in a hidden Kea browser window (the person's email, the code from their
-// mailbox, a new account when they have none), approves the program's own request, and says when a paid plan is
-// needed. Everything outside Kea is a stand-in (fixtures/setupElectron.cjs says which): no real program, no real
+// mailbox, a new account when they have none), approves the program's own request, and offers the plan the program
+// needs with the approval card (bought only on the person's own Approve). Everything outside Kea is a stand-in (fixtures/setupElectron.cjs says which): no real program, no real
 // maker's site, no real account, no AI.
 //   node --test test/engines/setup-electron.test.mjs
 import { test } from 'node:test';
@@ -65,23 +65,37 @@ test('Codex with no ChatGPT account: the account is made with the person’s ema
   assert.deepEqual(r.lines.slice(-3), ['line: Signing in to ChatGPT', 'line: Entering the code', 'line: Checking Codex']);
 });
 
-test('a plan is needed: everything else is done, and the result is one needsPurchase; Kea never presses a pay button', { skip, timeout: 300_000 }, async () => {
+test('a plan is needed: “Claude Code needs Claude Pro, $20/month. Set it up?” over the approval card; Approve pays once, the program is asked again and Connect carries on; Don’t buys nothing', { skip, timeout: 300_000 }, async () => {
   const { plan, planPage } = await all();
-  // Signed in on a free account: the program says so afterwards.
-  assert.deepEqual(plan.result, {
-    ok: false,
-    engine: 'claude-code',
-    needsPurchase: { vendor: 'Anthropic', plan: 'Claude Pro or Max', price: 'from $20 a month', url: 'https://claude.ai/upgrade' },
-    error: 'You’re signed in, and Claude Code is set up. Claude Code runs only on a paid Claude plan (Pro or Max).'
-  });
-  assert.equal(plan.signedIn.loggedIn, true);
-  // The maker's page says it first: the engine's press on "Subscribe" is refused, and it reports the plan as the page has it.
+  // Signed in on a free account: the program says so afterwards, the plan is offered, the person approves.
+  assert.deepEqual(plan.result, { ok: true, route: 'engine', engine: 'claude-code', connection: 'Claude', words: 'Claude is connected as sam@example.test.' });
+  assert.deepEqual(plan.lines.slice(4), [
+    'line: Signing in to Anthropic',
+    'line: Entering the code',
+    'line: Checking Claude',
+    'line: Opening Anthropic',
+    'line: Looking at 127.0.0.1',
+    // (The card's price is the one Kea read from the checkout page, and so is the line's.)
+    'purchase: {"vendor":"127.0.0.1","item":"Claude Pro","price":"$20.00","every":"month"}',
+    'waiting: Claude Code needs Claude Pro, $20/month. Set it up?',
+    'line: Bought Claude Pro',
+    'line: Carrying on',
+    'line: Connecting Claude'
+  ]);
+  // Paid once, the total that was shown, with the person's card, which no AI saw.
+  assert.deepEqual([plan.payments, plan.paidWith, plan.sawCard], [1, { number: true, cents: 2000, shown: 2000 }, false]);
+  assert.deepEqual(plan.hits, ['vendor-login', 'vendor-code', 'vendor-authorize', 'vendor-redeem', 'paid']);
+  // The checkout was got ready by Kea's included AI (the person has no other), as a connecting run.
+  assert.deepEqual([plan.engine, plan.feature, plan.offered], [['kea-account', 'kea-account'], ['setup:engine', 'connect:agent'], ['Sign Claude Code in to Anthropic.', 'Get Claude Pro from Anthropic.']]);
+  assert.deepEqual(plan.tools.slice(-2), ['connect_open', 'connect_checkout']);
+  // The maker's page says it during the sign-in: the engine's press on "Subscribe" is refused, it reports the plan as
+  // the page has it, and the person says no to the card: nothing is bought, and the maker's own page is the way by hand.
   assert.equal(planPage.refused, true);
-  assert.ok(!planPage.hits.includes('vendor-PAID'), 'nothing was paid');
-  assert.deepEqual(planPage.tools.slice(-2), ['connect_click', 'connect_needs_plan']);
-  assert.equal(planPage.result.ok, false);
-  assert.deepEqual([planPage.result.needsPurchase.vendor, planPage.result.needsPurchase.plan, planPage.result.needsPurchase.price], ['Anthropic', 'Anthropic Pro', '$20 a month']);
-  assert.match(planPage.result.needsPurchase.url, /^https:\/\/127\.0\.0\.1:\d+\/vendor\/claude\/authorize$/);
+  assert.ok(!planPage.hits.includes('vendor-PAID'), 'the sign-in run paid nothing');
+  assert.deepEqual(planPage.tools.slice(-4), ['connect_click', 'connect_needs_plan', 'connect_open', 'connect_checkout']);
+  assert.deepEqual(planPage.lines.slice(-2), ['purchase: {"vendor":"127.0.0.1","item":"Anthropic Pro","price":"$20.00","every":"month"}', 'waiting: Claude Code needs Anthropic Pro, $20/month. Set it up?']);
+  assert.deepEqual(planPage.result, { ok: false, error: 'You said no to buying Anthropic Pro, so nothing was bought.', link: 'https://claude.ai/upgrade' });
+  assert.equal(planPage.payments, 1, 'no second payment');
 });
 
 test('no mailbox Kea can read, or a run that gets stuck: the sign-in opens in the person’s own browser instead', { skip, timeout: 300_000 }, async () => {

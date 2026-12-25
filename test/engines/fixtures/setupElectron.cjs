@@ -13,8 +13,12 @@
 //            Code, signs in with the emailed code, presses Authorize and hands the page's code to the program.
 //   codex    nothing installed, no ChatGPT account: the account is made with the person's email, and the sign-in
 //            comes back to the program's own address on this PC.
-//   plan     a free Anthropic account: everything is done, and the result says a paid plan is needed. Then the
-//            maker's own "needs a paid plan" page: the engine tries the button (refused), then reports the plan.
+//   plan     a free Anthropic account: everything is done, and the plan the program needs is offered with the
+//            approval card ("Claude Code needs Claude Pro, $20/month. Set it up?"). The person approves (this file
+//            plays them: a real press on a stand-in for Kea's window, a test card number): paid once at the
+//            stand-in shop, the program is asked again, connected. Then the maker's own "needs a paid plan" page
+//            during the sign-in: the engine tries the button (refused), reports the plan, and the person says no:
+//            nothing is bought.
 //   own      no mailbox Kea can read: the sign-in opens in the person's own browser (this file plays them).
 //   stuck    the engine gives up on the page: the person gets the sign-in in their own browser instead.
 //   again    already installed and signed in: nothing is downloaded and no sign-in starts.
@@ -52,6 +56,30 @@ app.whenReady().then(async () => {
     const I = R('electron/core/engine/install.cjs');
     const standIn = R('test/connect/fixtures/standinEngine.cjs');
     agent._test.setDeps({ adapter: standIn, engine: () => ({ engine: 'stand-in', model: '', effort: '' }) });
+    // Paying: a stand-in for Kea's own window, the person's real press on it, and a test card (fake money: the card
+    // networks' published number for tests; the shop is test/connect/fixtures/fakeService.cjs).
+    const checkout = R('electron/core/logins/checkout.cjs');
+    const CARD = { number: '4242424242424242', exp: '12/30', cvc: '737', name: 'Sam Rivera', address: { line1: '1 Test Street', city: 'Testville', region: 'CA', postal: '90210', country: 'United States' } };
+    let keaWin = null;
+    const does = { buy: 'yes' };
+    const approve = async (id, lines) => {
+      try {
+        await sleep(400);
+        if (does.buy !== 'yes') return void (await checkout.main().decide(id, { approve: false }));
+        for (const type of ['mouseDown', 'mouseUp']) keaWin.webContents.sendInputEvent({ type, x: 30, y: 30, button: 'left', clickCount: 1 });
+        await sleep(120);
+        const card = browser.logins().cards.list()[0] || browser.logins().cards.save(CARD);
+        await checkout.main().decide(id, { approve: true, card: card.id, cvc: CARD.cvc });
+      } catch (e) {
+        lines.push(`person: ${e.message}`);
+      }
+    };
+    const emitTo = (lines, seen) => (ev) => {
+      if (ev.type !== 'purchase') return void lines.push(`${ev.type}: ${ev.text}`);
+      const c = checkout.main().view(ev.id);
+      lines.push(`purchase: ${JSON.stringify(c && { vendor: c.vendor, item: c.item, price: c.price, every: c.every })}`);
+      if (!seen.has(ev.id)) (seen.add(ev.id), void approve(ev.id, lines));
+    };
 
     for (const name of want) {
       const site = await R('test/connect/fixtures/fakeService.cjs').start({
@@ -85,7 +113,9 @@ app.whenReady().then(async () => {
         install: { ...I, ...inst },
         // (The installed file is the stand-in download: what Kea starts for the sign-in is the stand-in program.)
         program: async () => (inst.own(id) || name === 'again' ? { cmd: [process.execPath, path.join(repo, 'test/engines/standins/fakeSignIn.cjs'), who], env: { ELECTRON_RUN_AS_NODE: '1', FAKE_VENDOR: site.base, FAKE_STATE: stateFile, FAKE_OPENED: openedFile } } : null),
-        status: async () => ({ installed: true, loggedIn: !!signedIn().loggedIn, account: signedIn().email || '', plan: signedIn().plan || '' }),
+        // (The program asks its maker which plan the account is on: the stand-in maker's own record, once signed in.)
+        status: async (e = id) => (e !== id ? { installed: false, loggedIn: false } : { installed: true, loggedIn: !!signedIn().loggedIn, account: signedIn().email || '', plan: signedIn().loggedIn ? (site.state.vendorUsers[signedIn().email] || {}).plan || signedIn().plan || '' : '' }),
+        planWait: 200,
         chosen: () => ({ engine: 'kea-account', model: '', effort: 'medium' }),
         account: () => ({ email: EMAIL, name: 'Sam Rivera', signedIn: true }),
         // The person's own browser, played here: they are signed in to the maker there already, and press Authorize.
@@ -115,7 +145,13 @@ app.whenReady().then(async () => {
 
       const lines = [];
       const t0 = Date.now();
-      const result = await flow.connect({ engine: id }, { id: `run-${name}`, emit: (ev) => (lines.push(`${ev.type}: ${ev.text}`), process.env.SETUP_DEBUG && process.stderr.write(`${ev.type}: ${ev.text}\n`)) });
+      if (name === 'plan') {
+        keaWin = new BrowserWindow({ show: false, width: 420, height: 300 });
+        await keaWin.loadURL('about:blank');
+        checkout.register({ getWindow: () => keaWin });
+        site.state.price = 2000;
+      }
+      const result = await flow.connect({ engine: id }, { id: `run-${name}`, emit: emitTo(lines, new Set()) });
       await person;
       clearInterval(watch);
       const transcript = fs.existsSync(process.env.CONNECT_TRANSCRIPT) ? fs.readFileSync(process.env.CONNECT_TRANSCRIPT, 'utf8') : '';
@@ -130,7 +166,7 @@ app.whenReady().then(async () => {
         hits: site.state.hits.map((h) => `${h.what}${h.ok === false ? ':no' : ''}`),
         accountMade: !!(site.state.vendorUsers[EMAIL] || {}).made,
         outside: outside.length + (fs.existsSync(openedFile) ? 1 : 0),
-        visible,
+        visible: name === 'plan' ? undefined : visible,
         tools: transcript.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.type === 'tool').map((l) => l.tool),
         feature: starts.map((s) => s.tags && s.tags.feature),
         engine: starts.map((s) => s.engine),
@@ -142,17 +178,20 @@ app.whenReady().then(async () => {
       downloads.hits.length = 0;
 
       if (name === 'plan') {
-        out(row);
-        // The maker's own page says a plan is needed; the engine tries its button first.
+        const pay = site.state.payments[0] || {};
+        out({ ...row, payments: site.state.payments.length, paidWith: { number: pay.number === CARD.number, cents: pay.cents, shown: pay.shown }, sawCard: transcript.includes(CARD.number) || /\b737\b/.test(transcript), offered: starts.map((s) => s.first) });
+        // The maker's own page says a plan is needed; the engine tries its button first. This time the person says no.
+        does.buy = 'no';
+        site.state.vendorUsers[EMAIL].plan = 'free';
         site.state.vendorPlanPage = true;
         process.env.CONNECT_SCRIPT = 'paid';
         fs.rmSync(process.env.CONNECT_TRANSCRIPT, { force: true });
         fs.rmSync(stateFile, { force: true });
         await session.fromPartition(browser.PART).clearStorageData({ storages: ['cookies'] });
         const lines2 = [];
-        const r2 = await flow.connect({ engine: id }, { id: 'run-plan-page', emit: (ev) => lines2.push(`${ev.type}: ${ev.text}`) });
+        const r2 = await flow.connect({ engine: id }, { id: 'run-plan-page', emit: emitTo(lines2, new Set()) });
         const t2 = fs.readFileSync(process.env.CONNECT_TRANSCRIPT, 'utf8');
-        out({ scenario: 'planPage', result: r2, lines: lines2, hits: site.state.hits.map((h) => h.what), refused: /Kea never pays, buys or subscribes/.test(t2), tools: t2.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.type === 'tool').map((l) => l.tool) });
+        out({ scenario: 'planPage', result: r2, lines: lines2, payments: site.state.payments.length, hits: site.state.hits.map((h) => h.what), refused: /Not clicked: that pays, buys or subscribes, and Kea pays only after the person approves the purchase\. If the account needs a paid plan, call connect_needs_plan/.test(t2), tools: t2.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.type === 'tool').map((l) => l.tool) });
       } else out(row);
       setup._test.setDeps(null);
       await site.close();

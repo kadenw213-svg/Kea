@@ -3,7 +3,9 @@
 // downloads, programs and status checks. Nothing real: the downloads are test/engines/standins/downloads.cjs, the
 // programs' sign-in is test/engines/standins/fakeSignIn.cjs, the maker's site and the mailbox are
 // test/connect/fixtures/fakeService.cjs. With KEA_CONNECT_STANDIN=test/connect/fixtures/standinEngine.cjs no AI runs.
-//   SETUP_STANDIN_PLAN=free   the stand-in account has no paid plan (the card ends on "a plan is needed")
+//   SETUP_STANDIN_PLAN=free   the stand-in account has no paid plan: the plan is offered with the approval card, and
+//                             a payment at the stand-in maker's shop (fake money) puts the account on it
+//   SETUP_STANDIN_PRICE=<cents>  what that plan costs at the stand-in shop (default 2200)
 //   SETUP_STANDIN_SLOW=<ms>   a pause at each step, so a picture can be taken of it
 'use strict';
 const fs = require('fs');
@@ -33,6 +35,14 @@ function deps() {
     } catch {}
     const downloads = await R('test/engines/standins/downloads.cjs').start();
     site = await R('test/connect/fixtures/fakeService.cjs').start({ vendorUsers: { [email]: { plan: process.env.SETUP_STANDIN_PLAN || 'pro' } } });
+    if (Number(process.env.SETUP_STANDIN_PRICE)) site.state.price = Number(process.env.SETUP_STANDIN_PRICE);
+    // (What the shop took, for the walk to check afterwards: scripts/walk.cjs --setup.)
+    let kept = 0;
+    setInterval(() => {
+      if (site.state.payments.length === kept) return;
+      kept = site.state.payments.length;
+      fs.writeFileSync(path.join(app.getPath('userData'), 'standin-payments.json'), JSON.stringify(site.state.payments.map((p) => ({ cents: p.cents, shown: p.shown, number: p.number }))));
+    }, 300).unref();
     process.env.KEA_CONNECT_FAKE_SITE = site.base;
     process.env.KEA_FAKE_MAIL_CODES = `${site.base}/debug/mail`;
     process.env.KEA_BROWSER_ALLOW_LOCAL = '1';
@@ -41,7 +51,9 @@ function deps() {
   const status = async (id) => {
     await ready;
     const s = signedIn(id);
-    return { installed: !!inst.own(id), loggedIn: !!inst.own(id) && !!s.loggedIn, account: s.email || '', plan: s.plan || '', method: '', version: (inst.own(id) || {}).version || '', help: '' };
+    // (The plan: what the stand-in maker has for the account now, as the real program asks its maker.)
+    const plan = (s.loggedIn && id === 'claude-code' && (site.state.vendorUsers[s.email] || {}).plan) || s.plan || '';
+    return { installed: !!inst.own(id), loggedIn: !!inst.own(id) && !!s.loggedIn, account: s.email || '', plan, method: '', version: (inst.own(id) || {}).version || '', help: '' };
   };
   // (What the picker and the chat ask: the same stand-in answer.)
   for (const [id, file] of [['claude-code', 'claudeCodeEngine.cjs'], ['codex', 'codexEngine.cjs'], ['gemini-cli', 'geminiEngine.cjs'], ['antigravity', 'antigravityEngine.cjs']]) R(`electron/core/engine/${file}`).status = () => status(id);

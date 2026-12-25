@@ -31,17 +31,7 @@ export interface ConnectInput {
 export type ConnectEvent = { type: 'line' | 'waiting'; text: string } | { type: 'ask'; ask: string; question: string } | { type: 'purchase'; id: string };
 export type ConnectResult =
   | { ok: true; route: 'already' | 'oauth' | 'mcp' | 'agent' | 'pack' | 'engine'; connection: string; words: string; engine?: string; mcp?: { url: string; name: string; tools: any[]; connection: string } }
-  | { ok: false; error: string; stopped?: boolean; needsKey?: boolean; needsPurchase?: NeedsPurchase; link?: string; switchTo?: string };
-/**
- * A paid plan the person needs before what they connected can be used (an AI program's plan). Kea never pays: the
- * card says so and opens the maker's plan page. (Kea's payment approval, when it is built, takes this same value.)
- */
-export interface NeedsPurchase {
-  vendor: string;
-  plan: string;
-  price?: string;
-  url?: string;
-}
+  | { ok: false; error: string; stopped?: boolean; needsKey?: boolean; link?: string; switchTo?: string };
 
 interface Bridge {
   run(id: string, input: ConnectInput): Promise<ConnectResult>;

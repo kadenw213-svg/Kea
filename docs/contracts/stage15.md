@@ -190,12 +190,24 @@ last four), with Approve and Don't. There are no standing approvals.
 | Every purchase is written down: what, how much, how often, where, the card's brand and last four, when, and that the person approved it | `purchases.jsonl` in the profile, and a `purchase` step in the run log |
 | In the person's own window (stage 17) paying stays refused | `browserTools` (`kea: true`) |
 
-**needsPurchase.** A route of Connect, a pack's connector or the install flow answers
-`needsPurchase: { vendor, plan, price, url }` ("Claude Code needs Claude Pro"). `connectFlow.needsPurchase(need,
-{ emit, why, onStop })` gets that plan's checkout ready with the connecting run and emits `{ type: 'purchase', id }`;
-the caller draws `<PurchaseCard id>` (ConnectRun does). → `{ ok: true, bought }` or `{ ok: false, error, declined?,
-stopped? }`. `connectFlow.connect` does this by itself when a route answers `needsPurchase`, then runs the route once
-more.
+**needsPurchase** (the one contract for a purchase that connecting something needs). A route of Connect, a pack's
+connector or the install flow (`engine/setup.cjs`, stage 3) answers `needsPurchase: { vendor, plan, price, url }`,
+with `why` ("for Claude Code") and, when there is a page to do it by hand, `link`.
+`connectFlow.needsPurchase(need, { emit, why, driver?, onStop })` gets that plan's checkout ready with the
+connecting run and emits `{ type: 'purchase', id }`; the caller draws `<PurchaseCard id>` (ConnectRun does). With a
+`why`, the line over the card asks in one sentence, with the price code read from the checkout page, not the one in
+the offer: "Claude Code needs Claude Pro, $20/month. Set it up?". → `{ ok: true, bought }` or
+`{ ok: false, error, declined?, stopped? }`.
+
+`connectFlow.connect` does this by itself when a route answers `needsPurchase`, then runs the route once more with
+`bought: true`:
+- An AI program's plan: the checkout is got ready by the person's other AI when one is ready, else by Kea's
+  included AI (`setup.driver`; feature `connect:agent`). With neither, nothing is offered and the result says so.
+- After Approve, `setup.connect(id, { bought: true })` asks the program again (a few times, while the maker's side
+  catches up) and the connecting carries on. One Connect offers one purchase at most: a route that still answers
+  `needsPurchase` after it was bought gets plain words back ("…was paid for, but Claude Code doesn't see it yet").
+- Don't, or a purchase that couldn't be made: nothing is bought, the result is `{ ok: false, error, link? }`, and
+  the Connect card shows "Set it up yourself" (`link`) with Advanced on.
 
 ## Tests
 

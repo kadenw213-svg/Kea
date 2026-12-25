@@ -231,9 +231,13 @@ never tried again (`bad`).
 - No mailbox Kea can read and no saved sign-in, `ai.signInForMe` off, no AI to work the page, or a run that got
   stuck or ran out of allowance: the page opens in the person's own browser and the program hears the answer.
 - Google's (Antigravity, Gemini CLI): always the person's own browser. Google refuses a sign-in inside an app.
-- A paid plan the account doesn't have: `{ ok: false, needsPurchase: { vendor, plan, price, url } }` (the tool
-  `connect_needs_plan`, or `claude auth status` saying the plan is free). Kea never pays; the card links the
-  maker's plan page. Kea's payment approval, when it is built, takes the same value.
+- A paid plan the account doesn't have (the tool `connect_needs_plan`, or `claude auth status` saying the plan is
+  free): `setup.connect` answers `{ ok: false, needsPurchase: { vendor, plan, price, url }, why, link }`, and the
+  one contract for what happens next is `docs/contracts/stage15.md`, section 10 (needsPurchase): the approval card
+  under "Claude Code needs Claude Pro, $20/month. Set it up?", bought only on the person's own Approve, then
+  `setup.connect(id, { bought: true })` asks the program again and Connect carries on. An address the page gave
+  counts only on the maker's own site. Gemini CLI on a free Google account offers Antigravity instead
+  (`switchTo`), never a purchase.
 
 **Kea's included AI only sets things up** (`includedAi.cjs`): features `connect:*` and `setup:*`. Any other call is
 refused before it is sent: `{ error: 'Kea needs an AI of your own for this. Set one up now?', code: 'own_ai_only',

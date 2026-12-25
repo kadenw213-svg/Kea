@@ -23,7 +23,8 @@
 //                       a page that shows a code for the program, ?style=redirect goes back to redirect_uri), /login
 //                       (an email box; the account is made when the email is new), /code (the 6-digit code it
 //                       "emailed"), a page saying a paid plan is needed (start({ vendorPlanPage: true })), and
-//                       /redeem, where the stand-in program swaps its code for { email, plan }
+//                       /redeem, where the stand-in program swaps its code for { email, plan }. The maker's plan is
+//                       bought at /site/<id>/plans (below): a payment there puts its accounts on the paid plan
 //   /site/<id>/checkout a checkout for the Pro plan: its total, boxes for a card, and the button that pays; /pay
 //                       takes the payment (kept in state.payments). /site/<id>/plans: a prices page with a plan's own
 //                       Subscribe button that leads to the checkout. /debug/price?v=<cents> changes the total, and
@@ -227,6 +228,8 @@ ${boxes}${framed}
       state.payments.push({ id, cents: state.price, shown: Number(b.shown), number, exp: String(b.exp), cvc: String(b.cvc), name: String(b.ccname || ''), addr: String(b.addr || ''), city: String(b.city || ''), zip: String(b.zip || ''), at: Date.now() });
       state.hits.push({ what: 'paid', id, cents: state.price });
       if (user) user.pro = true;
+      // (An AI program's maker: the account now has the plan the program needs.)
+      if (id === 'claude' || id === 'chatgpt') for (const u of Object.values(state.vendorUsers)) u.plan = 'pro';
       return out('Thank you', `<h1>Thank you</h1><p>${esc(nameOf(id))} Pro is active. We charged ${money(state.price)} to the card ending ${esc(number.slice(-4))}.</p><p><a href="${root}/dashboard">Back to the dashboard</a></p>`);
     }
     if (rest === '/hang') {

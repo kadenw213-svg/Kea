@@ -192,7 +192,25 @@
 }
 .as-setup-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
+  max-width: 100%;
+}
+/* A Connect run that shows an approval card (a plan the AI program needs): the card gets a readable width under the
+   run's line, read from the left, and the other button goes under it. */
+.as-setup-actions:has(.pay-card) {
+  flex-direction: column;
+  align-items: center;
+  width: min(520px, 100%);
+}
+.as-setup-actions:has(.pay-card) .qc-run {
+  width: 100%;
+  align-items: stretch;
+  text-align: left;
+}
+.as-setup .pay-card {
+  max-width: none;
 }
 .as-err {
   color: var(--danger);

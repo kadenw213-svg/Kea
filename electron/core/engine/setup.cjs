@@ -16,7 +16,10 @@
 //        program hears the answer by itself.
 //      - Google's (Antigravity, Gemini CLI): always the person's own browser. Google refuses a sign-in inside an app.
 //   4. The program is asked again whether it is signed in. A plan the program needs and the account doesn't have:
-//      the result carries `needsPurchase: { vendor, plan, price, url }`. Kea never pays.
+//      the result carries `needsPurchase: { vendor, plan, price, url }` (docs/contracts/stage15.md, section 10).
+//      connectFlow.connect offers that plan with the approval card ("Claude Code needs Claude Pro, $20/month. Set it
+//      up?"), buys it only on the person's own Approve, and runs this once more (`o.bought`): the program is asked
+//      again, and with the plan there the connecting carries on. A second purchase is never offered in one Connect.
 //
 // Also here: keeping Kea's own copies up to date (once a day at most, quietly, the last good version put back when a
 // new one fails the engine's own check), and never a copy the person installed.
@@ -24,12 +27,12 @@
 const path = require('path');
 
 const META = {
-  'claude-code': { label: 'Claude', program: 'Claude Code', vendor: 'Anthropic', hosts: ['claude.ai', 'claude.com', 'anthropic.com'], plan: { vendor: 'Anthropic', plan: 'Claude Pro or Max', price: 'from $20 a month', url: 'https://claude.ai/upgrade' }, needs: 'Claude Code runs only on a paid Claude plan (Pro or Max).' },
+  'claude-code': { label: 'Claude', program: 'Claude Code', vendor: 'Anthropic', hosts: ['claude.ai', 'claude.com', 'anthropic.com'], plan: { vendor: 'Anthropic', plan: 'Claude Pro', price: '$20/month', url: 'https://claude.ai/upgrade' } },
   // (ChatGPT's Free and Go plans include Codex, with small limits: OpenAI's help centre, checked 2026-12-24.)
-  codex: { label: 'Codex', program: 'Codex', vendor: 'ChatGPT', hosts: ['openai.com', 'chatgpt.com'], plan: { vendor: 'OpenAI', plan: 'ChatGPT Plus', price: 'from $20 a month', url: 'https://chatgpt.com/#pricing' }, needs: 'This ChatGPT account has no plan that includes Codex.' },
+  codex: { label: 'Codex', program: 'Codex', vendor: 'ChatGPT', hosts: ['openai.com', 'chatgpt.com'], plan: { vendor: 'OpenAI', plan: 'ChatGPT Plus', price: '$20/month', url: 'https://chatgpt.com/#pricing' } },
   // (Google stopped serving free and Google One accounts on Gemini CLI on 2026-06-18: those use Antigravity.)
-  'gemini-cli': { label: 'Gemini CLI', program: 'Gemini CLI', vendor: 'Google', hosts: ['google.com'], plan: { vendor: 'Google', plan: 'a paid Gemini plan', price: '', url: 'https://geminicli.com/plans/' }, needs: 'Gemini CLI no longer runs on a free Google account. Antigravity is Google’s free one: choose it instead.' },
-  antigravity: { label: 'Antigravity', program: 'Antigravity', vendor: 'Google', hosts: ['google.com'], plan: null, needs: '' }
+  'gemini-cli': { label: 'Gemini CLI', program: 'Gemini CLI', vendor: 'Google', hosts: ['google.com'], plan: null, switchTo: 'antigravity', needs: 'Gemini CLI no longer runs on a free Google account. Antigravity is Google’s free one: choose it instead.', link: 'https://geminicli.com/plans/' },
+  antigravity: { label: 'Antigravity', program: 'Antigravity', vendor: 'Google', hosts: ['google.com'], plan: null }
 };
 const IDS = Object.keys(META);
 
@@ -127,9 +130,10 @@ async function driver(id) {
 const running = new Map(); // engine id -> the connect under way
 
 /**
- * Connect an engine. `o`: { emit(event), onStop(fn), ask }. → what connectFlow.connect answers:
+ * Connect an engine. `o`: { emit(event), onStop(fn), ask, bought? (the plan was just paid for: never offer one
+ * again) }. → what connectFlow.connect answers:
  *   { ok: true, route: 'engine', connection, words, engine }
- *   { ok: false, error, kind?, link?, needsPurchase?, switchTo?, stopped? }
+ *   { ok: false, error, kind?, link?, needsPurchase?, why?, switchTo?, stopped? }
  */
 async function connect(id, o = {}) {
   const meta = META[id];
@@ -155,7 +159,20 @@ async function run(id, meta, o) {
       stopNow();
     });
   const done = (st) => ({ ok: true, route: 'engine', engine: id, connection: meta.label, words: `${meta.label} is connected${st && st.account ? ` as ${st.account}` : ''}.` });
-  const purchase = (extra = {}) => ({ ok: false, engine: id, needsPurchase: { ...(meta.plan || {}), ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v)) }, error: `You’re signed in, and ${meta.program} is set up. ${meta.needs}`, ...(id === 'gemini-cli' ? { switchTo: 'antigravity' } : {}) });
+  /** A plan is needed. `seen`: what the maker's page said ({ plan, price, url }); its address counts only on the maker's own site. */
+  const purchase = (seen = {}) => {
+    // (A program with a free one beside it: that is offered, not a purchase.)
+    if (!meta.plan) return { ok: false, engine: id, error: meta.needs || `${meta.program} needs a paid plan.`, ...(meta.switchTo ? { switchTo: meta.switchTo } : {}), ...(meta.link ? { link: meta.link } : {}) };
+    let host = '';
+    try {
+      host = new URL(String(seen.url || '')).hostname.toLowerCase();
+    } catch {}
+    const need = { ...meta.plan, ...(seen.plan ? { plan: seen.plan } : {}), ...(seen.price ? { price: seen.price } : {}), ...(host && meta.hosts.some((h) => host === h || host.endsWith(`.${h}`)) ? { url: seen.url } : {}) };
+    const words = `${meta.program} needs ${need.plan}${need.price ? `, ${need.price}` : ''}.`;
+    // (Paid for a moment ago and the program still doesn't see it: said plainly, and nothing more is offered.)
+    if (o.bought) return { ok: false, engine: id, error: `${need.plan} was paid for, but ${meta.program} doesn’t see it yet. Try again in a minute.`, link: need.url };
+    return { ok: false, engine: id, needsPurchase: need, why: `for ${meta.program}`, error: words, link: need.url };
+  };
 
   // 1. The program.
   line(`Connecting ${meta.label}`);
@@ -179,8 +196,17 @@ async function run(id, meta, o) {
       return { installed: true, loggedIn: false };
     }
   };
-  let st = await check();
   const planMissing = (s) => id === 'claude-code' && s.loggedIn && String(s.plan || '').toLowerCase() === 'free';
+  /** The program asked again; after a purchase a few times over, while the maker's side catches up. */
+  const checked = async () => {
+    let s = await check();
+    for (let i = 0; o.bought && planMissing(s) && i < (d.planTries ?? 5) && !stopped; i++) {
+      await new Promise((r) => setTimeout(r, d.planWait ?? 3000));
+      s = await check();
+    }
+    return s;
+  };
+  let st = await checked();
   if (st.loggedIn) return planMissing(st) ? purchase() : done(st);
 
   // 3. Signing in.
@@ -248,7 +274,7 @@ async function run(id, meta, o) {
 
   // 4. The program says.
   line(`Checking ${meta.label}`);
-  st = await check();
+  st = await checked();
   if (bought || out.needsPlan || planMissing(st)) return purchase(bought || {});
   if (st.loggedIn) return done(st);
   return { ok: false, engine: id, error: out.error ? `${meta.vendor}’s sign-in didn’t finish: ${out.error}` : `${meta.vendor}’s sign-in didn’t finish. Try again.` };

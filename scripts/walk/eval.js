@@ -68,6 +68,82 @@
   let n = 1;
   const num = () => String(n++).padStart(2, '0');
 
+  // ---------- Setting up an AI of the person's own (scripts/walk.cjs --setup; docs/contracts/stage3.md 3C and stage15.md 10) ----------
+  // (Stand-ins for the downloads, the program, its maker's site and shop and the AI that works the pages; a card
+  // network's test number. Nothing real is downloaded, signed in to or charged.)
+  if (cfg.setup) {
+    const asked = new Map();
+    let askN = 0;
+    window.__walkPage = (id, r) => asked.get(id)?.(r);
+    const main = (o) =>
+      new Promise((res) => {
+        const id = `setup${++askN}`;
+        asked.set(id, res);
+        console.debug(`[walk:page] ${JSON.stringify({ id, ...o })}`);
+        setTimeout(() => res({ ok: false, error: 'the main process did not answer' }), 20000);
+      });
+    const typeIn = (el, text) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, text);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const line = () => tid('connect-line')?.textContent || '';
+    // No AI of their own yet: the chat's first card offers to set one up.
+    await step(`${num()}-setup-no-ai`, async () => {
+      const card = need(await waitFor(() => tid('ai-setup'), 15000), 'the set-up card in the chat');
+      if (!/Kea needs an AI of your own/.test(card.textContent)) throw new Error(`the card says “${card.textContent}”`);
+      if (/never pays/i.test(card.textContent)) throw new Error('the card still says Kea never pays');
+    });
+    // Claude: Kea gets the program and signs in by itself.
+    await step(`${num()}-setup-connecting`, async () => {
+      need(tid('ai-setup-claude-code'), 'Claude on the set-up card').click();
+      need(await waitFor(() => /Getting Claude Code|Setting Claude Code up|Signing in/.test(line()), 30000), `Kea getting Claude Code (the line says “${line()}”)`);
+    }, 200);
+    // The account has no plan Claude Code runs on: one line asks, over the approval card.
+    await step(`${num()}-setup-plan-needed`, async () => {
+      need(await waitFor(() => tid('purchase-card') && /Set it up\?/.test(line()), 90000), `the approval card under the question (the line says “${line()}”)`);
+      if (line() !== 'Claude Code needs Claude Pro, $20/month. Set it up?') throw new Error(`the line says “${line()}”`);
+      const text = tid('purchase-card').textContent;
+      for (const re of [/Claude Pro/, /\$20\.00/, /a month/, /to 127\.0\.0\.1/]) if (!re.test(text)) throw new Error(`the approval card says “${text}”: no ${re}`);
+      if (tid('connect-plans') || /See .* plans|Check again|never pays/i.test(tid('ai-setup').textContent)) throw new Error('the old “See plans / Check again” card is still there');
+      if ((await window.api.pay.history()).value.length) throw new Error('something was paid before the person approved');
+    }, 700);
+    // No card saved yet, and the plan's own page has no boxes for one: the first Approve goes on to the checkout,
+    // which asks for a card, and the card is added on the approval card itself. Nothing is paid yet.
+    await step(`${num()}-setup-card-added`, async () => {
+      // (A script's click is not the person's: nothing happens.)
+      tid('purchase-approve').click();
+      await sleep(500);
+      if (tid('card-form') || (await window.api.pay.history()).value.length) throw new Error('a script’s click on Approve was taken');
+      const first = await main({ press: '[data-testid="purchase-approve"]' });
+      need(first?.ok, `a real click on Approve (${first?.error || ''})`);
+      need(await waitFor(() => tid('card-form'), 30000), 'the card form on the approval card');
+      if ((await window.api.pay.history()).value.length) throw new Error('something was paid with no card');
+      for (const [k, v] of Object.entries({ number: '4242 4242 4242 4242', exp: '12/30', name: 'Sam Rivera', line1: '1 Test Street', city: 'Testville', region: 'CA', postal: '90210', country: 'United States', cvc: '737' })) if (tid(`card-${k}`)) typeIn(tid(`card-${k}`), v);
+      need(tid('card-save'), 'Save card').click();
+      need(await waitFor(() => !tid('card-form') && /Visa ending 4242/.test(tid('purchase-card')?.textContent || ''), 8000), 'the saved card on the approval card');
+      if (tid('purchase-cvc') && !tid('purchase-cvc').value) typeIn(tid('purchase-cvc'), '737');
+      await sleep(200);
+      if (/4242 ?4242 ?4242|Sam Rivera|Test Street/.test(tid('ai-setup').textContent)) throw new Error('the card shows more than its brand and last four digits');
+    }, 500);
+    // The person's own click on Approve: paid once, the program asked again, Claude connected.
+    await step(`${num()}-setup-approved`, async () => {
+      const r = await main({ press: '[data-testid="purchase-approve"]' });
+      need(r?.ok, `a real click on Approve (${r?.error || ''})`);
+      need(await waitFor(() => tid('purchase-card')?.getAttribute('data-state') === 'paid' || !tid('ai-setup'), 30000), `the card saying it was bought (it says: ${tid('purchase-card')?.textContent})`);
+    }, 100);
+    await step(`${num()}-setup-ready`, async () => {
+      need(await waitFor(() => !tid('ai-setup'), 60000), `the set-up card gone once Claude is connected (it says: ${tid('ai-setup')?.textContent})`);
+      const hist = (await window.api.pay.history()).value;
+      if (hist.length !== 1 || hist[0].amount !== '$20.00' || hist[0].every !== 'month' || hist[0].card !== 'Visa ending 4242') throw new Error(`the purchase log has ${JSON.stringify(hist)}`);
+      const st = await window.api.aiEngine.status?.('claude-code');
+      if (st && !(st.installed && st.loggedIn)) throw new Error(`Claude Code’s status is ${JSON.stringify(st)}`);
+    }, 900);
+    const out = { shots: done.length, failed, goTimes: {} };
+    console.debug(`[walk:done] ${JSON.stringify(out)}`);
+    await sleep(300);
+    return out;
+  }
+
   // ---------- Paying, after the person approved it (scripts/walk.cjs --pay; docs/contracts/stage15.md, section 10) ----------
   // (The stand-in checkout on this PC, the stand-in engine and a card network's test number: no AI, no real site,
   // no real card, nothing charged.)

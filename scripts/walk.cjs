@@ -27,6 +27,11 @@
 //                      in Settings, the approval card in the chat, a scripted Approve turned away, a real click on
 //                      Approve paying once, and a purchase a background job queued under "Waiting for you".
 //                      --pay-only: just that (a short walk)
+//   --setup            a short walk of Kea setting up an AI of the person's own, with nothing real (stand-ins for
+//                      the downloads, the program, its maker's site and shop, and the AI that works the pages:
+//                      test/engines/fixtures/setupStandin.cjs): no AI yet, the chat's set-up offer, Claude, the plan
+//                      it needs ("Claude Code needs Claude Pro, $20/month. Set it up?") over the approval card, a
+//                      real click on Approve, paid once at the stand-in shop, and the chat ready on Claude
 //   --engine <id>      the stand-in engine the walk's jobs, pipeline, --chat-edit and --page run on: codex (the default),
 //                      gemini-cli or antigravity. (Claude Code has no stand-in a running Kea can be pointed at, and
 //                      the API and Kea-account engines need a server: test/engines covers those.)
@@ -62,6 +67,7 @@ const opt = (name, fallback = '') => {
 const ENGINE = opt('engine', 'codex');
 if (!['codex', 'gemini-cli', 'antigravity'].includes(ENGINE)) throw new Error('--engine is codex, gemini-cli or antigravity (the engines with a stand-in program).');
 const PAY = args.includes('--pay') || args.includes('--pay-only');
+const SETUP = args.includes('--setup');
 const name = opt('name', 'walk').replace(/[^\w.-]+/g, '-');
 const out = opt('out') ? outPath(opt('out'), '--out') : keaBuild('walk', name);
 const work = keaBuild('walk', '_work', name);
@@ -127,12 +133,15 @@ const settings = {
   // (--chat-edit: the chat runs on a stand-in for Codex, which changes the open document through Kea's real tools.)
   // (The walk stays on Kea's included AI, which nothing answers for: without this, Kea would move to an AI of the
   // person's own that is ready on this PC, and Claude Code has no stand-in here.)
-  'ai.keepIncluded': true,
+  // (--setup: nothing is chosen and nothing is kept, so the chat's first card is the set-up offer.)
+  'ai.keepIncluded': !SETUP,
   ...(args.includes('--chat-edit') || args.includes('--page') || PAY ? { 'ai.engine': ENGINE } : {}),
   ...(args.includes('--real-claude') ? { 'ai.engine': 'claude-code', 'ai.effort': 'low' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
 };
 fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings, null, 2));
+// (--setup: the person of the walk, as the Kea account would name them. A made-up address; no account is signed in to.)
+if (SETUP) fs.writeFileSync(path.join(profile, 'hub-account.json'), JSON.stringify({ email: 'sam@example.test', name: 'Sam Rivera' }));
 JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8'));
 
 // ---------- Things for the lists that are otherwise empty ----------
@@ -279,7 +288,7 @@ if (!study && opt('profile')) {
 // (--page: a local stand-in site with a class-site page and a sheet-like page, for the chat to work in. Never a real site.)
 const pageSite = args.includes('--page') || PAY ? require('../test/connect/fixtures/fakeService.cjs').start({}) : Promise.resolve(null);
 pageSite.then((site) => {
-  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site && args.includes('--page') ? site.base : '', pay: site && PAY ? site.base : '', payOnly: args.includes('--pay-only'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
+  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site && args.includes('--page') ? site.base : '', pay: site && PAY ? site.base : '', payOnly: args.includes('--pay-only'), setup: SETUP, chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
   const evalFile = path.join(work, 'eval.js');
   fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -313,6 +322,20 @@ pageSite.then((site) => {
     KEA_ENGINE_ANTIGRAVITY: JSON.stringify([process.execPath, path.join(REPO, 'test', 'engines', 'standins', 'fakeAgy.cjs')]),
     FAKE_ENGINE_STATE: (fs.mkdirSync(path.join(work, 'engine'), { recursive: true }), path.join(work, 'engine')),
     FAKE_SIGNED_OUT: '1',
+    // (--setup: stand-ins for the downloads, the program and its maker's site and shop, on a free account; a stand-in
+    // for the AI that works the pages. Nothing real is downloaded, signed in to or paid.)
+    ...(SETUP
+      ? {
+          KEA_SETUP_STANDIN: path.join(REPO, 'test', 'engines', 'fixtures', 'setupStandin.cjs'),
+          KEA_CONNECT_STANDIN: path.join(REPO, 'test', 'connect', 'fixtures', 'standinEngine.cjs'),
+          SETUP_STANDIN_PLAN: 'free',
+          SETUP_STANDIN_SLOW: '500',
+          SETUP_STANDIN_PRICE: '2000',
+          CONNECT_TRANSCRIPT: path.join(work, 'connect-transcript.jsonl'),
+          KEA_ENGINES_DIR: path.join(work, 'engines'),
+          KEA_BROWSER_ALLOW_LOCAL: '1'
+        }
+      : {}),
     USERPROFILE: home,
     HOME: home
   });
@@ -368,6 +391,15 @@ pageSite.then((site) => {
       const paid = (site?.state?.payments || []).map((p) => `${p.cents} ${p.shown} ${p.number}`);
       if (paid.length !== 1 || paid[0] !== '2200 2200 4242424242424242') failed.push(`--pay: the stand-in shop took ${paid.length} payment(s): ${JSON.stringify(paid.map((p) => p.replace(/\d{12}(\d{4})$/, '…$1')))}`);
       else console.log('--pay: the stand-in shop took one payment, $22.00, after the click on Approve.');
+    }
+    // (--setup: what the stand-in maker's shop took. One payment, of the total on the approval card, with the test card.)
+    if (SETUP && rec?.finished) {
+      let paid = [];
+      try {
+        paid = JSON.parse(fs.readFileSync(path.join(profile, 'standin-payments.json'), 'utf8')).map((p) => `${p.cents} ${p.shown} ${p.number}`);
+      } catch {}
+      if (paid.length !== 1 || paid[0] !== '2000 2000 4242424242424242') failed.push(`--setup: the stand-in shop took ${paid.length} payment(s): ${JSON.stringify(paid.map((p) => p.replace(/\d{12}(\d{4})$/, '…$1')))}`);
+      else console.log('--setup: the stand-in shop took one payment, $20.00, after the click on Approve.');
     }
     const problems = shots.reduce((n, s) => n + s.problems.length, 0);
     console.log(`\n${shots.length} screenshots in ${Math.round((Date.now() - started) / 1000)} s (Electron exit ${code}); ${problems} page warnings or errors (walk.json lists them per screenshot).`);

@@ -13,7 +13,8 @@
 //      saves the key encrypted.
 // An AI program Kea runs on (Claude Code, Codex, Gemini CLI, Antigravity: input { engine }) is connected by
 // engine/setup.cjs, as one more route of the same run (route 'engine'): Kea installs the program, signs it in and
-// says when a paid plan is needed (`needsPurchase`).
+// answers `needsPurchase` when the account has no plan the program runs on. The plan is then offered like any other
+// purchase a connection needs (below), and once it is paid for the program is asked again and the run carries on.
 // Before those: a connector a pack brought that says the request is its own (School's class site) is linked by the
 // pack, in the same run (route 'pack'). The core asks each connector; it names no pack.
 // Whatever the route, the caller gets short lines as it goes ({ type: 'line' | 'waiting' }) and one result:
@@ -21,8 +22,11 @@
 // A purchase a connection needs (owner, 2026-12-25; docs/contracts/stage15.md, section 10): a route, a pack's
 // connector or the install flow answers `needsPurchase: { vendor, plan, price, url }` ("Claude Code needs Claude
 // Pro"). `needsPurchase()` here gets that plan's checkout ready in a Kea window and shows the person the approval
-// card ({ type: 'purchase', id }, drawn by the caller: src/core/pay/PurchaseCard.tsx). It is bought only by their own
-// press on Approve; then the connecting carries on (`connect` runs the route once more).
+// card ({ type: 'purchase', id }, drawn by the caller: src/core/pay/PurchaseCard.tsx), under one line that asks
+// ("Claude Code needs Claude Pro, $20/month. Set it up?", with the price Kea read from the checkout page). It is
+// bought only by their own press on Approve; then the connecting carries on (`connect` runs the route once more,
+// and never offers a second purchase). Said no, or it couldn't be bought: the result carries `link` (the maker's
+// own page), which the Connect card shows as "Set it up yourself" with Advanced on.
 // The agentic run works on every engine, Kea's included AI too (owner, 2026-12-24).
 'use strict';
 const crypto = require('crypto');
@@ -258,7 +262,9 @@ function cleanOffer(need) {
  * needs a paid plan first. Kea gets that plan's checkout ready (the connecting run, with the chosen engine) and
  * shows the approval card; only the person's own press on Approve buys it.
  *   o.emit(event)   { type: 'line' | 'waiting', text } and { type: 'purchase', id } (the card to draw)
- *   o.why           what it is for, in a few words ("for Claude Code")
+ *   o.why           what it is for, in a few words ("for Claude Code"): the card's line then asks "Claude Code needs
+ *                   <plan>, <the price read from the page>. Set it up?"
+ *   o.driver        the AI that gets the checkout ready ({ engine, model, effort }; default: the chosen one)
  *   o.onStop(fn)    hands back how to stop it
  * → { ok: true, bought: plan } or { ok: false, error, declined?, stopped? }. Never throws.
  */
@@ -270,7 +276,8 @@ async function needsPurchase(need, o = {}) {
     try {
       host = new URL(offer.url).hostname;
     } catch {}
-    const run = D().agent.start({ service: { name: offer.vendor, kind: 'plan', plan: offer.plan, price: offer.price, start: offer.url, hosts: [host] }, why: o.why, emit: o.emit, ask: o.ask });
+    const needs = /^for \S/.test(String(o.why || '')) ? String(o.why).replace(/^for /, '').slice(0, 60) : '';
+    const run = D().agent.start({ service: { name: offer.vendor, kind: 'plan', plan: offer.plan, price: offer.price, start: offer.url, hosts: [host], needs }, why: o.why, emit: o.emit, ask: o.ask, ...(o.driver ? { driver: o.driver } : {}) });
     o.onStop && o.onStop(() => run.stop('Stopped.'));
     const out = await run.done;
     if (out.ok && out.paid) return { ok: true, bought: offer.plan };
@@ -291,10 +298,19 @@ async function connect(input = {}, o = {}) {
   if (!first || !first.needsPurchase || o.bought) return first;
   const state = { stop: () => {}, stopped: false };
   const id = String(o.id || crypto.randomUUID());
+  // (What only this side needs is not the caller's: the result says what happened, and where to do it by hand.)
+  const by = first.link ? { link: first.link } : {};
   running.set(`${id}:buy`, state);
   try {
-    const got = await needsPurchase(first.needsPurchase, { emit: o.emit, ask: o.ask, why: first.why || input.why, onStop: (fn) => ((state.stop = fn), state.stopped && fn()) });
-    if (!got.ok) return { ok: false, error: got.error, ...(got.stopped || state.stopped ? { stopped: true } : {}) };
+    // An AI program's plan: the program itself can't get its own checkout ready. The person's other AI does when
+    // one is ready, else Kea's included AI (engine/setup.cjs driver), whose job setting up is.
+    let driver = null;
+    if (input.engine) {
+      driver = await (o.setup || require('../engine/setup.cjs')).driver(String(input.engine)).catch(() => null);
+      if (!driver) return { ok: false, error: `${first.error} Kea has no AI ready to get it for you: sign in to your Kea account, or get the plan yourself and press Try again.`, ...by };
+    }
+    const got = await needsPurchase(first.needsPurchase, { emit: o.emit, ask: o.ask, why: first.why || input.why, ...(driver ? { driver } : {}), onStop: (fn) => ((state.stop = fn), state.stopped && fn()) });
+    if (!got.ok) return { ok: false, error: got.error, ...(got.stopped || state.stopped ? { stopped: true } : {}), ...by };
   } finally {
     running.delete(`${id}:buy`);
   }
@@ -335,7 +351,14 @@ async function connectOnce(input = {}, o = {}) {
   };
   try {
     // An AI program Kea runs on: installed, signed in and checked by Kea itself (engine/setup.cjs).
-    if (input.engine) return await (o.setup || require('../engine/setup.cjs')).connect(String(input.engine), { emit, onStop: (fn) => ((state.stop = fn), state.stopped && fn()), allowLocal: !!fakeSite() });
+    if (input.engine) {
+      const out = await (o.setup || require('../engine/setup.cjs')).connect(String(input.engine), { emit, bought: !!o.bought, onStop: (fn) => ((state.stop = fn), state.stopped && fn()), allowLocal: !!fakeSite() });
+      // (Kea's own checks: the maker's plan page is the stand-in shop's.)
+      if (out && out.needsPurchase && fakeSite()) out.needsPurchase = { ...out.needsPurchase, url: `${fakeSite()}/site/${String(input.engine) === 'codex' ? 'chatgpt' : 'claude'}/plans` };
+      // (One Connect offers one purchase at most.)
+      if (out && out.needsPurchase && o.bought) delete out.needsPurchase;
+      return out;
+    }
     // A connector a pack brought (School's class site): the pack links it its own way, as one more route of the
     // same run, with the same lines and the same answer. The core names no pack: it asks each connector.
     const packs = (o.packConnectors || (() => require('../packs/loader.cjs').connectors()))();

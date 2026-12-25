@@ -21,12 +21,13 @@ Packs use `ConnectRun` and `startConnect` from core; core's connect code imports
 ## 2. The flow
 
 `connect(input, { emit, id })` → `{ ok: true, route, connection, words, mcp? }` or
-`{ ok: false, error, stopped?, needs?: 'own-ai', needsKey?, needsPurchase?, link? }`. It never throws.
+`{ ok: false, error, stopped?, needs?: 'own-ai', needsKey?, link?, switchTo? }`. It never throws. (A route's own
+`needsPurchase` never reaches the caller: `connect` offers the purchase itself, `docs/contracts/stage15.md`, section 10.)
 
 `input.engine` (an AI program Kea runs on) is route `engine`: `electron/core/engine/setup.cjs` installs the program,
 signs it in and checks it (docs/contracts/stage3.md, 3C). Its sign-in is an agent run with `service.kind: 'signin'`
 (feature `setup:engine`): no key to save, ended by the program saying it is signed in, with the extra tool
-`connect_needs_plan`.
+`connect_needs_plan` (a sign-in run buys nothing: `connect_checkout` is refused in it).
 
 `input`: `{ service }` (a service in `keyServices.cjs`, by id or name), `{ mcpUrl }`, `{ oauth: <preset> }`,
 `{ id }` (sign in again), or `{ site: { host, keyPage?, docs?, kind?, headerName?, paramName? }, label }` for a

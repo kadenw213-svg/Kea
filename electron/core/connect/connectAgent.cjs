@@ -19,7 +19,8 @@
 // `o.signIn` says when the program is signed in. There is no key to save: the engine gets the person through the
 // maker's sign-in page (their email, a code from their mailbox, a new account when they have none) and approves the
 // program's own request; Kea ends the run when the program says it is signed in. A page that says a paid plan is
-// needed ends it with connect_needs_plan (Kea never pays). Recorded under "setup:engine".
+// needed ends it with connect_needs_plan: the plan is then offered to the person with the approval card
+// (connectFlow.cjs needsPurchase; a sign-in run itself has no way to pay). Recorded under "setup:engine".
 //
 // The engine's tools are one family, `connect-agent`, offered only to a run's own chat ("connect:<run>"). Every tool
 // here answers with text; nothing in this file returns a password or a key to a caller outside the main process.
@@ -158,7 +159,7 @@ function promptFor(run) {
       `- ${prog}’s own request for access (Authorize, Allow): click it yourself. The person asked for this.`,
       '- A “prove you’re human” check: call connect_hand_over with what "captcha". Don’t hand over anything you can do yourself.',
       '- A wait for the person can come back as “hasn’t done it yet”: make the same call again. That is not a failure.',
-      `- If the site says the account needs a paid plan or subscription before ${prog} can be used, call connect_needs_plan with the plan’s name, its price as the page shows it, and the page’s address. Never pay, subscribe, start a trial that needs a card, or add a payment method.`,
+      `- If the site says the account needs a paid plan or subscription before ${prog} can be used, call connect_needs_plan with the plan’s name, its price as the page shows it, and the page’s address. Kea then offers that plan to the person, who approves the purchase or doesn’t. Paying is never yours to do here: don’t subscribe, start a trial that needs a card, or add a payment method.`,
       `- After approving, read the page once more (connect_read). When a tool answers that ${prog} is signed in, you are done: answer with one short line.`,
       '- If it can’t be done, call connect_fail with one plain sentence the person can read. Don’t keep trying the same thing.',
       RULE
@@ -608,10 +609,27 @@ const records = [
       const run = await ready(ctx);
       const d = D();
       const s = run.service;
-      const what = String(item || '').trim() || (s.kind === 'plan' ? s.plan : `${s.name} paid plan`);
+      // (A program's sign-in buys nothing: the plan is offered to the person once this run has ended.)
+      if (run.signIn) return { ok: false, text: 'Not while signing an AI program in. If the account needs a paid plan, call connect_needs_plan.' };
+      // (A plan something else needs is bought under the name the person was offered, not one the engine made up.)
+      const what = s.kind === 'plan' ? s.plan : String(item || '').trim() || `${s.name} paid plan`;
       strip(run, 'waiting for your approval in Kea');
-      const r = await waiting(run, 'Waiting for you: approve the purchase, or say no', () =>
-        d.checkout().request({ chat: run.chat, scope: ctx.scope }, { tab: run.tab, button, item: what, every }, { origin: 'connect', waitMs: d.waitMs, onCard: (card) => run.emit({ type: 'purchase', id: card.id }) })
+      // The line over the approval card. A plan that something needs is asked about in one sentence, with the price
+      // Kea read from the page: "Claude Code needs Claude Pro, $20/month. Set it up?"
+      const asks = s.kind === 'plan' && !!s.needs;
+      const r = await waiting(
+        run,
+        'Waiting for you: approve the purchase, or say no',
+        () =>
+          d.checkout().request({ chat: run.chat, scope: ctx.scope }, { tab: run.tab, button, item: what, every }, {
+            origin: 'connect',
+            waitMs: d.waitMs,
+            onCard: (card) => {
+              run.emit({ type: 'purchase', id: card.id });
+              if (asks) run.emit({ type: 'waiting', text: `${s.needs} needs ${s.plan}, ${String(card.price || '').replace(/[.,]00$/, '')}${card.every ? `/${card.every}` : ''}. Set it up?` });
+            }
+          }),
+        { quiet: asks }
       );
       strip(run, r.state === 'paid' ? 'carrying on' : 'on the checkout');
       if (r.state === 'paid') {
@@ -649,12 +667,12 @@ const records = [
     id: 'connect_needs_plan',
     title: 'A paid plan is needed',
     effect: 'read',
-    description: 'While signing an AI program in: the site says the account needs a paid plan or subscription before the program can be used. Give the plan’s name, its price as the page shows it, and the page’s address. Kea tells the person and never pays. This ends the run.',
+    description: 'While signing an AI program in: the site says the account needs a paid plan or subscription before the program can be used. Give the plan’s name, its price as the page shows it, and the page’s address. Kea offers the plan to the person, and buys it only if they approve the purchase themselves. This ends the run.',
     input_schema: { type: 'object', properties: { plan: { type: 'string' }, price: { type: 'string' }, url: { type: 'string' } }, required: ['plan'] },
     async run({ plan, price, url }, ctx) {
       const run = runOf(ctx.scope);
       if (!run) return 'Ended.';
-      if (!run.signIn) return { ok: false, text: 'Only while signing an AI program in. For a service that needs a paid plan, call connect_fail.' };
+      if (!run.signIn) return { ok: false, text: 'Only while signing an AI program in. For a service whose key needs a paid plan, get the checkout ready and call connect_checkout.' };
       const st = run.secrets;
       run.purchase = { vendor: run.service.name, plan: mask(String(plan || '').trim().slice(0, 80), st), price: mask(String(price || '').trim().slice(0, 60), st), url: /^https:\/\//.test(String(url || '')) ? String(url).replace(/[?#].*$/, '').slice(0, 300) : '' };
       run.failed = `${run.service.program || run.service.name} needs a paid ${run.service.name} plan.`;

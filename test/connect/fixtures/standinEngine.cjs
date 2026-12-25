@@ -44,7 +44,7 @@ function decide({ system, results }) {
     if (/handed this page’s code to/.test(last)) return { tool: 'connect_read', input: {} };
     if (/needs a paid plan/.test(last)) {
       // (As a model might: it tries the button first. Kea refuses, and says what to call.)
-      if (script === 'paid' && !/Kea never pays/.test(all)) return click(/\[button\] Subscribe/);
+      if (script === 'paid' && !/Not clicked: that pays/.test(all)) return click(/\[button\] Subscribe/);
       return { tool: 'connect_needs_plan', input: { plan: (/part of (.+?),/.exec(all) || [])[1] || 'a paid plan', price: (/(\$\d+ a month)/.exec(all) || [])[1] || '', url: ((/^http:(\/\/\S+?\/authorize)/m.exec(all) || [])[1] || '').replace(/^/, 'https:') } };
     }
     if (/This page asks for a code/.test(last)) return { tool: 'connect_verify', input: { what: 'code' } };
