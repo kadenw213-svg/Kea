@@ -84,17 +84,35 @@ class InstallError extends Error {
   }
 }
 
+// Which version is newer: -1, 0 or 1. The numbers first ("1.10.0" is above "1.9.9"). With the same numbers, a
+// release is above its own pre-release ("1.2.3" is above "1.2.3-beta"), and two pre-releases go by their parts.
+// What follows a "+" is a build's label and never counts.
 const cmp = (a, b) => {
-  const pa = String(a).split(/[.+-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
-  const pb = String(b).split(/[.+-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? 0;
-    const y = pb[i] ?? 0;
-    if (x === y) continue;
-    if (typeof x === 'number' && typeof y === 'number') return x < y ? -1 : 1;
-    return String(x) < String(y) ? -1 : 1;
-  }
-  return 0;
+  const parts = (v) => {
+    const [core, ...pre] = String(v).trim().replace(/^v/i, '').split('+')[0].split('-');
+    const each = (s) => s.split('.').filter((x) => x !== '').map((x) => (/^\d+$/.test(x) ? Number(x) : x));
+    return { core: each(core), pre: each(pre.join('-')) };
+  };
+  const run = (pa, pb, missing) => {
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const x = pa[i] ?? missing;
+      const y = pb[i] ?? missing;
+      if (x === y) continue;
+      if (x === undefined) return -1;
+      if (y === undefined) return 1;
+      if (typeof x === 'number' && typeof y === 'number') return x < y ? -1 : 1;
+      // (A number is below a word, as in "1.0.0-1" and "1.0.0-rc".)
+      if (typeof x !== typeof y) return typeof x === 'number' ? -1 : 1;
+      return String(x) < String(y) ? -1 : 1;
+    }
+    return 0;
+  };
+  const x = parts(a);
+  const y = parts(b);
+  const core = run(x.core, y.core, 0);
+  if (core) return core;
+  if (!x.pre.length || !y.pre.length) return x.pre.length ? -1 : y.pre.length ? 1 : 0;
+  return run(x.pre, y.pre, undefined);
 };
 const isFile = (f) => {
   try {

@@ -66,6 +66,8 @@ app.whenReady().then(async () => {
       try {
         await sleep(400);
         if (does.buy !== 'yes') return void (await checkout.main().decide(id, { approve: false }));
+        // (Kea's page says where the card's Approve button is; here the test does, and the click is on it.)
+        checkout._test.target(id, { x: 10, y: 10, w: 60, h: 40, focused: false });
         for (const type of ['mouseDown', 'mouseUp']) keaWin.webContents.sendInputEvent({ type, x: 30, y: 30, button: 'left', clickCount: 1 });
         await sleep(120);
         const card = browser.logins().cards.list()[0] || browser.logins().cards.save(CARD);

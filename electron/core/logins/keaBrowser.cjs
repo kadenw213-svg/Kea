@@ -43,8 +43,11 @@ const VIS = `const vis = (e) => { const r = e.getBoundingClientRect(); const s =
 const NAME = `const name = (e) => (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || e.innerText || (e.type !== 'password' && !e.hasAttribute('data-kea-card') ? e.value : '') || e.title || e.placeholder || e.name || e.id || '').replace(/\\s+/g, ' ').trim().slice(0, 80);`;
 const CONTROLS = `[...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=checkbox],[role=tab],[role=menuitem],summary,[contenteditable=true]')].filter(vis)`;
 // A control whose name says it pays, buys or subscribes (`acts()`; the page's own pay button in PAGE.checkout).
-const PAYS = /\b(pay|buy|purchase|place (my |your |the )?order|order now|check ?out|subscribe|donate|add (a |your )?(card|payment)|start (my |your )?(paid|pro|premium)|upgrade( to| now|$)|complete (purchase|order)|confirm (purchase|payment|order)|transfer|withdraw)\b/i;
+const PAYS = /\b(pay|buy|purchase|place (my |your |the )?order|order now|check ?out|subscribe|subscription|donate|add (a |your )?(card|payment)|start (my |your )?(paid|pro|premium)|upgrade( to| now|$)|complete (purchase|order)|confirm (purchase|payment|order)|transfer|withdraw|renew|^book$|book (now|it|this)|(complete|confirm|finish|make) (my |your |the |a )?(booking|reservation)|reserve|top[- ]?up|add (funds|money|credits?)|send money|bid|tip|membership|trial|premium|go pro)\b/i;
+// (A name that starts by saying it does something else: "Cancel subscription", "Manage membership", "Skip trial".)
+const NOT_PAYS = /^(cancel|manage|view|see|end|stop|pause|compare|learn|about|skip|no,? thanks|maybe later|not now|decline|leave|back|close)\b/i;
 const PAYS_SOURCE = String(PAYS);
+const NOT_PAYS_SOURCE = String(NOT_PAYS);
 // The boxes a checkout has for a card, by what the page says they are (autocomplete first, then their names). Runs
 // in a page; gives the elements by kind and never reads what is in one.
 const CARD_FIND = `
@@ -109,7 +112,9 @@ const PAGE = {
     const search = el.type === 'search' || !!(form && form.getAttribute('role') === 'search') || /search|query|^q$/i.test([el.name, el.id, el.placeholder, el.getAttribute('aria-label')].join(' '));
     // (The button Enter in this box would press: the form's own.)
     const sends = form ? form.querySelector('button[type=submit], input[type=submit], button:not([type])') : null;
-    return { ok: true, sends: sends ? name(sends) : '', name: name(el), tag: el.tagName.toLowerCase(), href: el.tagName === 'A' && /^https?:/i.test(el.href || '') && !el.closest('form') ? el.href : '', type: el.type || '', search, inForm: !!form, get: !!(form && String(form.getAttribute('method') || 'get').toLowerCase() === 'get'), submits: !!(form && (el.type === 'submit' || (el.tagName === 'BUTTON' && (!el.type || el.type === 'submit')))) };
+    // (Whether its form is the one the card goes into: card boxes of its own, or a frame, where a payment provider keeps them.)
+    const cardForm = !!(form && form.querySelector('input[autocomplete^=cc-], input[name*=card i], input[id*=card i], iframe'));
+    return { ok: true, cardForm, role: el.getAttribute('role') || '', sends: sends ? name(sends) : '', name: name(el), tag: el.tagName.toLowerCase(), href: el.tagName === 'A' && /^https?:/i.test(el.href || '') && !el.closest('form') ? el.href : '', type: el.type || '', search, inForm: !!form, get: !!(form && String(form.getAttribute('method') || 'get').toLowerCase() === 'get'), submits: !!(form && (el.type === 'submit' || (el.tagName === 'BUTTON' && (!el.type || el.type === 'submit')))) };
   })()`,
   click: (target) => `(() => { ${PAGE.find(target)}
     if (!el) return { ok: false };
@@ -264,6 +269,8 @@ const PAGE = {
   checkout: (target) => `(() => {
     ${VIS} ${NAME}
     const PAYS = ${PAYS_SOURCE};
+    const NOT_PAYS = ${NOT_PAYS_SOURCE};
+    const pays = (n) => PAYS.test(n) && !NOT_PAYS.test(n);
     const all = ${CONTROLS};
     const want = ${JSON.stringify(target === undefined || target === null ? '' : target)};
     const isButton = (e) => e.tagName === 'BUTTON' || e.type === 'submit' || e.type === 'button' || e.getAttribute('role') === 'button';
@@ -271,9 +278,9 @@ const PAGE = {
     if (typeof want === 'number') el = (window.__keaEls || [])[want - 1] || null;
     else if (want) { const w = String(want).toLowerCase().trim(); el = all.find((e) => name(e).toLowerCase() === w) || all.find((e) => name(e).toLowerCase().includes(w)) || null; }
     else {
-      const pays = all.filter((e) => isButton(e) && PAYS.test(name(e)));
+      const paying = all.filter((e) => isButton(e) && pays(name(e)));
       const boxed = (e) => { const f = e.form || e.closest('form'); return !!(f && f.querySelector('input[autocomplete^=cc-], input[name*=card i], input[id*=card i]')); };
-      el = pays.find(boxed) || pays.find((e) => e.type === 'submit' || (e.tagName === 'BUTTON' && !e.getAttribute('type'))) || pays[0] || null;
+      el = paying.find(boxed) || paying.find((e) => e.type === 'submit' || (e.tagName === 'BUTTON' && !e.getAttribute('type'))) || paying[0] || null;
     }
     if (el && !document.contains(el)) el = null;
     if (!el) return { ok: false, url: location.href };
@@ -282,13 +289,28 @@ const PAGE = {
     const money = /[$€£¥]\\s?\\d|\\d\\s?(USD|EUR|GBP|CAD|AUD)\\b/;
     let near = '';
     for (let p = el.parentElement, n = 0; p && p !== document.body && n < 6; p = p.parentElement, n++) {
-      const others = [...p.querySelectorAll('button, input[type=submit], [role=button], a[href]')].filter((e) => e !== el && vis(e) && PAYS.test(name(e)));
+      const others = [...p.querySelectorAll('button, input[type=submit], [role=button], a[href]')].filter((e) => e !== el && vis(e) && pays(name(e)));
       if (others.length) break;
       if (money.test(p.innerText || '')) { near = (p.innerText || '').slice(0, 600); break; }
     }
     const text = (document.body ? document.body.innerText : '').slice(0, 30000);
-    return { ok: true, url: location.href, title: document.title, button: name(el), link: el.tagName === 'A', near, text };
+    // (What is typed in the boxes of the button's own form that says how much, or how many: the page's text doesn't
+    // show what is in a box, so the price is checked against these: price.cjs typedClash. Never a card's boxes.)
+    const typed = [];
+    // (A page with no form around its pay button: every box on the page.)
+    const form = el.form || el.closest('form') || document;
+    for (const e of form.querySelectorAll('input, select')) {
+      if (!vis(e) || /^(hidden|checkbox|radio|submit|button|file|image|reset|password|email|search|date)$/.test(e.type || 'text')) continue;
+      if (e.hasAttribute('data-kea-card') || /^cc-/.test(String(e.autocomplete || '').toLowerCase())) continue;
+      const s = [e.name, e.id, e.placeholder, e.getAttribute('aria-label'), e.labels && e.labels[0] && e.labels[0].innerText].join(' ').toLowerCase();
+      if (/card|cvc|cvv|csc|security|expir|\\bexp\\b|zip|postal|post.?code|phone|\\byear\\b|\\bmonth\\b|coupon|promo|voucher|code/.test(s)) continue;
+      const kind = /quantity|qty|how many|\\bseats?\\b|licen[cs]es?|\\busers?\\b|\\bunits?\\b/.test(s) ? 'quantity' : /amount|donat|\\btip\\b|price|how much|contribution|pledge|\\bbid\\b|top.?up|\\bpay\\b|\\bsum\\b/.test(s) ? 'amount' : '';
+      if (kind && String(e.value || '').trim() && typed.length < 12) typed.push({ kind, value: String(e.value).trim().slice(0, 24) });
+    }
+    return { ok: true, url: location.href, title: document.title, button: name(el), buttonText: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 80), link: el.tagName === 'A', near, text, typed };
   })()`,
+  /** The page's text, for telling whether a click would pay (`payContext`): a total, and a saved card's line. */
+  payText: () => `(() => ({ text: (document.body ? document.body.innerText : '').slice(0, 30000) }))()`,
   /** Which card boxes a frame shows (their kinds, never what is in them), and whether the number box is empty. */
   cardBoxes: () => `(() => { ${VIS} ${CARD_FIND}
     const b = find();
@@ -342,10 +364,32 @@ const PAGE = {
 // something big that can't be brought back, which asks the person once. Everything else the person asked for
 // (sending, posting, submitting, signing up, agreeing to a site's terms) Kea does on its own.
 const BIG_DELETE = /\b(delete|remove|erase|destroy|close|deactivate|terminate|purge|wipe)\b.{0,30}\b(account|repository|repo|organi[sz]ation|workspace|project|channel|page|site|blog|server|team|drive|folder|album|library|everything|all (my |your )?(data|files|posts|messages|photos|videos))\b|\bpermanently delete\b|\bdelete forever\b|\bempty (trash|bin)\b/i;
-/** '' (Kea just does it), 'pay' (never) or 'big-delete' (the person is asked once). `d`: what PAGE.describe gave. */
-function acts(d) {
+// A control that only takes what is typed or picked (a text box, a list, a tick box): clicking it presses nothing.
+const onlyTakes = (d) => !!d && (d.tag === 'select' || d.tag === 'textarea' || (d.tag === 'input' && !/^(submit|button|image)$/.test(String(d.type || 'text'))) || /^(checkbox|radio|switch|textbox|combobox|listbox)$/.test(String(d.role || '')));
+// A button that goes ahead with whatever the page is for, and one that only changes what is on the page.
+const GO_AHEAD = /^(confirm|continue|agree|accept|submit|finish|complete|done|next|proceed|ok(ay)?|yes|join|start|get|try|send|go|activate|sign up|create)\b/i;
+const ONLY_EDITS = /\b(apply|coupon|promo|voucher|gift ?card|code|update|remove|delete|edit|change|search|find|back|cancel|calculate|estimate|sign ?in|log ?in|sign ?out|log ?out|add to (cart|bag|basket)|select|choose|view|show|hide|close)\b/i;
+// A line that names a card the site has on file: "Visa ending in 4242", "•••• 4242".
+const SAVED_CARD = /\b(visa|master ?card|amex|american express|discover|maestro|card|debit|credit)\b[^\n]{0,24}(ending( in)?|[•*·x]{2,})\s*\d{4}\b|\bending in \d{4}\b|[•*·]{4}\s?\d{4}\b/i;
+/** Could this click be the one that pays on a checkout whose button doesn't say so ("Continue")? Then `payContext` is read. */
+const mayPay = (d) => !!d && !onlyTakes(d) && !d.href && !d.get && !d.search && (!!d.submits || GO_AHEAD.test(String(d.name || '').trim())) && !ONLY_EDITS.test(String(d.name || ''));
+/**
+ * '' (Kea just does it), 'pay' (never) or 'big-delete' (the person is asked once). `d`: what PAGE.describe gave.
+ * What pays:
+ *   - a button whose name says so (PAYS), or names an amount of money ("Send $50.00", "Tip $5");
+ *   - with `ctx` ({ cards, savedCard, total }: the page shows boxes for a card, or a card the site has on file, and
+ *     a total Kea can read): a button that sends its form or goes ahead ("Continue", "Confirm", "Join now"). The
+ *     same button on a page with no total and no card is an ordinary click.
+ */
+function acts(d, ctx) {
   const name = String((d && d.name) || '');
-  if (PAYS.test(name)) return 'pay';
+  if (!onlyTakes(d)) {
+    if (PAYS.test(name) && !NOT_PAYS.test(name.trim())) return 'pay';
+    if (require('./price.cjs').amounts(name).length) return 'pay';
+    // (A form of its own with no card in it, beside the one the card goes into: a coupon, an address.)
+    const ownForm = d && d.inForm && !d.cardForm && ctx && ctx.cards;
+    if (ctx && ctx.total && (ctx.cards || ctx.savedCard) && mayPay(d) && !ownForm) return 'pay';
+  }
   if (BIG_DELETE.test(name)) return 'big-delete';
   return '';
 }
@@ -674,7 +718,7 @@ async function click(id, target, { approved = false } = {}) {
   target = targetOf(target);
   const d = await call(t, PAGE.describe(target));
   if (!d.ok) return { error: `Nothing on the page matches “${target}”. Read the page again (browser_read) to see its numbered controls.` };
-  const act = acts(d);
+  const act = acts(d) || (mayPay(d) ? acts(d, await payContext(t, d.name)) : '');
   // (A click that pays is never an AI's: Kea presses it itself, after the person approved the purchase: checkout.cjs.
   // A plain link with such a name, "Upgrade to Pro", only goes to another page: Kea opens its address itself, so
   // no script of the page runs with the click and nothing is sent. That is how an AI reaches a checkout.)
@@ -695,12 +739,32 @@ async function type(id, target, text, { enter = false, approved = false } = {}) 
   if (!d.ok) return { error: `No box on the page matches “${target}”. Read the page again to see its numbered controls.` };
   if (d.type === 'password') return { error: 'Kea never types into a password box for the AI. Use browser_sign_in: Kea fills in the saved password itself.' };
   // (Enter in a box of a form whose button pays would pay: refused like the click.)
-  if (enter && !d.search && acts({ name: d.sends }) === 'pay') return { refused: 'pay', error: PAYS_AFTER_APPROVAL };
+  if (enter && !d.search) {
+    const sent = { name: d.sends, submits: true, inForm: d.inForm, cardForm: d.cardForm, get: d.get, search: d.search };
+    if ((acts(sent) || (d.inForm && mayPay(sent) ? acts(sent, await payContext(t, d.sends)) : '')) === 'pay') return { refused: 'pay', error: PAYS_AFTER_APPROVAL };
+  }
   if (t.own && enter && !approved && handsIn(d, { enter: true })) return { ask: { what: `fill in “${d.name || target}” in your ${t.own} window and send the form`, where: t.win.webContents.getURL() } };
   const r = await call(t, PAGE.type(target, String(text ?? '').slice(0, 5000), enter));
   if (!r.ok) return { error: r.refused ? 'Kea never fills in password or file boxes for the AI.' : r.options ? `No choice like that. The choices are: ${r.options.join(' | ')}` : 'That box couldn’t be filled in.' };
   if (enter) await settle(t);
   return { filled: r.name, ...(enter ? { page: await read(t.id) } : {}) };
+}
+
+/**
+ * What a page shows that makes an unnamed button ("Continue") the one that pays: boxes for a card in any of its
+ * frames, a card the site has on file, and a total Kea can read. Only read for a click that could be that button.
+ */
+async function payContext(t, button) {
+  const r = await call(t, PAGE.payText()).catch(() => null);
+  const text = scrub(t, (r && r.text) || '');
+  let cards = false;
+  for (const f of framesOf(t)) {
+    const b = await inFrame(f, PAGE.cardBoxes(), 3000);
+    if (b && b.has && b.has.some((k) => /^(number|cvc|exp)/.test(k))) cards = true;
+    if (cards) break;
+  }
+  const savedCard = SAVED_CARD.test(text);
+  return { cards, savedCard, total: (cards || savedCard) && !!require('./price.cjs').totalOf({ text, button: String(button || '') }) };
 }
 
 // ---------- Saved sign-ins ----------
@@ -919,7 +983,10 @@ function cardFrameKind(topOrigin, frameOrigin) {
   } catch {
     return '';
   }
-  if (!/^https?:$/.test(f.protocol) || !/^https?:$/.test(top.protocol)) return '';
+  // (Only over https, the page and the frame both. A development copy's own stand-in pages on this PC are plain
+  // http: `plainOk`.)
+  const plain = plainOk(top) && plainOk(f);
+  if (!plain && (f.protocol !== 'https:' || top.protocol !== 'https:')) return '';
   const host = f.hostname.toLowerCase();
   const own = top.hostname.toLowerCase().replace(/^www\./, '');
   if (f.protocol === top.protocol && (host === own || host === `www.${own}` || host.endsWith(`.${own}`))) return 'site';
@@ -927,15 +994,41 @@ function cardFrameKind(topOrigin, frameOrigin) {
   if (standInProviders.length && testing() && hostIn(host, standInProviders)) return 'provider';
   return '';
 }
-/** A tab's frames with which of them a card may go into: [{ frame, ok }]. The page itself is first. */
+/** A checkout page on plain http that Kea's own checks may use: a development copy with local pages allowed, on this PC only. */
+function plainOk(url) {
+  try {
+    const u = url instanceof URL ? url : new URL(String(url));
+    return u.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(u.hostname) && testing();
+  } catch {
+    return false;
+  }
+}
+// The pages a checkout may go on to for the card, besides the site that was approved: the payment providers above,
+// and the checkout pages they host for a shop.
+const CHECKOUT_PROVIDERS = ['checkout.stripe.com'];
+/** Is `host` a payment provider's? (The second page of a purchase may be there: checkout.cjs.) */
+const payHost = (host) => {
+  const h = String(host || '').toLowerCase();
+  return hostIn(h, CARD_PROVIDERS) || hostIn(h, CHECKOUT_PROVIDERS) || (standInProviders.length > 0 && testing() && hostIn(h, standInProviders));
+};
+/**
+ * A tab's frames with which of them a card may go into: [{ frame, ok }]. The page itself is first. A frame is
+ * allowed when it is the page's own site's or a payment provider's (cardFrameKind) AND every frame it sits in, up to
+ * the page, is the page's own site's: a provider's frame inside an advert's frame gets nothing.
+ */
 const cardFrames = (t) => {
   const all = framesOf(t);
-  const top = all[0] ? String(all[0].origin || '') : '';
+  const main = all[0];
+  const top = main ? String(main.origin || '') : '';
   return all.map((frame, i) => {
     let ok = i === 0;
     try {
       // (A frame's true origin, not its address: an empty or made-up frame has none of its own and gets nothing.)
-      if (i > 0) ok = !!cardFrameKind(top, String(frame.origin || ''));
+      if (i > 0) {
+        ok = !!cardFrameKind(top, String(frame.origin || ''));
+        let p = frame.parent;
+        for (let n = 0; ok && p !== main; p = p.parent, n++) if (!p || n > 20 || cardFrameKind(top, String(p.origin || '')) !== 'site') ok = false;
+      }
     } catch {
       ok = false;
     }
@@ -979,7 +1072,7 @@ async function checkoutLook(id, target) {
     for (const k of (b && b.has) || []) has.add(k);
     if (b && b.has && b.has.includes('number') && b.empty) empty = true;
   }
-  return { ok: true, tab: t.id, url: r.url, title: scrub(t, r.title), button: r.button, link: !!r.link, near: scrub(t, r.near), text: scrub(t, r.text), cardBoxes: [...has], cardEmpty: empty, cardElsewhere: elsewhere };
+  return { ok: true, tab: t.id, url: r.url, title: scrub(t, r.title), button: r.button, buttonText: scrub(t, r.buttonText || ''), link: !!r.link, near: scrub(t, r.near), text: scrub(t, r.text), typed: Array.isArray(r.typed) ? r.typed : [], cardBoxes: [...has], cardEmpty: empty, cardElsewhere: elsewhere };
 }
 /**
  * Fill the person's card into the checkout's boxes, in whichever frames they are. `card`: a whole line of the
@@ -1198,4 +1291,4 @@ const windowOf = (id) => {
 /** Whether the person shut a tab's window (it hides; the tab stays until it is closed). */
 const shutByPerson = (id) => !!(tabs.get(Number(id)) || {}).personDone;
 
-module.exports = { _test: { cardProviders: (list) => (standInProviders = Array.isArray(list) ? list.map(String) : []) }, cardFrameKind, CARD_PROVIDERS, register, PAGE, acts, handsIn, adopt, front, pick, ownOf, PAYS_AFTER_APPROVAL, checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };
+module.exports = { _test: { cardProviders: (list) => (standInProviders = Array.isArray(list) ? list.map(String) : []), cardFrames }, cardFrameKind, CARD_PROVIDERS, CHECKOUT_PROVIDERS, payHost, plainOk, mayPay, register, PAGE, acts, handsIn, adopt, front, pick, ownOf, PAYS_AFTER_APPROVAL, checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, siteOf, siteMatches, MAX_TABS, PART, open, read, click, type, signIn, signUp, verify, canReadCodes, setUpTwoStep, show, handOver, setStrip, close, list, loginFor, windowOf, shutByPerson, onKept, logins, allowBack, outline, session };

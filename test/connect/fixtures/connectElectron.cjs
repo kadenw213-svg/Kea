@@ -104,9 +104,14 @@ app.whenReady().then(async () => {
     return keaWin;
   }
   const endKea = () => (keaWin && !keaWin.isDestroyed() && keaWin.destroy(), (keaWin = null));
-  /** The person's own click, as the operating system sends one. */
-  const pressKea = async () => {
-    for (const type of ['mouseDown', 'mouseUp']) keaWin.webContents.sendInputEvent({ type, x: 30, y: 30, button: 'left', clickCount: 1 });
+  // (Kea's page says where each card's Approve button is. This stand-in window has no page of Kea's, so the test
+  // says it: every card's button is this rectangle of the window.)
+  const APPROVE = { x: 10, y: 10, w: 60, h: 40, focused: false };
+  const placeButtons = (box = APPROVE) => checkout.main().list().forEach((p) => checkout._test.target(p.id, box));
+  /** The person's own click, as the operating system sends one: on the Approve button, or at (x, y). */
+  const pressKea = async (x = 30, y = 30) => {
+    placeButtons();
+    for (const type of ['mouseDown', 'mouseUp']) keaWin.webContents.sendInputEvent({ type, x, y, button: 'left', clickCount: 1 });
     await sleep(120);
   };
   const cardId = () => (browser.logins().cards.list()[0] || browser.logins().cards.save(CARD)).id;
@@ -647,6 +652,15 @@ app.whenReady().then(async () => {
       for (const type of ['mouseDown', 'mouseUp']) tabWin.webContents.sendInputEvent({ type, x: 5, y: 5, button: 'left', clickCount: 1 });
       await sleep(120);
       const otherPage = await refusedWith(c1.id, { approve: true, card, cvc: CARD.cvc });
+      // A real press on Kea's own window, but not on the Approve button: a click elsewhere in the window, and
+      // Enter while the button isn't in focus (typed into the chat box). Then Enter with the button in focus.
+      await pressKea(300, 220);
+      const beside = await refusedWith(c1.id, { approve: true, card, cvc: CARD.cvc });
+      placeButtons();
+      keaWin.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+      await sleep(120);
+      const enterElsewhere = await refusedWith(c1.id, { approve: true, card, cvc: CARD.cvc });
+      const stillWaiting = checkout.main().view(c1.id).state;
       // The person's own press, then Approve: paid once, with their card filled in by Kea.
       await pressKea();
       const v1 = await checkout.main().decide(c1.id, { approve: true, card, cvc: CARD.cvc });
@@ -753,6 +767,9 @@ app.whenReady().then(async () => {
         voiceKey,
         said: short(said),
         otherPage,
+        beside,
+        enterElsewhere,
+        stillWaiting,
         beforeApprove,
         v1: { state: v1.state, card: v1.card },
         r1: [r1.ok, r1.text.split('\n')[0], /Thank you/.test(r1.text)],
@@ -810,6 +827,8 @@ app.whenReady().then(async () => {
         browser.close(tab);
         return { frames, unknownCard: !!c.unknownCard, needsCard: c.needsCard, answer, tool: r.ok, paid: site.state.payments.length - before, paidWithCard: pay.number === CARD.number, frameGot: Object.keys(got).sort(), frameGotCard: got.cardnumber === CARD.number && got.cvc === CARD.cvc };
       };
+      // (A frame of the page's own site inside a frame from elsewhere: three frames, and the card goes in none.)
+      const nested = await buy(`frame=${other}&only=1&nest=${own}`);
       const hostileBeside = await buy(`frame=${other}`);
       const hostileOnly = await buy(`frame=${other}&only=1`);
       const sameSite = await buy(`frame=${own}&only=1`);
@@ -818,7 +837,53 @@ app.whenReady().then(async () => {
       const provider = await buy(`frame=${other}&only=1`);
       browser._test.cardProviders([]);
       clearInterval(looking);
-      out({ scenario: 'frames', hostileBeside, hostileOnly, sameSite, provider });
+      out({ scenario: 'frames', hostileBeside, hostileOnly, sameSite, provider, nested });
+      endKea();
+    }
+
+    if (on('price')) {
+      // The pages the payment approval once read wrongly, in a real page: what Kea's own code reads as the price
+      // (keaBrowser.checkoutLook, then price.totalOf), and which clicks an AI is refused.
+      const P = R('electron/core/logins/price.cjs');
+      const BT = R('electron/core/logins/browserTools.cjs');
+      BT._test.setDeps({ engine: () => 'claude-code', waitMs: 1500 });
+      await kea();
+      const root = `${site.base}/site/brightwave/repro`;
+      const T = (name, input) => tools.call({ tab: 'chat-3' }, name, input, { chat: 'chat-3' });
+      const tabIn = (r) => Number((/^Tab (\d+)/.exec(r.text) || [])[1]);
+      const o = await T('browser_open', { url: `${root}/table` });
+      const tab = tabIn(o);
+      const read = async (page, button = '') => {
+        await browser.open(`${root}/${page}`, tab);
+        const look = await browser.checkoutLook(tab, button);
+        const t = look.ok ? P.totalOf(look) : null;
+        return { button: look.button || '', typed: look.typed || [], price: t ? P.words(t, t.every, t.then) : null };
+      };
+      const table = await read('table');
+      const footer = await read('footer');
+      const trial = await read('trial');
+      const donate = await read('donate', 'Donate');
+      const donateOne = await read('donate?v=1', 'Donate');
+      // The tool, on the page with an amount typed in: no approval card.
+      await browser.open(`${root}/donate`, tab);
+      const donateTool = await T('browser_checkout', { tab, button: 'Donate', item: 'A donation' });
+      const cards = checkout.main().list().length;
+      // "Continue" that sends the card's form beside a total, and Enter in that form: refused. The coupon's own
+      // form beside it: sent. "Confirm" beside a total and a card on file: refused.
+      const sentHits = () => site.state.hits.filter((h) => h.what === 'repro-sent').length;
+      const short = (r) => [r.ok, r.text.split('\n')[0]];
+      await T('browser_open', { url: `${root}/step`, tab });
+      const stepClick = await T('browser_click', { tab, target: 'Continue' });
+      const stepEnter = await T('browser_type', { tab, target: 'Delivery note', text: 'Leave it by the door', enter: true });
+      const coupon = await T('browser_click', { tab, target: 'Apply' });
+      await T('browser_open', { url: `${root}/onfile`, tab });
+      const onFile = await T('browser_click', { tab, target: 'Confirm' });
+      const sentByCheckouts = sentHits();
+      // The same "Continue" on a page with no total and no card: clicked.
+      await T('browser_open', { url: `${root}/plainstep`, tab });
+      const plain = await T('browser_click', { tab, target: 'Continue' });
+      out({ scenario: 'price', table, footer, trial, donate, donateOne, donateTool: short(donateTool), cards, stepClick: short(stepClick), stepEnter: short(stepEnter), coupon: [coupon.ok, /Payment/.test(coupon.text)], onFile: short(onFile), sentByCheckouts, plain: [plain.ok, /Sent/.test(plain.text)], sentAfterPlain: sentHits() });
+      browser.close(tab);
       endKea();
     }
 

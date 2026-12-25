@@ -6,13 +6,19 @@
 //   2. ONE approval card in the chat: who is paid (the site's address), what for, how much, how often, and which
 //      saved card (its brand and last four digits). Approve and Don't.
 //   3. Only the person's own press on Approve, in Kea's own window, buys it: the main process takes the answer only
-//      from Kea's page, and only when the mouse, a finger or the Enter key was really pressed there a moment before
-//      (`createPress`). An AI has no tool that approves; what a page says, what is typed in the chat and what is said
-//      to Kea out loud approve nothing. Voice can bring the card up (it asks the AI, which calls the tool), no more.
-//   4. On Approve the price is read again. If it is not the amount that was shown, the purchase ends unpaid and has
-//      to be asked again. Then code fills the card in (keaBrowser.checkoutFill: the AI never sees it, and the tab
-//      never reads it back), reads the price once more (tax can move it once an address is in), and presses the pay
-//      button. One approval, one press: an approval is used up by its first answer.
+//      from Kea's page, and only when the mouse came up on that card's Approve button, or Enter was pressed with
+//      that button in focus, a moment before (`createPress`; the page says where the button is). A press anywhere
+//      else in the window approves nothing. An AI has no tool that approves; what a page says, what is typed in the
+//      chat and what is said to Kea out loud approve nothing. Voice can bring the card up (it asks the AI, which
+//      calls the tool), no more.
+//   4. On Approve the price is read again. If it is not the price that was shown (the amount, how often the page
+//      says it is charged, what is charged later), the purchase ends unpaid and has to be asked again. Then code
+//      fills the card in (keaBrowser.checkoutFill: the AI never sees it, and the tab never reads it back), reads the
+//      price once more (tax can move it once an address is in), and presses the pay button. One approval, one
+//      press: an approval is used up by its first answer.
+//   4b. Only over https, and only on the site that was shown: a checkout page on plain http gets no card and no
+//      press, and when the approved button leads to a page on another site that asks for the card, the purchase
+//      ends there unpaid (a payment provider's own checkout page is the one exception).
 //   5. A run with no one at it (a pipeline's step, a background job, a playbook) can never pay. Its purchase is
 //      queued: it waits in Kea under "Waiting for you" as the same card, and nothing is bought until the person
 //      approves it there.
@@ -33,6 +39,8 @@ const NO_BUTTON = 'Kea can’t find the pay button on this page. Get to the chec
 const NO_PRICE = 'Kea couldn’t read one total on this page, so it won’t ask the person to approve a price it isn’t sure of. Get to the page that shows the total for this one purchase beside its pay button (not a page of several prices), then call this again.';
 const SAID_NO = 'The person said no to this purchase. Nothing was bought. Don’t try it another way; ask what they would like instead.';
 const UNKNOWN_PART = 'This page asks for your card in a part Kea doesn’t recognise, so Kea won’t fill it in.';
+const NOT_SECURE = 'This checkout page isn’t on a secure connection (its address doesn’t start with https), so Kea won’t pay there.';
+const TYPED = 'The amount or the quantity on this page is typed into a box, and the page shows no total that matches it, so Kea won’t ask the person to approve a price it isn’t sure of. Get to the page that shows the total for what is typed (many sites show it after a “Continue” or “Review” step), then call this again.';
 const ENDED_MS = 60 * 60_000;
 /** The page shows card boxes only in a frame that is neither its own site's nor a known payment provider's. */
 const strange = (look) => !!(look && look.cardElsewhere && !(look.cardBoxes || []).includes('number'));
@@ -51,15 +59,21 @@ const EVERY = ['once', 'month', 'year', 'week'];
 // checks sending one). A script in the page calling button.click() makes none, and neither does anything an AI, a
 // web page or the microphone can do. Only a mouse button or a finger coming up, or Enter going down with no other
 // key held, counts: the keys voice is held with (Ctrl+Space and the rest, voice/hotkey.cjs) are not among them.
+// And it counts for one purchase only when it was on that purchase's Approve button: Kea's page says where the
+// button is (`target`: its rectangle in the window, and whether it has the keyboard's focus), and the press must be
+// a mouse button or a finger coming up inside that rectangle, or Enter while the button was in focus. A click on
+// anything else in the window, or Enter typed into the chat, approves nothing.
 const PRESS = new Set(['mouseUp', 'gestureTap', 'pointerUp', 'touchEnd']);
 function createPress({ now = Date.now, windowMs = 2500 } = {}) {
-  let last = 0;
+  let last = null; // { at, x, y } (a pointer) or { at, enter: [ids whose button was in focus] }
+  const targets = new Map(); // purchase id -> { x, y, w, h, focused }
   const watched = new WeakSet();
   const note = (ev) => {
     if (!ev) return;
     const held = (ev.modifiers || []).some((m) => /^(control|ctrl|alt|meta|cmd|command)$/i.test(m));
     const enter = /^(rawKeyDown|keyDown)$/.test(ev.type) && /^(Enter|Return|NumpadEnter)$/.test(String(ev.key || ev.code || ''));
-    if (PRESS.has(ev.type) || (enter && !held)) last = now();
+    if (PRESS.has(ev.type)) last = { at: now(), x: Number(ev.x), y: Number(ev.y) };
+    else if (enter && !held) last = { at: now(), enter: [...targets].filter(([, t]) => t.focused).map(([id]) => id) };
   };
   return {
     /** Count real presses on this page (Kea's own window only). */
@@ -68,23 +82,39 @@ function createPress({ now = Date.now, windowMs = 2500 } = {}) {
       watched.add(webContents);
       webContents.on('input-event', (_e, ev) => note(ev));
     },
-    /** Throws in plain words unless a real press just happened. One press, one answer. */
-    require(what = 'Approve') {
-      if (!last || now() - last > windowMs) throw Object.assign(new Error(`Kea only takes “${what}” from your own click or tap on that button, in Kea’s window.`), { notUser: true });
-      last = 0;
+    /**
+     * Where a purchase's Approve button is, as Kea's page says: { x, y, w, h } in the window's own units, and
+     * `focused`. null: the button is gone.
+     */
+    target(id, box) {
+      const k = String(id || '');
+      if (!k) return;
+      const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+      if (!box || typeof box !== 'object') targets.delete(k);
+      else {
+        targets.delete(k);
+        targets.set(k, { x: n(box.x), y: n(box.y), w: Math.max(0, n(box.w)), h: Math.max(0, n(box.h)), focused: box.focused === true });
+      }
+      while (targets.size > 60) targets.delete(targets.keys().next().value);
     },
-    note,
-    /** Tests: a press now. */
-    _press() {
-      last = now();
-    }
+    /** Throws in plain words unless a real press on that purchase's own button just happened. One press, one answer. */
+    require(what = 'Approve', id = '') {
+      const p = last;
+      last = null;
+      const t = targets.get(String(id || ''));
+      const on = !!p && !!t && now() - p.at <= windowMs && (p.enter ? p.enter.includes(String(id)) : t.w > 0 && t.h > 0 && p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h);
+      if (!on) throw Object.assign(new Error(`Kea only takes “${what}” from your own click or tap on that button, in Kea’s window.`), { notUser: true });
+    },
+    note
   };
 }
 
 /**
  * o.browser     { checkoutLook, checkoutFill, checkoutClear, checkoutPress, alive, open } (keaBrowser.cjs)
  * o.cards()     the store's cards: { list(), secret(id) } (vault.cjs)
- * o.press       { require(what) }: a real press on Kea's own window just now (createPress)
+ * o.press       { require(what, id) }: a real press on that purchase's Approve button just now (createPress)
+ * o.plain(url)  → whether a checkout page on plain http may be used (only Kea's own checks; default: never)
+ * o.payHost(h)  → whether a host is a payment provider's, where the second page of a purchase may be
  * o.attended(ctx) → whether a person is at this run (false: a pipeline's step, a background job)
  * o.tell(view)  the window hears that a purchase changed
  * o.shown(a)    → Promise<boolean>: the approval card is on screen for the person (false: nowhere to show it)
@@ -107,7 +137,9 @@ function createCheckout(o = {}) {
   };
 
   // ---------- Queued purchases, kept between starts ----------
-  const QUEUE_FIELDS = ['id', 'state', 'origin', 'chat', 'host', 'vendor', 'url', 'button', 'item', 'amount', 'every', 'cardBoxes', 'unknownCard', 'from', 'createdAt'];
+  const QUEUE_FIELDS = ['id', 'state', 'origin', 'chat', 'host', 'vendor', 'url', 'button', 'item', 'amount', 'every', 'pageEvery', 'then', 'cardBoxes', 'unknownCard', 'from', 'createdAt'];
+  /** Is a page's address one a card may be paid on: https (or a page of Kea's own checks: o.plain). */
+  const secure = (url) => /^https:\/\//i.test(String(url || '')) || !!(o.plain && o.plain(String(url || '')));
   const saveQueue = () => {
     if (!o.file) return;
     try {
@@ -136,6 +168,8 @@ function createCheckout(o = {}) {
       item: a.item,
       price: a.amount.text,
       every: a.every,
+      // (What is charged later, when the page says so: "$0.00 today, then $20.00 a month".)
+      ...(a.then ? { then: { price: a.then.text, every: a.then.every || '' } } : {}),
       // (A card is needed when the page has boxes for one; its security code when the page has a box for that.)
       needsCard: a.cardBoxes.includes('number'),
       needsCvc: a.cardBoxes.includes('cvc'),
@@ -167,7 +201,7 @@ function createCheckout(o = {}) {
     if (!a || !['waiting', 'queued', 'paying'].includes(a.state)) return Promise.resolve(a || null);
     return new Promise((resolve) => waiters.set(id, [...(waiters.get(id) || []), resolve]));
   };
-  const priceWords = (a) => price.words(a.amount, a.every);
+  const priceWords = (a) => price.words(a.amount, a.every, a.then);
 
   /** What the AI is told about how a purchase ended (never anything of the card). */
   function wordsFor(a) {
@@ -175,7 +209,7 @@ function createCheckout(o = {}) {
     if (a.state === 'paid') return { ok: true, state: 'paid', page: a.page || null, text: `The person approved this purchase in Kea (${a.item}, ${priceWords(a)} at ${a.vendor}) and Kea pressed “${a.button}” itself. Read the page to check it went through, and say what it says. Don’t pay again: a second purchase needs the person’s approval of its own.` };
     if (a.state === 'declined') return { ok: false, state: 'declined', text: SAID_NO };
     if (a.state === 'queued') return { ok: true, state: 'queued', text: `Not bought: Kea buys something only when the person approves that purchase themselves, and no one is at this run to ask. It now waits for them in Kea (${a.item}, ${priceWords(a)} at ${a.vendor}). Carry on with what doesn’t need it, and say plainly that the purchase is waiting for their approval.` };
-    if (a.state === 'cancelled') return { ok: false, state: 'cancelled', text: `${a.why || 'The purchase ended.'} Nothing was paid.${a.changed ? ' Call this again: Kea shows the person the new total to approve.' : ''}` };
+    if (a.state === 'cancelled') return { ok: false, state: 'cancelled', text: `${a.why || 'The purchase ended.'} Nothing was paid.${a.moved ? ' Read the page the tab is on now. If the person still wants this, call this again there: Kea asks them again, naming that site.' : a.changed ? ' Call this again: Kea shows the person the new total to approve.' : ''}` };
     return { ok: true, state: 'waiting', text: NOT_YET };
   }
 
@@ -203,11 +237,13 @@ function createCheckout(o = {}) {
     if (!a) {
       const look = await o.browser.checkoutLook(input.tab, input.button);
       if (!look.ok) return { ok: false, state: 'no', text: NO_BUTTON };
-      const total = price.totalOf(look);
-      if (!total) return { ok: false, state: 'no', text: NO_PRICE };
       const host = hostOf(look.url);
       if (!host) return { ok: false, state: 'no', text: 'This tab isn’t on a website.' };
-      const every = total.every || (EVERY.includes(input.every) && input.every !== 'once' ? input.every : '');
+      if (!secure(look.url)) return { ok: false, state: 'no', text: `${NOT_SECURE} Nothing was asked of the person.` };
+      const total = price.totalOf(look);
+      if (!total) return { ok: false, state: 'no', text: (look.typed || []).length && price.totalOf({ ...look, typed: [] }) ? TYPED : NO_PRICE };
+      // (With a later charge on the page, "how often" is the later amount's: today's is charged today.)
+      const every = total.then ? '' : total.every || (EVERY.includes(input.every) && input.every !== 'once' ? input.every : '');
       a = {
         id: `p${crypto.randomBytes(6).toString('hex')}`,
         state: 'waiting',
@@ -221,6 +257,9 @@ function createCheckout(o = {}) {
         item: line(input.item, 100) || line(look.title, 100) || 'A purchase',
         amount: { cents: total.cents, currency: total.currency, text: total.text },
         every,
+        // (How often the page itself said, for the check at Approve; and what it says is charged later.)
+        pageEvery: total.every || '',
+        ...(total.then ? { then: { cents: total.then.cents, currency: total.then.currency, text: total.then.text, every: total.then.every || '' } } : {}),
         cardBoxes: look.cardBoxes || [],
         unknownCard: strange(look),
         from: '',
@@ -231,7 +270,8 @@ function createCheckout(o = {}) {
       // (No one at this run: it can only wait for the person. The same purchase asked for again is the same wait.)
       const attended = more.origin === 'connect' || (o.attended ? o.attended(ctx) : true);
       const queue = () => {
-        const twin = [...book.values()].find((x) => x.state === 'queued' && x.host === a.host && x.item === a.item && price.same(x.amount, a.amount) && x.every === a.every);
+        const twin = [...book.values()].find((x) => x.state === 'queued' && x.host === a.host && x.item === a.item && price.same(x.amount, a.amount) && x.every === a.every && JSON.stringify(x.then || null) === JSON.stringify(a.then || null));
+        if (twin) twin.pageEvery = a.pageEvery;
         if (twin) {
           Object.assign(twin, { tab: a.tab, url: a.url, button: a.button, cardBoxes: a.cardBoxes, unknownCard: a.unknownCard });
           return twin;
@@ -276,9 +316,16 @@ function createCheckout(o = {}) {
     return { id: a.id, ...wordsFor(a) };
   }
 
+  /** The price the person was shown, as the page gave it: the amount, how often the page said, what comes later. */
+  const shownPrice = (a) => ({ ...a.amount, every: a.pageEvery === undefined ? undefined : a.pageEvery, ...(a.then ? { then: a.then } : {}) });
+  /** Is what the page shows now the price `was`? (A queued purchase from an older Kea has no `pageEvery`: its amount is compared.) */
+  const holds = (was, total) => (was.every === undefined ? price.same(total, was) && !(total && total.then) : price.sameDeal(total, was));
   function changed(a, total) {
     a.changed = true;
-    return end(a, 'cancelled', `The total on the page changed from ${a.amount.text} to ${total ? total.text : 'something Kea can’t read'} after it was shown to the person, so Kea didn’t pay.`);
+    if (!total || !price.same(total, a.amount)) return end(a, 'cancelled', `The total on the page changed from ${a.amount.text} to ${total ? total.text : 'something Kea can’t read'} after it was shown to the person, so Kea didn’t pay.`);
+    // (The same amount, charged differently: a year that became a week, a later charge that appeared or moved.)
+    const said = (p) => `${price.words(p, p.every, p.then)}${p.then || p.every ? '' : ', with no word on how often'}`;
+    return end(a, 'cancelled', `The price on the page changed from ${said(shownPrice(a))} to ${said(total)} after it was shown to the person, so Kea didn’t pay.`);
   }
 
   /** The approved purchase goes through: the price checked, the card filled, the button pressed. Once. */
@@ -294,10 +341,12 @@ function createCheckout(o = {}) {
     if (!look.ok && a.origin === 'queue') look = await b.checkoutLook(a.tab, '');
     if (!look.ok) return end(a, 'cancelled', a.origin === 'queue' ? 'That checkout isn’t there any more. Ask Kea to buy it again.' : 'The pay button is no longer on the page.');
     if (hostOf(look.url) !== a.host) return end(a, 'cancelled', `The page moved to another site (${hostOf(look.url) || 'unknown'}) after the purchase was shown.`);
+    if (!secure(look.url)) return end(a, 'cancelled', NOT_SECURE);
     if (strange(look)) return end(a, 'cancelled', UNKNOWN_PART);
     // (The price at the moment of the Approve: it must be the one the person was shown.)
+    let want = shownPrice(a);
     let total = price.totalOf(look);
-    if (!price.same(total, a.amount)) return changed(a, total);
+    if (!holds(want, total)) return changed(a, total);
     for (let step = 0; step < 2; step++) {
       const wantsCard = look.cardBoxes.includes('number');
       if (wantsCard) {
@@ -312,7 +361,7 @@ function createCheckout(o = {}) {
         // (Once more with the card and the address in: a site may add tax then.)
         const again = await b.checkoutLook(a.tab, look.button);
         total = again.ok ? price.totalOf(again) : null;
-        if (!price.same(total, a.amount)) {
+        if (!holds(want, total)) {
           await b.checkoutClear(a.tab);
           return changed(a, total);
         }
@@ -331,13 +380,26 @@ function createCheckout(o = {}) {
       // (The page it led to asks for the card somewhere Kea doesn't recognise: nothing is filled in there.)
       if (next.ok && strange(next)) return end(a, 'cancelled', `${UNKNOWN_PART} Kea pressed “${look.button}” and stopped there.`);
       if (!next.ok || !next.cardBoxes.includes('number') || !next.cardEmpty) break;
+      // (The page that asks for the card must be on the site the person approved, or a payment provider's own
+      // checkout page, and on https. Anywhere else: it ends here, unpaid, and has to be asked again for that site.)
+      const nextHost = hostOf(next.url);
+      if (nextHost !== a.host && !(o.payHost && o.payHost(nextHost))) {
+        a.moved = true;
+        return end(a, 'cancelled', `“${look.button}” led to a page on another site (${nextHost || 'unknown'}) that asks for your card. You approved paying ${a.vendor}, not that site, so Kea stopped there.`);
+      }
+      if (!secure(next.url)) return end(a, 'cancelled', NOT_SECURE);
+      // (The same amount there. How often, and what comes later, were on the page the person approved: a checkout
+      // page often leaves them out, so only what it does say must agree.)
       const t2 = price.totalOf(next);
-      if (!price.same(t2, a.amount)) return changed(a, t2);
+      const shownEvery = a.then ? a.then.every || '' : a.every || '';
+      if (!price.same(t2, a.amount) || (t2.every && t2.every !== shownEvery) || (t2.then && !(a.then && price.same(t2.then, a.then) && (t2.then.every || '') === (a.then.every || '')))) return changed(a, t2);
       look = next;
+      // (From here this page's own price is the one that must still be there once the card is in.)
+      want = { cents: t2.cents, currency: t2.currency, text: t2.text, every: t2.every || '', ...(t2.then ? { then: t2.then } : {}) };
     }
     try {
       o.record &&
-        o.record({ at: new Date(now()).toISOString(), id: a.id, vendor: a.vendor, where: String(a.url).replace(/[?#].*$/, ''), item: a.item, amount: a.amount.text, cents: a.amount.cents, currency: a.amount.currency, every: a.every || 'once', card: a.card ? `${a.card.brand} ending ${a.card.last4}` : 'none filled in by Kea', approvedBy: 'the person, with their own press on Approve in Kea’s window', chat: a.chat, ...(a.from ? { askedBy: a.from } : {}) });
+        o.record({ at: new Date(now()).toISOString(), id: a.id, vendor: a.vendor, where: String(a.url).replace(/[?#].*$/, ''), item: a.item, amount: a.amount.text, cents: a.amount.cents, currency: a.amount.currency, every: a.every || 'once', ...(a.then ? { then: price.words(a.then, a.then.every) } : {}), card: a.card ? `${a.card.brand} ending ${a.card.last4}` : 'none filled in by Kea', approvedBy: 'the person, with their own press on Approve in Kea’s window', chat: a.chat, ...(a.from ? { askedBy: a.from } : {}) });
     } catch {}
     return end(a, 'paid');
   }
@@ -353,7 +415,7 @@ function createCheckout(o = {}) {
     if (d.approve !== true) return view(end(a, 'declined'));
     if (a.unknownCard) throw new Error(UNKNOWN_PART);
     // (Only a real press on Kea's own window, just now.)
-    o.press.require('Approve');
+    o.press.require('Approve', a.id);
     let card = null;
     let cvc = '';
     if (d.card || a.cardBoxes.includes('number')) {
@@ -408,11 +470,16 @@ function main() {
     browser: require('./keaBrowser.cjs'),
     cards: () => require('./vault.cjs').main().cards,
     press,
+    // (Plain http only for Kea's own checks, in a development copy, against a page on this PC: keaBrowser.plainOk.)
+    plain: (url) => require('./keaBrowser.cjs').plainOk(url),
+    payHost: (host) => require('./keaBrowser.cjs').payHost(host),
     attended: (ctx) => {
       const chat = String((ctx && (ctx.chat || (ctx.scope && (ctx.scope.chat || ctx.scope.tab)))) || '');
       return !!chat && !require('./frontPage.cjs').UNATTENDED.test(chat) && !(ctx.scope && ctx.scope.outside);
     },
     tell: (v) => {
+      // (A purchase that ended has no Approve button any more.)
+      if (!['waiting', 'queued'].includes(v.state)) press.target(v.id, null);
       const w = deps.getWindow();
       if (w && !w.isDestroyed()) w.webContents.send('pay:changed', v);
     },
@@ -487,7 +554,22 @@ function register(o = {}) {
   handleApp(ipcMain, 'pay:list', wrap(() => main().list()));
   handleApp(ipcMain, 'pay:get', wrap((id) => main().view(id)));
   handleApp(ipcMain, 'pay:decide', wrap((id, d) => main().decide(String(id || ''), d && typeof d === 'object' ? { approve: d.approve === true, card: d.card ? String(d.card) : '', cvc: d.cvc ? String(d.cvc).slice(0, 8) : '' } : {})));
-  handleApp(ipcMain, 'pay:shown', wrap((id) => (sightings.get(String(id || ''))?.(), true)));
+  // (The card is on screen; and, from the card itself, where its Approve button is: the page's own units, scaled
+  // by Kea's zoom to the window's, which is what a real press is measured in.)
+  handleApp(
+    ipcMain,
+    'pay:shown',
+    wrap((id, box) => {
+      if (box && typeof box === 'object') {
+        const w = deps.getWindow();
+        const z = (w && !w.isDestroyed() && w.webContents.getZoomFactor()) || 1;
+        const n = (v) => (Number.isFinite(Number(v)) ? Number(v) * z : 0);
+        press.target(String(id || ''), { x: n(box.x), y: n(box.y), w: n(box.w), h: n(box.h), focused: box.focused === true });
+      }
+      sightings.get(String(id || ''))?.();
+      return true;
+    })
+  );
   handleApp(ipcMain, 'pay:history', wrap(() => history()));
 }
 
@@ -503,6 +585,9 @@ module.exports = {
   NO_BUTTON,
   SAID_NO,
   UNKNOWN_PART,
-  // (Tests with no Kea page: the card counts as on screen. It approves nothing: that still takes a real press.)
-  _test: { sighted: (id) => sightings.get(String(id))?.() }
+  NOT_SECURE,
+  TYPED,
+  // (Tests with no Kea page: the card counts as on screen, and its Approve button is where the test says. Neither
+  // approves anything: that still takes a real press, on that button.)
+  _test: { sighted: (id) => sightings.get(String(id))?.(), target: (id, box) => press.target(id, box) }
 };

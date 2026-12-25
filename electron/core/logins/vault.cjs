@@ -211,7 +211,10 @@ function makeStore({ file, safe, older, now = () => Date.now() }) {
         // (The same number saved twice is one card.)
         const twin = all.find((x) => x.card && !x.gone && x.number === line.number && x.card !== line.card);
         if (twin) line.card = twin.card;
-        write([...all.filter((x) => x.card !== line.card && x.card !== (was && was.card)), line]);
+        // (A card changed to the number of another saved card becomes that card. Its own line stays as a note that
+        // it went, like a removed card's, so the sync doesn't bring it back from another PC.)
+        const merged = was && was.card !== line.card ? [{ card: was.card, gone: iso() }] : [];
+        write([...all.filter((x) => x.card !== line.card && x.card !== (was && was.card)), ...merged, line]);
         return cards.view(line, now());
       },
       remove(id) {

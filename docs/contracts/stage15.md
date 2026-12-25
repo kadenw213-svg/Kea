@@ -169,22 +169,35 @@ card. Everything outside the store (the window, an AI, a log) gets a card only a
 back at its next sync.
 
 **The tool.** `browser_checkout` (`spends-money`, `approval: 'purchase'`; a connecting run: `connect_checkout`). The
-AI gets the checkout ready up to the final pay button and calls it. A click on a control named like paying, and
-Enter in a box of a form whose button is, are refused to an AI (`keaBrowser.acts`); a plain link with such a name
-("Upgrade to Pro") is opened by its address, so the AI can reach a checkout.
+AI gets the checkout ready up to the final pay button and calls it. A click that pays, and Enter in a box of a form
+whose button does, are refused to an AI (`keaBrowser.acts`); a plain link with such a name ("Upgrade to Pro") is
+opened by its address, so the AI can reach a checkout. What counts as a click that pays:
+- a button named like paying (pay, buy, subscribe, renew, book, reserve, top up, add funds, send money, bid, tip,
+  membership, trial, premium, go pro, …), unless its name starts by saying it does something else ("Cancel
+  subscription");
+- a button whose name has an amount of money in it ("Send $50.00");
+- a button that sends its form or goes ahead ("Continue", "Confirm", "Join now") on a page that shows boxes for a
+  card, or a card on file ("Visa ending in 4242"), beside a total `price.totalOf` reads. The same button on a page
+  with no total and no card is clicked. A form of its own with no card in it (a coupon, an address) is sent.
+A text box, a list and a tick box are never a click that pays, whatever they are called.
 
 **The approval card** (`src/core/pay/PurchaseCard.tsx`). One card per purchase, in the chat that asked: who is paid
 (the page's own address), what for, how much, how often (once, or a month, a year, a week), and the card (brand and
-last four), with Approve and Don't. There are no standing approvals.
+last four), with Approve and Don't. There are no standing approvals. When the page says something else is charged
+later (a free trial), the card shows both: "$0.00 today, then $20.00 a month".
 
 | Rule, in code | Where |
 |---|---|
 | The price is read from the page by code, never taken from the AI: the amount in the pay button, else the "due today" line, else the "total" line (never a subtotal), else the one amount in the pay button's own box. No one amount: no card | `price.totalOf` |
-| Only the person's own press on Approve, in Kea's own window, pays: the answer is taken only from Kea's page over IPC (`pay:decide`), and only when the mouse, a finger or Enter was really pressed on that window within 2.5 s (Electron `input-event`; a script's click makes none). One press, one answer | `checkout.createPress`, `register` |
+| The pay button's own words ("Pay now") are never a label. A label with no amount on its line takes the next line's only when both are above the pay button. Labelled totals that name different amounts are no price | `price.totalOf` |
+| What is charged later is part of the price (`then`): a line that says so ("then", "after your trial", "renews at"), or, when nothing is due today, the page's one recurring amount. Later amounts Kea can't tell apart are no price | `price.totalOf` |
+| An amount typed in a box of the pay button's form must be the price itself; a quantity other than 1 needs a total the page labels. Otherwise no card (the page's text doesn't show what is in a box) | `keaBrowser` `PAGE.checkout` (`typed`), `price.typedClash` |
+| Only the person's own press on Approve, in Kea's own window, pays: the answer is taken only from Kea's page over IPC (`pay:decide`), and only when, within 2.5 s, the mouse or a finger came up inside that card's Approve button, or Enter was pressed while that button had the focus (Electron `input-event`; a script's click makes none). The card tells the main process where its button is (`pay:shown` with the button's rectangle, scaled by Kea's zoom). A press anywhere else in the window approves nothing. One press, one answer | `checkout.createPress`, `register`, `PurchaseCard.tsx` |
 | No tool approves. What a page says, what is typed in the chat and what is said out loud approve nothing (the approval card is not an ask the message box can answer). Voice can ask for the purchase, which brings the card up | `askPerson.openAsk`, `checkout.decide` |
-| On Approve the price is read again and must be the one shown. Then code fills the card in (every frame; the tab never reads those boxes back, and the number is scrubbed from everything the tab says), reads the price once more, and presses the pay button. A total that changed ends the purchase unpaid, the card taken out again, and the AI is told to ask again | `checkout.pay`, `keaBrowser.checkoutFill` |
-| The card goes only into the checkout page itself, a frame of the page's own site (its host or a subdomain, same kind of connection) and a frame of a payment provider on a short fixed list, over https (`CARD_PROVIDERS`: Stripe, Braintree, Adyen, PayPal, Google Pay, Square). Any other frame with card boxes gets nothing; when those are the page's only card boxes the approval card says "This page asks for your card in a part Kea doesn't recognise", and Approve is refused | `keaBrowser.cardFrameKind`, `cardFrames`, `checkout.decide` |
-| A page with no card boxes whose button leads to the page that asks for the card: the same approval goes on there, for the same total only | `checkout.pay` |
+| On Approve the price is read again and must be the one shown: the amount, how often the page says it is charged, and what is charged later. Then code fills the card in (every frame; the tab never reads those boxes back, and the number is scrubbed from everything the tab says), reads the price once more, and presses the pay button. A total that changed ends the purchase unpaid, the card taken out again, and the AI is told to ask again | `checkout.pay`, `keaBrowser.checkoutFill` |
+| The card goes only into the checkout page itself, a frame of the page's own site (its host or a subdomain) and a frame of a payment provider on a short fixed list, the page and the frame both over https, and only when every frame around it up to the page is the page's own site (a provider's frame inside an advert's frame gets nothing) (`CARD_PROVIDERS`: Stripe, Braintree, Adyen, PayPal, Google Pay, Square). Any other frame with card boxes gets nothing; when those are the page's only card boxes the approval card says "This page asks for your card in a part Kea doesn't recognise", and Approve is refused | `keaBrowser.cardFrameKind`, `cardFrames`, `checkout.decide` |
+| A page with no card boxes whose button leads to the page that asks for the card: the same approval goes on there, for the same total only, and only when that page is on the site that was approved or a payment provider's own checkout page (`keaBrowser.payHost`). On any other site it ends unpaid, and the AI is told to ask again there | `checkout.pay` |
+| Only over https: a checkout page on plain http gets no approval card, no card and no press (Kea's own checks against a page on this PC, in a development copy, are the one exception: `keaBrowser.plainOk`) | `checkout.request`, `checkout.pay`, `keaBrowser.cardFrameKind` |
 | A pipeline's step, a background job, a playbook, an app outside Kea, and a chat with no window showing it can never pay: the purchase is queued (`purchases-waiting.json`) and waits under "Waiting for you" as the same card | `checkout.request`, `frontPage.UNATTENDED`, `NeedsYou.tsx` |
 | A step that read outside text may still reach the checkout; the card fill and the pay press happen only after the approval, by code | `gate.check` (`approval: 'purchase'`) |
 | Every purchase is written down: what, how much, how often, where, the card's brand and last four, when, and that the person approved it | `purchases.jsonl` in the profile, and a `purchase` step in the run log |
@@ -213,7 +226,8 @@ the offer: "Claude Code needs Claude Pro, $20/month. Set it up?". → `{ ok: tru
 
 `test/browser/checkout.test.mjs` (cards, the price read, the approval rules with a stand-in browser, the sync
 holding only ciphertext), `test/connect/connect-electron.test.mjs` scenarios `pay`, `plan`, `paid` (real windows
-against the stand-in checkout, fake money and a test card number),
+against the stand-in checkout, fake money and a test card number) and `price` (pages the price was once read
+wrongly from, and "Continue" on a page with a card and a total),
 `test/browser/passwordStore.test.mjs` (store, merge, sync against a stand-in and a real KeaC, import, mail codes),
 `test/browser/siteAccess.test.mjs` (the order; an adapter repairing itself in the real sandbox),
 `test/browser/browserTools.test.mjs`, `test/tools/acting.test.mjs` (the outside-text rule, big deletes, time limits,
