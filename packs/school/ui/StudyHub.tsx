@@ -270,13 +270,16 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
   // A real class (Kea 0.173): its questions are written for the must-know ideas of a chapter when it is studied
   // (questions.cjs), so a chapter with none yet can still be ticked and started. null: not known yet.
   const [mode, setMode] = useState<boolean | null>(null);
+  // (No AI here writes new versions of this class's questions: Kea makes the ones it can by itself, and says so.)
+  const [ownVersions, setOwnVersions] = useState(false);
   useEffect(() => {
     let live = true;
     setMode(null);
+    setOwnVersions(false);
     if (!api.scholar.questionsMode) return setMode(false);
     api.scholar
       .questionsMode(scope.courseId)
-      .then((r) => live && setMode(!!r?.concept))
+      .then((r) => live && (setOwnVersions(!!r?.concept && r.variants === 'code'), setMode(!!r?.concept)))
       .catch(() => live && setMode(false));
     return () => {
       live = false;
@@ -749,6 +752,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
         </button>
       </div>
       )}
+      {!empty && ownVersions && <p className="muted hub-versions-note">New versions of a question you have seen are made by Kea itself here: new numbers, or the sides swapped. With an AI of your own connected (Settings → AI), Kea writes new ones.</p>}
 
       {/* Writing more questions needs Kea's AI: said plainly, and only offered where it can run. */}
       {!scope.itemId && !empty && !onDemand && mode !== null && (

@@ -403,6 +403,8 @@ export interface PoolItem {
   box: number | null;
   starred: boolean;
   steps: boolean;
+  /** A real class's must-know line: the keys of its other versions (this row is the line; `k` is the one it asks next). */
+  also?: string[];
 }
 /**
  * k: the question's key (the same question in two sets has the same key); section: the textbook section that answers
@@ -413,7 +415,7 @@ export interface PoolItem {
  * formula (LaTeX) and what each symbol in it means, the value it takes and where that comes from.
  */
 export type StudyStep = string | { title?: string; text?: string; math?: string; terms?: { sym: string; means: string; value?: string; why?: string }[] };
-type QuestionBase = { k?: string; explain: string; chapter: string | null; section?: string | null; topic: string | null; source: string | null; steps?: StudyStep[]; /** What the question is asking, in plain words, with what it gives. */ asks?: string; /** The answer at the end of the walkthrough: LaTeX `math` (boxed) and a sentence. */ final?: { math?: string; text?: string }; answerDisputed?: boolean; image?: string; image_credit?: string; /** For each choice, the mistake it stands for ("" for a right one): shown when the student picks it. */ wrong?: string[]; /** A question written for a concept of the class's concept map (Kea 0.173): its concept, its must-know line, other typed answers that count, the checked arithmetic of a number question, and whether it is a spare written after a miss. Its `tolerance` is relative (0.02: within 2%). */ conceptId?: string; line?: string; accept?: string[]; calc?: string; working?: string[]; spare?: boolean };
+type QuestionBase = { k?: string; explain: string; chapter: string | null; section?: string | null; topic: string | null; source: string | null; steps?: StudyStep[]; /** What the question is asking, in plain words, with what it gives. */ asks?: string; /** The answer at the end of the walkthrough: LaTeX `math` (boxed) and a sentence. */ final?: { math?: string; text?: string }; answerDisputed?: boolean; image?: string; image_credit?: string; /** For each choice, the mistake it stands for ("" for a right one): shown when the student picks it. */ wrong?: string[]; /** A question written for a concept of the class's concept map (Kea 0.173): its concept, its must-know line, other typed answers that count, the checked arithmetic of a number question, and whether it is a variant (another version of its line's question: `v` its number, `use` whether it is kept for tests). Its `tolerance` is relative (0.02: within 2%). `slot`: the place it fills in a round (its line), where the line's versions take turns; `also`: the keys of the line's other versions. */ conceptId?: string; line?: string; accept?: string[]; calc?: string; working?: string[]; spare?: boolean; v?: number; use?: 'practice' | 'test'; slot?: string; also?: string[] };
 /** What Study reads for a real class (questions.cjs open): its concept questions, or why there are none. */
 export interface ConceptStudy {
   concept: boolean;
@@ -1129,13 +1131,24 @@ export interface SchoolPart {
      * ideas of its chapters, one concept at a time. `concept: false`: this class studies its saved sets (a class the
      * student made). (PC only.)
      */
-    questionsMode?(courseId: string): Promise<{ concept: boolean }>;
+    /** `variants`: who makes new versions of the class's questions: 'ai', or 'code' (Kea alone: new numbers, sides swapped). */
+    questionsMode?(courseId: string): Promise<{ concept: boolean; variants?: 'ai' | 'code' }>;
+    /**
+     * A real class's questions, one for each must-know line: what a Practice test draws from (`use: 'test'`: a version
+     * written for tests first, never the one the line's last test asked), or the questions a past test asked (`keys`).
+     */
+    questionsFor?(req: { courseId: string; use?: 'practice' | 'test'; keys?: string[] }): Promise<{ concept: boolean; questions?: StudyQuestion[]; history?: Record<string, StudyHistory>; starred?: string[] }>;
     /** Opening Study on some chapters: the saved questions; with none yet, the first concepts' are written first (stages through onQuestions). */
     questionsOpen?(id: string, req: { courseId: string; chapters: string[]; topics?: string[] | null }): Promise<ConceptStudy>;
     /** The next concept's questions, written while the student works. */
     questionsNext?(req: { courseId: string; chapters: string[]; topics?: string[] | null }): Promise<{ questions: StudyQuestion[]; more: boolean; offline?: boolean }>;
     /** After a miss: one more question on the same must-know line (`k`: the question missed). */
-    questionSpare?(req: { courseId: string; chapter: string; conceptId: string; k: string }): Promise<{ question?: StudyQuestion; none?: boolean }>;
+    /**
+     * After an answer to question `k`: the question its must-know line asks next (another version of it), which takes
+     * that line's place in the round. `seen`: this session's answers, oldest first. `more`: a new version is being
+     * written; ask again with `wait` to get it once it is there.
+     */
+    questionSpare?(req: { courseId: string; chapter: string; conceptId: string; k: string; seen?: string[]; wait?: boolean }): Promise<{ question?: StudyQuestion; none?: boolean; more?: boolean }>;
     /** "Count it as right": the student's wording joins the question's accept list. */
     questionCountRight?(req: { courseId: string; conceptId: string; k: string; wording: string }): Promise<{ ok: boolean; accept?: string[] }>;
     /** The bar (Kea 0.173): each chapter's must-know ideas by state, for a class that studies by concept. */

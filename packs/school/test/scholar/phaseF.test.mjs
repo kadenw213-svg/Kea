@@ -1,8 +1,8 @@
 // Phase F (Kea 0.174): a class the student made studies on the same engine as a real class (madeStudy.cjs).
 // Concept questions written on demand from the class outline (no class material), the same states and bar, the one
 // question card; in order with "Skip ahead"; the "What do you already know?" probe; two misses on a lesson's check show
-// the answer and move on; "explain it back" into the class notebook; the chapter test at any time; spares only after a
-// miss; progress from before carried over once.
+// the answer and move on; "explain it back" into the class notebook; the chapter test at any time; new versions of a
+// question once its line is answered, joining a round only after a miss; progress from before carried over once.
 // A stand-in answers every call here: no real AI is ever called. Run: node --test packs/school/test/scholar/phaseF.test.mjs
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -75,8 +75,8 @@ let calls;
 const textOf = (params) => params.messages[0].content.map((b) => b.text).join('\n\n');
 function auto(params) {
   const all = textOf(params);
-  const spare = /The student missed a question on \[(M\d+)\]/.exec(all);
-  if (spare) return { questions: [mcq(spare[1])] };
+  const versions = [...all.matchAll(/^\[(V\d+)\] a new version on \[M\d+\]$/gm)];
+  if (versions.length) return { questions: versions.map((m) => ({ ...mcq(m[1]), how: 'another case' })) };
   return { questions: [...all.matchAll(/^\[(M\d+)\] (.*)$/gm)].map((m) => mcq(m[1])) };
 }
 function fakeClient(kind, tags) {
@@ -373,36 +373,52 @@ test('the chapter test at any time: 15 questions from the chapter’s concepts, 
 });
 
 // ---------- 8. Spares only after a miss ----------
-test('spares are written only after a miss, and wait out of the practice round until then', async () => {
+test('a line answered on gets new versions; after a miss the next version joins the round, and the next round asks one question a line', async () => {
   const cls = makeClass();
   const [a] = cls.ids;
+  // (New versions are written on an AI of the person's own, never Kea's included AI: here their API key.)
+  const tallied = [];
+  Object.assign(D, { route: () => 'key', ownKey: async () => 'sk-test', keyClient: () => fakeClient('questions', {}).client, tally: (feature) => tallied.push(feature) });
   M.probeDone(cls.courseId, 'Chapter 1', '1.1', { skipped: true });
   const round = await M.practice(cls.courseId, 'Chapter 1', '1.1');
-  // The round: each line's question of the part's concepts, in the outline's order; one call a concept, no spares.
+  // The round: each line's question of the part's concepts, in the outline's order; one call a concept, no variants.
   assert.equal(calls.length, 3);
-  assert.ok(calls.every((x) => x.tags.feature === 'study:questions'));
+  assert.ok(tallied.every((f) => f === 'study:questions'));
   assert.deepEqual(round.questions.map((q) => q.conceptId), [a, a, cls.ids[1], cls.ids[1], cls.ids[2], cls.ids[2]]);
   assert.ok(savedFile(cls, a).questions.every((q) => !q.spare));
-  // A right answer writes nothing more.
-  await answer(cls, round.questions[0].k, true);
-  assert.equal(calls.length, 3);
-  // A miss: one more question on the same line, written then, as a spare.
+  // A miss: the line's next version, written then (one call: one for practice, one for the chapter test).
   await answer(cls, round.questions[1].k, false, 'sess');
-  const s = await Q.spare({ code: cls.code, chapter: 'Chapter 1', conceptId: a, id: round.questions[1].k });
-  assert.equal(s.wrote, true);
+  const s = await Q.spare({ code: cls.code, chapter: 'Chapter 1', conceptId: a, id: round.questions[1].k, wait: true });
   assert.equal(calls.length, 4);
-  assert.equal(calls[3].tags.feature, 'study:question-spare');
+  assert.equal(tallied.at(-1), 'study:question-spare');
   assert.equal(s.question.line, 'apply');
-  assert.equal(savedFile(cls, a).questions.filter((q) => q.spare).length, 1);
-  // The spare answered right in the session of the miss is help: the line stays Learning.
+  assert.notEqual(s.question.k, round.questions[1].k);
+  assert.deepEqual(savedFile(cls, a).questions.filter((q) => q.spare).map((q) => [q.line, q.v, q.use]), [['apply', 1, 'practice'], ['apply', 2, 'test']]);
+  // What the card is given carries nothing Kea keeps for itself.
+  assert.ok(!('how' in s.question) && !('by' in s.question));
+  // The version answered right in the session of the miss is help: the line stays Learning.
   await answer(cls, s.question.k, true, 'sess');
   assert.equal(CS.forClass(cls.code).chapters['Chapter 1'].concepts[0].state, 'l');
-  // The next round asks the lines' own questions, never the spare by itself.
+  // The next round asks one question a line: for the missed line, the one answered longest ago (its first), never
+  // the version kept for the test.
   const next = await M.practice(cls.courseId, 'Chapter 1', '1.1');
-  assert.ok(next.questions.every((q) => !q.spare));
-  assert.equal(calls.length, 4);
-  // The screen asks for a spare only in the branch of a miss.
-  assert.match(read('packs/school/ui/MadeClass.tsx'), /if \(!ok && q\.conceptId && q\.chapter && api\.scholar\.questionSpare\)/);
+  const mine = next.questions.filter((q) => q.conceptId === a);
+  assert.deepEqual(mine.map((q) => q.line), ['explain', 'apply']);
+  assert.ok(next.questions.every((q) => q.use !== 'test'));
+  // The chapter test asks the version kept for tests, which practice never showed; once a test has asked it, the
+  // next test asks another of the line's questions.
+  const forTest = () => Q.pickLines(savedFile(cls, a).questions, { use: 'test' }).find((q) => q.line === 'apply');
+  const kept = forTest();
+  assert.deepEqual([kept.use, kept.v], ['test', 2]);
+  const t = await M.test(cls.courseId, 'Chapter 1');
+  for (const q of t.questions.filter((x) => x.conceptId === a && x.line === 'apply')) assert.equal(q.k, kept.id);
+  await answer(cls, kept.id, true, 'quiz-test-1');
+  assert.notEqual(forTest().id, kept.id);
+  assert.match(read('packs/school/main/madeStudy.cjs'), /Q\.pickLines\(byConcept\.get\(c\.id\) \|\| \[\], \{ use: 'test' \}\)/);
+  // The screen keeps the next version ready after every answer, and adds it to the round only after a miss.
+  const ui = read('packs/school/ui/MadeClass.tsx');
+  assert.match(ui, /if \(q\.conceptId && q\.chapter && api\.scholar\.questionSpare\) \{/);
+  assert.match(ui, /const join = \(r\?: \{ question\?: StudyQuestion \}\) => !ok && r\?\.question && setQueue/);
 });
 
 // ---------- 9. One engine, one card ----------
@@ -629,9 +645,9 @@ test('a class made on one of the person’s own connections has its questions wr
   // Counted under the same feature name, with the provider and model (never the connection's name).
   assert.deepEqual([tallied[0].feature, tallied[0].meta.route], ['study:questions', 'own']);
   assert.deepEqual(Object.keys(tallied[0].usage.byModel), ['own:openai:gpt-6.2-sol']);
-  // A spare after a miss: there too, under the spare's name.
-  const s = await Q.spare({ code: mine.code, chapter: 'Chapter 1', conceptId: c1.id, id: r.questions[0].id });
-  assert.equal(s.wrote, true);
+  // A new version of a question answered: there too, under the variants' name.
+  const s = await Q.spare({ code: mine.code, chapter: 'Chapter 1', conceptId: c1.id, id: r.questions[0].id, wait: true });
+  assert.ok(s.question?.spare);
   assert.equal(ownCalls.length, 2);
   assert.equal(tallied.at(-1).feature, 'study:question-spare');
   assert.equal(calls.length, 0);

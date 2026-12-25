@@ -97,6 +97,61 @@ function fakeClient(kind, tags) {
   };
 }
 
+// ---------- New versions for coming tests ----------
+test('a chapter on a test in the next 21 days, and an idea missed on a real test, get each line’s version for tests ahead, inside the day’s number; never on Kea’s included AI', async () => {
+  const ws = path.join(dir, 'versions');
+  const b2 = putMap(ws, 'BIO1010', 'Chapter 2', 2);
+  const c9 = putMap(ws, 'CHE1011', 'Chapter 9', 2);
+  classes = [
+    { code: 'BIO1010', chapters: [{ label: 'Chapter 2', title: '' }], weeks: [{ from: day(-1), to: null, chapters: ['Chapter 2'] }], tests: [] },
+    { code: 'CHE1011', chapters: [{ label: 'Chapter 9', title: '' }], weeks: [], tests: [{ date: day(2), title: 'Quiz 4', chapters: ['Chapter 9'] }] },
+  ];
+  settings['scholar.lessonsAhead'] = false;
+  const spares = (code, id) => JSON.parse(fs.readFileSync(Q.questionFile(code, id, ws), 'utf8')).questions.filter((q) => q.spare).map((q) => [q.line, q.use, q.by]);
+  // Kea's included AI: the questions, and no versions.
+  const first = await A.run({ codes: ['BIO1010', 'CHE1011'], ws, now: NOW });
+  assert.equal(first.questions.wrote, 4);
+  assert.equal(first.variants, undefined);
+  assert.equal(calls.length, 4);
+  // An AI of the person's own, the next day: one call for each idea of the chapter on the quiz, and for the idea
+  // missed on a real test (BIO1010 has no test coming). The student has practised none of them yet.
+  const tallied = [];
+  const realMissed = AD.missedOnTests;
+  Object.assign(D, { route: () => 'key', ownKey: async () => 'sk-test', keyClient: () => fakeClient(Q.KIND, {}).client, tally: (feature, _u, meta) => tallied.push([feature, meta.reason]) });
+  AD.missedOnTests = (code, map) => new Set(code === 'BIO1010' && map.chapter === 'Chapter 2' ? [b2.mustKnow[1]] : []);
+  reply = (p) => {
+    const asked = [...textOf(p).matchAll(/^\[(V\d+)\] a new version on \[M\d+\]$/gm)];
+    return asked.length ? { questions: asked.map((m) => ({ ...mcq(m[1]), how: 'another case' })) } : auto(p);
+  };
+  try {
+    const r = await A.run({ codes: ['BIO1010', 'CHE1011'], ws, now: () => NOW() + 86400000 });
+    assert.deepEqual(r.variants, { ideas: 3, wrote: 3 });
+    assert.equal(calls.length, 7);
+    assert.deepEqual(tallied, Array(3).fill(['study:question-spare', 'ahead']));
+    for (const id of c9.mustKnow) assert.deepEqual(spares('CHE1011', id), [[`m${c9.mustKnow.indexOf(id) + 1}`, 'test', 'ai']]);
+    assert.deepEqual(spares('BIO1010', b2.mustKnow[1]), [['m2', 'test', 'ai']]);
+    assert.deepEqual(spares('BIO1010', b2.mustKnow[0]), [], 'no test coming, nothing missed: nothing ahead');
+    assert.match(logs.join('\n'), /Written ahead: 3 new versions of questions for coming tests \(3 ideas asked of the AI\)\./);
+    // The same day again: every reserve is full, so no call.
+    const again = await A.run({ codes: ['BIO1010', 'CHE1011'], ws, now: () => NOW() + 86400000 });
+    assert.equal(again.variants, undefined);
+    assert.equal(calls.length, 7);
+    // Inside the day's number, which the questions come first in; and off with its switch.
+    const ws2 = path.join(dir, 'versions-cap');
+    putMap(ws2, 'CHE1011', 'Chapter 9', 2);
+    settings['scholar.questionsAheadPerDay'] = 3;
+    const capped = await A.run({ codes: ['CHE1011'], ws: ws2, now: NOW });
+    assert.equal(capped.questions.wrote, 2);
+    assert.deepEqual(capped.variants, { ideas: 1, wrote: 1 });
+    settings['scholar.variantsAhead'] = false;
+    settings['scholar.questionsAheadPerDay'] = 40;
+    const off = await A.run({ codes: ['CHE1011'], ws: ws2, now: () => NOW() + 86400000 });
+    assert.equal(off.variants, undefined);
+  } finally {
+    AD.missedOnTests = realMissed;
+  }
+});
+
 // ---------- A class the student made ----------
 const builds = [];
 let n = 0;
@@ -460,8 +515,9 @@ test('wired behind the daily check, with its settings in Advanced', () => {
   assert.match(pre, /const soon = await require\('\.\/ahead\.cjs'\)\.windowChapters\(code\)\.catch\(\(\) => \[\]\);/);
   assert.match(pre, /\.buildChanged\(code, \{ chapters: mine\.chapters, tests, first: soon, all: setUp, allMax: require\('\.\/ahead\.cjs'\)\.FIRST_MAPS, log \}\)/);
   assert.match(read('packs/school/main/conceptMaps.cjs'), /stale\.sort\(\(a, b\) => b\.soon - a\.soon \|\| b\.listed - a\.listed\);/);
-  // Spares stay on demand: nothing here ever asks for one.
+  // The line's next question is only ever asked for by an answer; here only a reserve for a coming test is topped up.
   assert.doesNotMatch(read('packs/school/main/ahead.cjs'), /\.spare\(/);
+  assert.match(read('packs/school/main/ahead.cjs'), /await Q\.reserve\(t\.code, t\.map, t\.concept, \{ ws, force: true, reason: REASON \}\)/);
   const s = read('packs/school/ui/settings.ts');
   const row = (key) => s.split('\n').find((l) => l.includes(`key: '${key}'`)) || '';
   assert.match(row('scholar.questionsAhead'), /label: 'Write practice questions ahead', type: 'toggle', default: true, advanced: true/);

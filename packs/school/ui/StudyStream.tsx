@@ -34,8 +34,11 @@
 //
 // A real class (Kea 0.173): its questions are the ones written for the must-know ideas of its chapters, one concept at
 // a time (packs/school/main/questions.cjs). Opening the stream writes the first concepts' when there are none yet
-// ("Writing questions from your class…"), the next concept's are written while you work, and a miss gets one more
-// question on the same line. They carry no explanation: the lesson teaches. Offline the stream says "Studying needs
+// ("Writing questions from your class…"), and the next concept's are written while you work. A round holds one
+// question for each must-know line. No question is asked twice while its line has another version (the owner,
+// 2026-12-24): after each answer Kea's main process says which version the line asks next (one not yet seen, else the
+// one answered longest ago) and it takes the line's place, so a miss comes back as a different question and the next
+// round asks different ones. They carry no explanation: the lesson teaches. Offline the stream says "Studying needs
 // internet: Kea teaches with Claude" (a question already on screen is still marked). A typed answer marked wrong has a
 // quiet "Count it as right", which adds your wording to that question's accepted answers.
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -215,7 +218,9 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
       const topics = scope?.topics ? new Set(scope.topics) : null;
       const weak = new Set([...(scope?.weak || []), ...(scope?.keys || [])]);
       const all = ((src?.questions || []) as Item[]).filter((q) => q.k);
-      const items = set ? all : all.filter((q) => (scope?.whole && (!topics || topics.has(`\u0000${q.section || 'Other'}`))) || inChapters(q) || (scope?.bookmarks && starred.has(q.k)) || weak.has(q.k));
+      // (A question asked for by its key: whichever version of it its line asks now.)
+      const asked = (q: Item) => weak.has(q.k) || (q.also || []).some((k) => weak.has(k));
+      const items = set ? all : all.filter((q) => (scope?.whole && (!topics || topics.has(`\u0000${q.section || 'Other'}`))) || inChapters(q) || (scope?.bookmarks && starred.has(q.k)) || asked(q));
       // (The class's chapters in curriculum order; anything else after, as it comes.)
       const order = (course?.chapters || []).map((c) => c.label);
       if (!live) return;
@@ -302,7 +307,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
   }, [queue]);
   useEffect(() => () => (hold.current ? clearTimeout(hold.current) : undefined), []);
 
-  /** Questions that join while the stream runs (the next concept's, a spare after a miss). */
+  /** Questions that join while the stream runs (the next concept's, written while the student works). */
   const join = (more: StudyQuestion[]) => {
     const fresh = (more as Item[]).filter((x) => x?.k && !data?.items.some((y) => y.k === x.k));
     if (!fresh.length || !queue || !data) return;
@@ -344,14 +349,26 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
         c.busy = false;
       });
   };
-  /** After a miss on a concept question: one more question on the same line (a saved spare, else written now), once a card. */
-  const spared = useRef(new Set<string>());
-  const spareFor = (it: Item) => {
-    if (!it.conceptId || !it.chapter || !courseId || spared.current.has(it.k) || !api.scholar.questionSpare) return;
-    spared.current.add(it.k);
+  /**
+   * After an answer on a concept question, right or wrong: the version its line asks next takes the line's place in
+   * the stream. When a new one is still being written, it takes the place as soon as it is there.
+   */
+  const lineNext = (it: Item) => {
+    if (!it.conceptId || !it.chapter || !courseId || !api.scholar.questionSpare) return;
+    const req = { courseId, chapter: it.chapter, conceptId: it.conceptId, k: it.k, seen: session.current.map((a) => a.k).slice(-200) };
+    const place = (q?: StudyQuestion) => {
+      const v = q as Item | undefined;
+      if (!v?.k || !queue || !data) return;
+      // (Kept by key for the recap's names; the queue asks it wherever the line comes up next.)
+      if (!data.items.some((x) => x.k === v.k)) data.items.push(v);
+      queue.swap(v);
+    };
     api.scholar
-      .questionSpare({ courseId, chapter: it.chapter, conceptId: it.conceptId, k: it.k })
-      .then((r) => r?.question && join([r.question]))
+      .questionSpare(req)
+      .then((r) => {
+        place(r?.question);
+        if (r?.more) return api.scholar.questionSpare!({ ...req, wait: true }).then((w) => place(w?.question));
+      })
       .catch(() => {});
   };
   const load = () => {
@@ -511,7 +528,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
     if (c.served.item.conceptId && taughtOn.current.has(c.served.at)) log.current.note(c.served.item.k);
     c.at = session.current.push({ k: c.served.item.k, ok: blankWaiting ? null : r, r: c.served.relearn }) - 1;
     if (!blankWaiting) queue?.answer(c.served, r, sooner.current);
-    if (!blankWaiting && r === false && !c.served.relearn) spareFor(c.served.item);
+    if (!blankWaiting && r != null) lineNext(c.served.item);
   };
   const latest = useRef({ card, answered, result, record, flush });
   latest.current = { card, answered, result, record, flush };
@@ -578,7 +595,7 @@ function Stream({ scope, set }: { scope?: StreamScope; set?: StudySetFull }) {
           if (concept.current) flush(false);
           if (c.at != null && session.current[c.at]) session.current[c.at].ok = r;
           queue?.answer(c.served, r);
-          if (r === false && !c.served.relearn) spareFor(c.served.item);
+          lineNext(c.served.item);
         } else if (latest.current.card === c) setJudged(ok);
       });
     }

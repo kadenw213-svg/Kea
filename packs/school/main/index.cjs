@@ -1049,7 +1049,24 @@ function register() {
     })
   );
   // Whether a class studies the questions written for its concepts (a real class) or its saved sets.
-  handleApp(ipcMain, 'scholar:questionsMode', (_e, courseId) => sites.routed(String(courseId || ''), async (raw) => ({ concept: !!(await conceptClass(raw)) })));
+  // (`variants`: who makes new versions of its questions, 'ai' or 'code': Kea alone, said in one line on the Study page.)
+  handleApp(ipcMain, 'scholar:questionsMode', (_e, courseId) =>
+    sites.routed(String(courseId || ''), async (raw) => {
+      const code = await conceptClass(raw);
+      return code ? { concept: true, variants: questions.variantsBy(code) } : { concept: false };
+    })
+  );
+  // What a Practice test draws from: one question for each must-know line, a version written for tests first and
+  // never the one the line's last test asked (`use: 'test'`); or the questions a past test asked, by their keys.
+  handleApp(ipcMain, 'scholar:questionsFor', (_e, req) =>
+    sites.routed(String(req?.courseId || ''), async (courseId) => {
+      const code = await conceptClass(courseId);
+      if (!code) return { concept: false };
+      if (Array.isArray(req?.keys)) return { concept: true, questions: questions.byKeys(code, strings(req.keys)) };
+      const set = questions.streamSet(courseId, code, { use: req?.use === 'test' ? 'test' : 'practice' });
+      return { concept: true, questions: set.questions, history: set.history, starred: set.starred };
+    })
+  );
   // Opening Study on some chapters: the saved questions, the first concepts' written first when there are none yet
   // (its stages, map and writing, go to the window). { concept: false } for a class that studies from its sets.
   handleApp(ipcMain, 'scholar:questionsOpen', (e, id, req) =>
@@ -1069,11 +1086,13 @@ function register() {
       return code ? questions.next({ code, chapters: strings(req?.chapters), topics: req?.topics ? strings(req.topics) : null }) : { questions: [], more: false };
     })
   );
-  // After a miss: one more question on the same must-know line (a saved spare, else written now). `k`: the question.
+  // After an answer to question `k`: the question its must-know line asks next (another version of it: one not yet
+  // seen, else the one answered longest ago), and the line's reserve is topped up in the background. `seen`: this
+  // session's answers; `wait`: answer once a version being written is there.
   handleApp(ipcMain, 'scholar:questionSpare', (_e, req) =>
     sites.routed(String(req?.courseId || ''), async (courseId) => {
       const code = await conceptClass(courseId);
-      return code ? questions.spare({ code, chapter: String(req?.chapter || ''), conceptId: String(req?.conceptId || ''), id: String(req?.k || '') }) : { none: true };
+      return code ? questions.spare({ code, chapter: String(req?.chapter || ''), conceptId: String(req?.conceptId || ''), id: String(req?.k || ''), seen: strings(req?.seen), wait: req?.wait === true }) : { none: true };
     })
   );
   // "Count it as right": the student's wording joins that question's accept list.
@@ -1243,6 +1262,15 @@ function register() {
   handleApp(ipcMain, 'scholar:studyAttempt', (_e, id, a) => {
     const { ws, id: raw } = sites.splitSet(id);
     profiles.within(ws, () => study.saveAttempt(raw, a));
+    // (A quiz on a class's concept questions: the lines it asked get their next versions written in the background.
+    // Practice answers ask for theirs one by one, scholar:questionSpare.)
+    if (study.isStream(raw) && /^quiz-/.test(String(a?.sid || '')) && Array.isArray(a?.items))
+      profiles.within(ws, async () => {
+        // (The bucket is the class's id with anything but letters, digits and "-" made "-".)
+        const course = (await db.courses(p().db, p().textbooks, {}).catch(() => [])).find((c) => `stream-${String(c.id).replace(/[^A-Za-z0-9-]+/g, '-')}` === raw);
+        const code = course?.code && questions.active(course.code) ? course.code : '';
+        if (code) await questions.answered({ code, ids: a.items.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && x[1] != null).map((x) => x[0]) });
+      }).catch(() => {});
     if (!study.isStream(raw)) banksSoon();
     else {
       streamAnswers += Array.isArray(a?.items) ? a.items.length : 0;

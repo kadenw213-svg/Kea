@@ -35,6 +35,12 @@ export interface QueueItem {
   /** The textbook section and topic: the topics take turns. */
   section?: string | null;
   topic?: string | null;
+  /**
+   * The place the question fills in a round, when several versions of one question take turns in it (a class's
+   * must-know line: packs/school/main/variants.cjs). The order, the rounds and a miss coming back all go by the place,
+   * so swap() can put another version in it. A question with none is its own place.
+   */
+  slot?: string;
 }
 /** How a question has gone (study.cjs history()). */
 export interface Hist {
@@ -142,6 +148,9 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   const allowed = all.filter((it) => (mix[it.type] ?? 1) > 0);
   const items = [...(allowed.length ? allowed : all)];
   const chOf = (it: T) => it.chapter || '';
+  /** A question's place (see QueueItem.slot): everything below is kept by place, not by question. */
+  const sk = (it: T) => it.slot || it.k;
+  const at = (place: string) => items.find((x) => sk(x) === place)!;
   const byCh = new Map<string, T[]>();
   for (const ch of o.chapters || []) byCh.set(ch, []);
   for (const it of items) {
@@ -182,47 +191,48 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   let turn = 0;
   let reviewTurn = 0;
 
-  const lastRight = (k: string) => (sess.has(k) ? sess.get(k)!.lastRight : (base[k]?.lastRight ?? null));
-  const seenEver = (k: string) => sess.has(k) || (base[k]?.seen || 0) > 0;
+  const lastRight = (it: T) => (sess.has(sk(it)) ? sess.get(sk(it))!.lastRight : (base[it.k]?.lastRight ?? null));
+  const seenEver = (it: T) => sess.has(sk(it)) || (base[it.k]?.seen || 0) > 0;
   /** 0 unseen, 1 last missed, 2 the rest. */
-  const tier = (it: T) => (!seenEver(it.k) ? 0 : lastRight(it.k) === false ? 1 : 2);
+  const tier = (it: T) => (!seenEver(it) ? 0 : lastRight(it) === false ? 1 : 2);
   /** When last seen (this session's answers newest of all). */
-  const when = (k: string) => (sess.has(k) ? 1e15 + sess.get(k)!.tick : Date.parse(base[k]?.last || '') || 0);
-  const jit = (k: string) => {
-    if (!jitter.has(k)) jitter.set(k, rand());
-    return jitter.get(k)!;
+  const when = (it: T) => (sess.has(sk(it)) ? 1e15 + sess.get(sk(it))!.tick : Date.parse(base[it.k]?.last || '') || 0);
+  const jit = (it: T) => {
+    if (!jitter.has(sk(it))) jitter.set(sk(it), rand());
+    return jitter.get(sk(it))!;
   };
-  const rank = (a: T, b: T) => tier(a) - tier(b) || (tier(a) ? when(a.k) - when(b.k) : 0) || jit(a.k) - jit(b.k);
+  const rank = (a: T, b: T) => tier(a) - tier(b) || (tier(a) ? when(a) - when(b) : 0) || jit(a) - jit(b);
 
   const isLearned = (ch: string) => {
     if (learnedNow.has(ch)) return true;
     const list = byCh.get(ch) || [];
-    const ok = list.length > 0 && list.filter((it) => lastRight(it.k) === true).length / list.length >= learnedAt;
+    const ok = list.length > 0 && list.filter((it) => lastRight(it) === true).length / list.length >= learnedAt;
     if (ok) learnedNow.add(ch);
     return ok;
   };
   /** Progression: the chapter being learned (the first neither learned nor covered, in order), or null when none is. */
   const current = () => order.find((ch) => !isLearned(ch) && !covered.has(ch)) ?? null;
-  const isPending = (k: string) => pending.some((p) => p.k === k);
+  const isPending = (place: string) => pending.some((p) => p.k === place);
+  const lastPlace = () => (last ? sk(last) : null);
 
   /** A chapter's questions not yet asked in this round (a new round once all have been). */
   const candidates = (ch: string): T[] => {
     const done = cycle.get(ch)!;
-    let list = byCh.get(ch)!.filter((it) => !done.has(it.k) && !isPending(it.k));
+    let list = byCh.get(ch)!.filter((it) => !done.has(sk(it)) && !isPending(sk(it)));
     if (!list.length) {
       covered.add(ch);
       done.clear();
-      for (const it of byCh.get(ch)!) jitter.delete(it.k);
-      list = byCh.get(ch)!.filter((it) => !isPending(it.k));
+      for (const it of byCh.get(ch)!) jitter.delete(sk(it));
+      list = byCh.get(ch)!.filter((it) => !isPending(sk(it)));
     }
-    const fresh = list.filter((it) => !recentKeys.includes(it.k));
+    const fresh = list.filter((it) => !recentKeys.includes(sk(it)));
     return fresh.sort(rank);
   };
   /** A chapter's questions not asked lately, else any but the last one (only when nothing better is anywhere). */
   const anyOf = (ch: string): T[] => {
-    const list = byCh.get(ch)!.filter((it) => !isPending(it.k) && it.k !== last?.k);
+    const list = byCh.get(ch)!.filter((it) => !isPending(sk(it)) && sk(it) !== lastPlace());
     // (Out of this round's order, but still the one asked longest ago: the round's leftovers can wait.)
-    const old = list.filter((it) => !recentKeys.includes(it.k));
+    const old = list.filter((it) => !recentKeys.includes(sk(it)));
     return (old.length ? old : list).sort(rank);
   };
 
@@ -290,17 +300,17 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
   const take = (it: T, relearn: boolean): Served<T> => {
     if (!relearn) {
       const ch = chOf(it);
-      cycle.get(ch)?.add(it.k);
+      cycle.get(ch)?.add(sk(it));
       askedIn.set(ch, (askedIn.get(ch) || 0) + 1);
       if ((askedIn.get(ch) || 0) >= Math.min(coverAfter, byCh.get(ch)?.length || 0)) covered.add(ch);
-    } else relearned.add(it.k);
+    } else relearned.add(sk(it));
     recentRelearn.push(relearn);
     if (recentRelearn.length > 6) recentRelearn.shift();
     recentTopics.push(topicOf(it));
     if (recentTopics.length > 3) recentTopics.shift();
-    recentKeys.push(it.k);
+    recentKeys.push(sk(it));
     while (recentKeys.length > spacing) recentKeys.shift();
-    roundSeen.add(it.k);
+    roundSeen.add(sk(it));
     typeCount.set(it.type, (typeCount.get(it.type) || 0) + 1);
     last = it;
     return { item: it, relearn, at: served++ };
@@ -311,22 +321,22 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     next(): Served<T> | null {
       if (!order.length) return null;
       if (forced) {
-        const it = items.find((x) => x.k === forced);
+        const it = items.find((x) => x.k === forced || sk(x) === forced);
         forced = null;
         if (it) {
-          const at = pending.findIndex((p) => p.k === it.k);
-          if (at >= 0) pending.splice(at, 1);
+          const waiting = pending.findIndex((p) => p.k === sk(it));
+          if (waiting >= 0) pending.splice(waiting, 1);
           return take(it, false);
         }
       }
       pending.sort((a, b) => a.due - b.due);
-      const dueAt = pending.findIndex((p) => p.due <= served && p.k !== last?.k);
+      const dueAt = pending.findIndex((p) => p.due <= served && p.k !== lastPlace());
       const { list, weighted } = chaptersNow();
       // A miss coming back, unless it's the same kind as the last one and something else can go first (once), or
       // relearns already make up a third of the last six and something new is there.
       if (dueAt >= 0) {
         const p = pending[dueAt];
-        const it = items.find((x) => x.k === p.k)!;
+        const it = at(p.k);
         const sameKind = it.type === last?.type && p.due >= served;
         const crowded = recentRelearn.filter(Boolean).length >= 2;
         const alt = sameKind || crowded ? list.flatMap((ch) => candidates(ch)).some((x) => !sameKind || x.type !== last?.type) : false;
@@ -345,18 +355,15 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
         if (pick) return take(pick, false);
       }
       // (Everything else was asked lately: a miss waiting to come back, a little early, before repeating one.)
-      const early = pending.findIndex((p) => p.k !== last?.k);
-      if (early >= 0) {
-        const k = pending.splice(early, 1)[0].k;
-        return take(items.find((x) => x.k === k)!, true);
-      }
+      const early = pending.findIndex((p) => p.k !== lastPlace());
+      if (early >= 0) return take(at(pending.splice(early, 1)[0].k), true);
       for (const ch of list) {
         const pick = choose(anyOf(ch), weighted && ch === list[0]);
         if (pick) return take(pick, false);
       }
       // (One question in all: it, again.)
       const p = pending.shift();
-      if (p) return take(items.find((x) => x.k === p.k)!, true);
+      if (p) return take(at(p.k), true);
       return last ? take(last, false) : null;
     },
     /**
@@ -364,37 +371,38 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
      * was missed too) one question earlier than that, never closer than 2.
      */
     answer(s: Served<T>, ok: boolean | null, sooner = false) {
-      if (!s.relearn && ok != null) sess.set(s.item.k, { lastRight: ok, tick: s.at });
-      if (!s.relearn && ok === true) roundRight.add(s.item.k);
-      if (!s.relearn && ok === false) roundRight.delete(s.item.k);
+      const place = sk(s.item);
+      if (!s.relearn && ok != null) sess.set(place, { lastRight: ok, tick: s.at });
+      if (!s.relearn && ok === true) roundRight.add(place);
+      if (!s.relearn && ok === false) roundRight.delete(place);
       // (Relearned once already this session: it waits for its chapter's next round instead.)
-      if (ok === false && !isPending(s.item.k) && !relearned.has(s.item.k)) {
+      if (ok === false && !isPending(place) && !relearned.has(place)) {
         const gap = Math.max(2, missGap - (sooner ? 1 : 0) + Math.floor(rand() * 3) - 1);
-        pending.push({ k: s.item.k, due: s.at + gap });
+        pending.push({ k: place, due: s.at + gap });
       }
     },
     /** A miss already answered whose lesson's Try one was missed too: it comes back one question sooner (the phone, which saves an answer as it's given). */
     sooner(s: Served<T>) {
-      const p = pending.find((x) => x.k === s.item.k);
+      const p = pending.find((x) => x.k === sk(s.item));
       if (p) p.due = Math.max(s.at + 2, p.due - 1);
     },
     /** Progression: the chapter being learned now (null when not in progression, or every chapter is learned). */
     current: () => (o.progression ? current() : null),
     /** Every question asked this round, and no miss waiting to come back: time for the checkpoint card. */
-    roundDone: () => items.length > 0 && items.every((it) => roundSeen.has(it.k)) && !pending.length,
+    roundDone: () => items.length > 0 && items.every((it) => roundSeen.has(sk(it))) && !pending.length,
     /** The next round: the counts start again (the order carries on). */
     newRound() {
       roundSeen.clear();
       roundRight.clear();
     },
     /** This round: questions in the stream, asked, and right the first time they were asked. */
-    progress: () => ({ total: items.length, asked: items.filter((it) => roundSeen.has(it.k)).length, learned: items.filter((it) => roundRight.has(it.k)).length }),
+    progress: () => ({ total: items.length, asked: items.filter((it) => roundSeen.has(sk(it))).length, learned: items.filter((it) => roundRight.has(sk(it))).length }),
     /** A question on the same topic never answered before (not this one): for Try one like it, with no AI. */
     unseenLike(k: string): T | null {
-      const it = items.find((x) => x.k === k);
+      const it = items.find((x) => x.k === k || sk(x) === k);
       if (!it) return null;
-      const same = (x: T) => x.k !== k && chOf(x) === chOf(it) && (x.topic || x.section || '') === (it.topic || it.section || '');
-      return items.filter((x) => same(x) && !seenEver(x.k) && !roundSeen.has(x.k) && !isPending(x.k)).sort((a, b) => jit(a.k) - jit(b.k))[0] || null;
+      const same = (x: T) => sk(x) !== sk(it) && chOf(x) === chOf(it) && (x.topic || x.section || '') === (it.topic || it.section || '');
+      return items.filter((x) => same(x) && !seenEver(x) && !roundSeen.has(sk(x)) && !isPending(sk(x))).sort((a, b) => jit(a) - jit(b))[0] || null;
     },
     /** Ask this question next (once). */
     serveNext(k: string) {
@@ -407,7 +415,7 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
     add(more: T[]) {
       let added = 0;
       for (const it of more) {
-        if (!it?.k || items.some((x) => x.k === it.k)) continue;
+        if (!it?.k || items.some((x) => x.k === it.k || sk(x) === sk(it))) continue;
         items.push(it);
         const ch = chOf(it);
         if (!byCh.has(ch)) {
@@ -424,6 +432,24 @@ export function createQueue<T extends QueueItem>(all: T[], o: QueueOptions = {})
       }
       weightSum = [...typeWeight.values()].reduce((a, b) => a + b, 0) || 1;
       return added;
+    },
+    /**
+     * Another version of a question takes its place (the same `slot`): it is what that place asks from now on, in
+     * this round's miss coming back and in the rounds after. How the place has gone stays with the place. A question
+     * whose place isn't in the stream is left out. Returns whether anything changed.
+     */
+    swap(it: T) {
+      if (!it?.k) return false;
+      const i = items.findIndex((x) => sk(x) === sk(it));
+      if (i < 0 || items[i].k === it.k) return false;
+      const old = items[i];
+      items[i] = it;
+      const list = byCh.get(chOf(old));
+      const j = list ? list.indexOf(old) : -1;
+      if (j >= 0) list![j] = it;
+      if (!base[it.k] && base[old.k]) base[it.k] = base[old.k];
+      if (last === old) last = it;
+      return true;
     },
     learned: () => order.filter(isLearned)
   };

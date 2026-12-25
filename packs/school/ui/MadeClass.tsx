@@ -613,7 +613,7 @@ export function MadeLearn({ route, onClose }: { route: Extract<MadeRoute, { kind
   );
 }
 
-/** The practice round: the one question card, the answer shown after each, a spare after a miss. */
+/** The practice round: the one question card, the answer shown after each, the line's next version after a miss. */
 function Practice({ courseId, sid, questions, onTeach, onDone }: { courseId: string; sid: string; questions: Item[]; onTeach(q: Item): void; onDone(): void }) {
   const [queue, setQueue] = useState<Item[]>(questions);
   const [at, setAt] = useState(0);
@@ -630,12 +630,16 @@ function Practice({ courseId, sid, questions, onTeach, onDone }: { courseId: str
     setResult(ok);
     if (ok) setRight((n) => n + 1);
     void api.scholar.studyAttempt(bucketOf(courseId), { score: ok ? 1 : 0, total: 1, n: 1, items: [[q.k, ok]], sid });
-    // One more question on the same line, only after a miss: a saved spare, else written now. It joins this round.
-    if (!ok && q.conceptId && q.chapter && api.scholar.questionSpare)
+    // After every answer Kea keeps the line's next version ready (written in the background). After a miss that
+    // version joins this round: the same thing asked a different way, never the same question again.
+    if (q.conceptId && q.chapter && api.scholar.questionSpare) {
+      const join = (r?: { question?: StudyQuestion }) => !ok && r?.question && setQueue((list) => (list.some((x) => x.k === (r.question as Item).k) ? list : [...list, r.question as Item]));
+      const req = { courseId, chapter: q.chapter, conceptId: q.conceptId, k: q.k, seen: queue.slice(0, at + 1).map((x) => x.k) };
       api.scholar
-        .questionSpare({ courseId, chapter: q.chapter, conceptId: q.conceptId, k: q.k })
-        .then((r) => r?.question && setQueue((list) => (list.some((x) => x.k === (r.question as Item).k) ? list : [...list, r.question as Item])))
+        .questionSpare(req)
+        .then((r) => (r?.question || !r?.more || ok ? join(r) : api.scholar.questionSpare!({ ...req, wait: true }).then(join)))
         .catch(() => {});
+    }
   };
   const next = () => {
     if (at + 1 >= queue.length) return onDone();

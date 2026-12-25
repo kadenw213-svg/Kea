@@ -1833,6 +1833,12 @@ button.hub-mode:hover:not(:disabled) {
   font-size: 13px;
   min-width: 0;
 }
+/* Shown only when no AI writes new versions of this class's questions. */
+.hub-versions-note {
+  font-size: 12.5px;
+  margin: 8px 2px 0;
+  max-width: 70ch;
+}
 .hub-practice-main {
   display: grid;
   grid-template-columns: auto 1fr auto;

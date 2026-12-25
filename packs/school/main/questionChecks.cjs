@@ -60,16 +60,83 @@ const FORMAT = { lettered: 'multiple choice (a number question for a calculation
 // The rules a question may not be shown with (check-spec BLOCK): a broken shape or key, no line, the wrong number of
 // choices, a case already used, something the student can't see. Every other rule is SOFT: asked for in the one
 // revision, and a question that still fails it is kept, with the failure logged.
-const HARD = new Set(['Q2', 'Q3', 'Q4', 'Q5', 'Q11', 'Q15']);
+const HARD = new Set(['Q2', 'Q3', 'Q4', 'Q5', 'Q11', 'Q15', 'V1', 'V2', 'V3']);
 /** Q11's own test: is this stem a case already used, or its mirror? (A typed answer may sit closer.) */
 const mirrors = (stem, type, used) => (Array.isArray(used) ? used : []).find((v) => v && T.overlap(str(stem), v) >= (type === 'blank' || type === 'num' ? 0.8 : 0.5)) || null;
+
+// ---------- A line's own questions: what is a repeat, and what is a new version ----------
+// The strict test above stays for the lesson's cases and the class's real test questions. Between the questions of one
+// must-know line it refused what the student asked for: "differentiate HHS from DKA" after "differentiate DKA from HHS"
+// has every word in common, and so has a calculation with new numbers. There a repeat is the same right answer asked
+// for in nearly the same words. A different right answer (the other side, new numbers) or a stem in other words (another
+// case) is a new version of the question.
+/** A question's right answer as the texts that make it: the right choice's words, the pairs, the value. */
+function answerTexts(q) {
+  const ch = Array.isArray(q?.choices) ? q.choices.map(str) : [];
+  if (q?.type === 'mc') return [str(ch[q.answer])];
+  if (q?.type === 'multi') return (Array.isArray(q.answer) ? q.answer : []).map((i) => str(ch[i])).sort();
+  if (q?.type === 'tf') return [q.answer === true ? 'true' : q.answer === false ? 'false' : ''];
+  if (q?.type === 'match') return (Array.isArray(q.pairs) ? q.pairs : []).map((p) => `${T.compact(str(p?.[0]))}>${T.compact(str(p?.[1]))}`).sort();
+  if (q?.type === 'num') return [`${Number(q.answer)}`];
+  return [str(q?.answer)];
+}
+/** Whether two questions have the same right answer (a choice reworded a little is still the same answer). */
+function sameAnswer(a, b) {
+  if (!a || !b || a.type !== b.type) return false;
+  const x = answerTexts(a);
+  const y = answerTexts(b);
+  if (x.length !== y.length) return false;
+  if (a.type === 'num') return near(Number(a.answer), Number(b.answer)) && T.compact(str(a.unit)) === T.compact(str(b.unit));
+  if (a.type === 'tf' || a.type === 'match') return x.every((s, i) => s === y[i]);
+  if (a.type === 'blank') {
+    // (One's answer among the other forms that count for the other: "rates" and "reaction rates".)
+    const forms = (q) => [str(q.answer), ...(Array.isArray(q.accept) ? q.accept.map(str) : [])].map((s) => T.compact(s));
+    if (forms(a).includes(T.compact(str(b.answer))) || forms(b).includes(T.compact(str(a.answer)))) return true;
+  }
+  const alike = (s, t) => T.compact(s) === T.compact(t) || T.overlap(s, t) >= 0.8;
+  return x.every((s) => y.some((t) => alike(s, t))) && y.every((t) => x.some((s) => alike(s, t)));
+}
+/** How close two stems must be before the same answer makes them one question. */
+const REPEAT_AT = 0.5;
+/** The question of `others` (the line's other questions) that `q` repeats: nearly the same stem and the same right answer. Else null. */
+const repeats = (q, others) => (Array.isArray(others) ? others : []).find((o) => o && o !== q && str(o.q) && T.overlap(str(q?.q), str(o.q)) >= REPEAT_AT && sameAnswer(q, o)) || null;
+
+// ---------- A new version of a question: the same line, the same kind, the same amount of work ----------
+/** How many operations a calculation takes (its steps): + - * / ^ and each function. */
+const stepsOf = (calc) => (plainDigits(calc).replace(/(\d)e[+-]?\d+/gi, '$1').replace(/(^|[(*/^+-])\s*-/g, '$1').match(/[-+*/^]|sqrt|log|ln|exp/g) || []).length;
+const NEGATIVE = /\b(not|never|no|none|neither|except|false|incorrect|isn['’]t|aren['’]t|doesn['’]t|don['’]t|cannot|can['’]t)\b/gi;
+/**
+ * What a new version (`q`) of a question (`base`) must keep: [{ rule, line }] of what it doesn't. V1: its type (and a
+ * number question's unit). V2: the same number of steps. V3: it says how it differs. V4: no double negative the
+ * original didn't have. V5: about as much to read.
+ */
+function variantProblems(q, base, id = 'the question') {
+  const out = [];
+  if (!q || !base) return out;
+  if (q.type !== base.type) return [{ rule: 'V1', line: `${id} is "${q.type}"; its original is "${base.type}". Keep the type.` }];
+  if (q.type === 'num') {
+    if (T.compact(str(q.unit)) !== T.compact(str(base.unit))) out.push({ rule: 'V1', line: `${id} answers in "${str(q.unit)}"; its original answers in "${str(base.unit)}". Keep the unit.` });
+    const a = stepsOf(q.calc);
+    const b = stepsOf(base.calc);
+    if (a !== b) out.push({ rule: 'V2', line: `${id} takes ${a} step${a === 1 ? '' : 's'} to work out; its original takes ${b}. Keep the same steps: no added conversion, nothing left out.` });
+  }
+  if (!str(q.how).trim()) out.push({ rule: 'V3', line: `${id} doesn't say how it differs from its original. Fill in "how" in a few words.` });
+  const neg = (s) => (str(s).match(NEGATIVE) || []).length;
+  if (neg(q.q) >= 2 && neg(base.q) < 2) out.push({ rule: 'V4', line: `${id} has a double negative its original doesn't. Ask it plainly.` });
+  const len = (s) => T.words(s).length;
+  if (len(base.q) >= 8 && (len(q.q) > len(base.q) * 1.8 + 6 || len(q.q) < len(base.q) * 0.45)) out.push({ rule: 'V5', line: `${id} is ${len(q.q)} words; its original is ${len(base.q)}. Keep about the same amount to read.` });
+  return out;
+}
 
 /**
  * Every failure of a list of questions: [{ n (1-based place in the list), rule, kind: 'BLOCK' | 'SOFT', line }].
  *   lines: the must-know line ids this call was asked for; used: stems already used (the lesson's cases, saved test
  *   questions, the line's other questions); sources: the class material sent (for the numbers a calc may use).
+ *   New versions of questions (questions.cjs, variants): peers(q, i) gives the questions its line already has, which
+ *   it may not repeat (`repeats`: the other side and new numbers are wanted), and bases[i] the question it is a
+ *   version of (`variantProblems`). `used` is then only the lesson's cases and the class's real test questions.
  */
-function check(questions, { lines = [], quote = 'either', used = [], sources = '' } = {}) {
+function check(questions, { lines = [], quote = 'either', used = [], sources = '', peers = null, bases = null } = {}) {
   const out = [];
   const list = Array.isArray(questions) ? questions : [];
   const want = new Set(lines);
@@ -140,8 +207,16 @@ function check(questions, { lines = [], quote = 'either', used = [], sources = '
       if (long) fail('Q8', `${id}: a right choice is longer than every wrong one ("${long.slice(0, 80)}"). Make the choices the same length.`);
     }
     // Q11: not a case already used, not its mirror, not another question of this list.
-    const clash = mirrors(stem, q.type, [...used, ...list.slice(0, i).map((x) => str(x?.q))]);
+    // (Between the questions of one line, when its other questions are given, the test is `repeats`.)
+    const before = list.slice(0, i).filter((x) => x && typeof x === 'object');
+    const clash = mirrors(stem, q.type, [...used, ...before.filter((x) => !peers || x.line !== q.line).map((x) => str(x.q))]);
     if (clash) fail('Q11', `${id} is too close to a case already used ("${T.words(clash).slice(0, 10).join(' ')}…"). Ask about a different system or a different kind of change.`);
+    else if (peers) {
+      const again = repeats(q, [...(peers(q, i) || []), ...before.filter((x) => x.line === q.line)]);
+      if (again) fail('Q11', `${id} repeats a question this line already has ("${T.words(again.q).slice(0, 10).join(' ')}…"): nearly the same words and the same right answer. Ask the other side, another case, or new numbers.`);
+    }
+    // V1 to V5: a new version keeps its original's type, unit, steps and length, and says how it differs.
+    if (bases && bases[i]) for (const p of variantProblems(q, bases[i], id)) fail(p.rule, p.line);
     // Q12: matching can't be done by wording.
     if (q.type === 'match') {
       const rights = q.pairs.map((p) => str(p[1]).trim());
@@ -166,4 +241,4 @@ function check(questions, { lines = [], quote = 'either', used = [], sources = '
   return out;
 }
 
-module.exports = { check, fits, strangers, numbersIn, mirrors, HARD, TYPES };
+module.exports = { check, fits, strangers, numbersIn, mirrors, repeats, sameAnswer, answerTexts, variantProblems, stepsOf, REPEAT_AT, HARD, TYPES };

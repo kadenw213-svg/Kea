@@ -11,6 +11,11 @@
 // newest few per class, studyReady.addHistory), so a past test's results and "Review what I missed" reopen later from
 // the history (scope.review: Resources.tsx, the scores on the start page).
 // No AI anywhere: blanks are marked by Kea's own matching (judgeBlank), written-answer questions aren't asked.
+//
+// A real class (the owner, 2026-12-24: tests don't recycle the same questions): a test asks one question for each
+// must-know line, and Kea's main process chooses which version of it (questions.cjs, `use: 'test'`): one written for
+// tests that practice has never shown, else one not yet seen, else the one answered longest ago, and never the one
+// the line's last test asked while it has another. A past test's review opens the versions that test asked.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ClipboardCheck, Clock, Play, RotateCcw } from 'lucide-react';
 import { api, StudyQuestion } from '../../../src/core/packs/api/app';
@@ -59,17 +64,29 @@ export function PracticeTest({ scope }: { scope: PracticeScope }) {
   const [sure, setSure] = useState(false);
   const [marking, setMarking] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
+  // (Tests handed in on this page so far; and, for a past test reopened, the questions it asked.)
+  const [taken, setTaken] = useState(0);
+  const [asked, setAsked] = useState<Q[]>([]);
 
   useEffect(() => {
     let live = true;
-    api.scholar
-      .studyGet(`stream:${scope.courseId}`)
-      .then((s) => live && setAll(((s?.questions || []) as Q[]).filter((q) => q.k)))
-      .catch(() => live && setAll([]));
+    const keyed = (list?: StudyQuestion[]) => ((list || []) as Q[]).filter((q) => q.k);
+    (async () => {
+      const r = api.scholar.questionsFor ? await api.scholar.questionsFor({ courseId: scope.courseId, use: 'test' }).catch(() => null) : null;
+      if (!r?.concept) return { all: keyed((await api.scholar.studyGet(`stream:${scope.courseId}`))?.questions), asked: [] as Q[] };
+      // (A past test reopened: the questions it asked, by their keys, whichever version of each line they were.)
+      const keys = scope.review ? (findTest(history, scope.courseId, scope.review.key, scope.review.at)?.missed || []).map((m) => m.k) : [];
+      const old = keys.length ? await api.scholar.questionsFor!({ courseId: scope.courseId, keys }).catch(() => null) : null;
+      return { all: keyed(r.questions), asked: keyed(old?.questions) };
+    })().then(
+      (x) => live && (setAsked(x.asked), setAll(x.all)),
+      () => live && setAll([])
+    );
     return () => {
       live = false;
     };
-  }, [scope.courseId]);
+    // (Read again after a test is handed in: the next one draws other versions.)
+  }, [scope.courseId, scope.review?.key, scope.review?.at, taken]);
   const want = new Set(chapters.map(chapterId));
   const available = (all || []).filter((q) => TESTABLE.has(q.type) && want.has(chapterId(q.chapter))).length;
   const n = Math.max(1, Math.min(count, available || count));
@@ -81,7 +98,7 @@ export function PracticeTest({ scope }: { scope: PracticeScope }) {
     if (!scope.review || !all) return null;
     const e = findTest(history, scope.courseId, scope.review.key, scope.review.at);
     if (!e || !canReview(e)) return null;
-    const byK = new Map(all.map((q) => [q.k, q]));
+    const byK = new Map([...all, ...asked].map((q) => [q.k, q]));
     const kept = (e.missed || []).filter((m) => byK.has(m.k));
     const run: Shown[] = kept.map((m) => {
       const q = byK.get(m.k)!;
@@ -97,7 +114,7 @@ export function PracticeTest({ scope }: { scope: PracticeScope }) {
       minutes: e.minutes || 0,
       past: { at: e.at, gone: (e.missed || []).length - kept.length, kept: !!e.missed }
     };
-  }, [scope.review?.key, scope.review?.at, all, history]);
+  }, [scope.review?.key, scope.review?.at, all, asked, history]);
   /** Reopen one of this test's past results. */
   const reopen = (e: PracticeEntry) => openStudySet(practiceId({ ...scope, review: { key: testKey, at: e.at } }));
 
@@ -137,7 +154,7 @@ export function PracticeTest({ scope }: { scope: PracticeScope }) {
     // neither way.
     const items: [string, boolean | null][] = run.map((s, i) => [s.q.k!, results[i] === false && s.q.answerDisputed ? null : results[i]]);
     const marked = items.filter(([, ok]) => ok != null);
-    if (marked.length) api.scholar.studyAttempt(`stream-${scope.courseId.replace(/[^A-Za-z0-9-]+/g, '-')}`, { score: marked.filter(([, ok]) => ok).length, total: marked.length, n: items.length, items, sid: `quiz-${began.toString(36)}`, final: true } as any).catch(() => {});
+    if (marked.length) api.scholar.studyAttempt(`stream-${scope.courseId.replace(/[^A-Za-z0-9-]+/g, '-')}`, { score: marked.filter(([, ok]) => ok).length, total: marked.length, n: items.length, items, sid: `quiz-${began.toString(36)}`, final: true } as any).then(() => setTaken((t) => t + 1), () => {});
     setS({ [HISTORY_KEY]: addHistory(useSettings.getState().values[HISTORY_KEY], scope.courseId, testKey, { at: new Date().toISOString(), right: score.right, total: score.total, title: scope.title, minutes: mins, chapters, ...(scope.itemId ? { itemId: scope.itemId } : {}), topics: score.topics, missed: missedOf(run, answers, results) }) });
     setDone({ run, answers, results, score, minutes: mins });
     setMarking(false);

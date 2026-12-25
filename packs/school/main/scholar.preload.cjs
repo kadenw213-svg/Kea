@@ -134,6 +134,7 @@ module.exports = ({ ipcRenderer }) => ({
     questionsMode: (courseId) => ipcRenderer.invoke('scholar:questionsMode', courseId),
     questionsOpen: (id, req) => ipcRenderer.invoke('scholar:questionsOpen', id, req),
     questionsNext: (req) => ipcRenderer.invoke('scholar:questionsNext', req),
+    questionsFor: (req) => ipcRenderer.invoke('scholar:questionsFor', req),
     questionSpare: (req) => ipcRenderer.invoke('scholar:questionSpare', req),
     questionCountRight: (req) => ipcRenderer.invoke('scholar:questionCountRight', req),
     conceptStates: (req) => ipcRenderer.invoke('scholar:conceptStates', req),

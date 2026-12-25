@@ -249,7 +249,9 @@ function progressOf(study) {
 function writeCard(dir, marks) {
   const file = path.join(dir, 'devices', `${me()}.json`);
   const d = syncDrives.drive();
-  const card = { id: me(), name: myName(), version: app.getVersion(), drive: d ? { label: d.label, account: d.account } : null, ...(marks ? { marks } : {}) };
+  // (`variants`: how many questions of one must-know line this Kea counts answers for in a class the student made:
+  // variantRange below.)
+  const card = { id: me(), name: myName(), version: app.getVersion(), variants: VARIANTS, drive: d ? { label: d.label, account: d.account } : null, ...(marks ? { marks } : {}) };
   const old = readJson(file, null);
   const { at, ...rest } = old || {};
   // "Still on" goes in a tiny file of its own every 5 minutes (Kea 0.116.2); the card, which carries this device's
@@ -261,6 +263,25 @@ function writeCard(dir, marks) {
   writeJson(file, { ...card, at: new Date().toISOString() });
 }
 const CARD_REFRESH = 6 * 3600e3;
+// A class the student made counts its answers by listing every question's place (madeStudy.cjs overlay). A Kea from
+// before question variants lists four a line; this one lists VARIANTS. Each computer says on its card how many it
+// lists, and variants numbered past the old four are only written once every computer seen in the last 30 days lists
+// them, so an answer given on one computer always counts on the others.
+const VARIANTS = 8;
+const VARIANTS_WAIT = 30 * 86400e3;
+/** Whether every other computer of this profile (seen in the last 30 days) counts answers on variants numbered past 3. */
+function variantRange(dir = folder(), mine = null) {
+  if (!dir) return true;
+  try {
+    const id = mine || me();
+    for (const f of fs.readdirSync(path.join(dir, 'devices')).filter((x) => x.endsWith('.json'))) {
+      const c = readJson(path.join(dir, 'devices', f), null);
+      if (!c?.id || c.id === id) continue;
+      if (ago(lastOn(dir, c)) < VARIANTS_WAIT && !(Number(c.variants) >= VARIANTS)) return false;
+    }
+  } catch {}
+  return true;
+}
 /** When a device was last on: its card or its "still on" file, whichever is newer. */
 function lastOn(dir, c) {
   const a = readJson(path.join(dir, 'devices', `${c.id}.alive`), null)?.at;
@@ -885,4 +906,4 @@ function forgetHere() {
   if (dir) fs.rmSync(path.join(dir, 'devices', `${me()}.json`), { force: true });
 }
 
-module.exports = { notebookDir, serveRequest, configure, follower, standsAside, publishes, step, soon, relay, status, stop, mergeStudy, find, join, makePrimary, claimHere, releaseHere, forgetHere };
+module.exports = { notebookDir, serveRequest, configure, follower, standsAside, publishes, variantRange, step, soon, relay, status, stop, mergeStudy, find, join, makePrimary, claimHere, releaseHere, forgetHere };

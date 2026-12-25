@@ -22,7 +22,10 @@
 //               "quiz-" session (right: that line is Mastered; a miss: Learning). A failed test sends back only the
 //               concepts missed on it (red, "missed on a test", until one of their questions is answered right again);
 //               everything else keeps its progress.
-//   Spares      one more question on a line is written only after a miss (questions.cjs spare).
+//   Variants    a line the student has answered on keeps new versions of its question ready, one for practice and
+//               one for the chapter test (questions.cjs reserve). A round and a test ask one question a line, the one
+//               not yet seen, else the one answered longest ago (variants.cjs pick); after a miss the line's next
+//               version joins the round (questions.cjs spare).
 //   Minutes     each chapter's study time from the outline's hours, and each subchapter's share of it, in minutes.
 //
 // What isn't an answer is kept with the class's mastery state (mastery.json, synced with the rest of study progress):
@@ -268,7 +271,7 @@ function overlay(code) {
     // (Where each question of the class is, by its place: answers given on another PC count here too.)
     keys: (maps) => {
       const out = new Map();
-      for (const m of maps) for (const c of m.concepts) for (const line of Q.madeLines(c)) for (let v = 0; v <= Q.MAX_SPARES; v++) out.set(Q.idFor(c.id, line, v), { concept: `${m.chapter}\u0000${c.id}`, line, spare: v > 0 });
+      for (const m of maps) for (const c of m.concepts) for (const line of Q.madeLines(c)) for (let v = 0; v <= Q.MAX_VARIANT; v++) out.set(Q.idFor(c.id, line, v), { concept: `${m.chapter}\u0000${c.id}`, line, spare: v > 0 });
       return out;
     },
     seed: (id, line) => made.seed?.[id]?.[line] || '',
@@ -388,8 +391,14 @@ const subFor = (cls, label, subId) => {
   const subs = subsOf(cls);
   return { subs, sub: subs.find((s) => s.id === subId) || subs.find((s) => s.label === label) || null };
 };
-/** A question as the card asks it, with its concept's name. */
-const asked = (q, map, c) => ({ ...q, k: q.id, chapter: map.chapter, section: c.name, topic: c.name, explain: '', source: null });
+/** A question as the card asks it, with its concept's name. (What Kea keeps with a variant for itself stays here.) */
+const asked = ({ how: _how, by: _by, kind: _kind, ...q }, map, c) => ({ ...q, k: q.id, chapter: map.chapter, section: c.name, topic: c.name, explain: '', source: null });
+/** Some questions were answered in a quiz: their lines' new versions are written in the background (questions.cjs). */
+const answeredOn = (cls, list) => {
+  try {
+    Promise.resolve(deps.questions().answered?.({ code: cls.code, ids: list.map((r) => r.k) })).catch(() => {});
+  } catch {}
+};
 /** The concept's saved questions, written now when there are none: { questions } or { questions: [], error, offline? }. */
 const ensure = (cls, map, c, opts) => deps.questions().ensure(cls.code, map, c, opts);
 /** Write (or read) the questions of some concepts, two at a time; `onStage({ done, total })` as each pair ends. */
@@ -482,6 +491,7 @@ function probeDone(courseId, label, subId, { results = [], skipped = false, sid 
   }
   const list = (Array.isArray(results) ? results : []).filter((r) => r && typeof r.k === 'string' && sub.concepts.some((c) => c.id === r.conceptId));
   if (list.length) deps.study().saveAttempt(bucketOf(courseId), { score: list.filter((r) => r.right).length, total: list.length, n: list.length, items: list.map((r) => [r.k, !!r.right]), sid: quizSid(sid, 'probe') });
+  if (list.length) answeredOn(cls, list);
   const Q = deps.questions();
   const right = {};
   const at = stamp();
@@ -516,8 +526,9 @@ function lessonDone(courseId, conceptId) {
 
 // ---------- Practice ----------
 /**
- * The subchapter's practice round: each question of its concepts that aren't Mastered, in the outline's order (written
- * now when a concept has none). { questions } or { questions: [], error, offline? }.
+ * The subchapter's practice round: one question for each line of its concepts that aren't Mastered, in the outline's
+ * order (written now when a concept has none): the one not seen yet, else the one answered longest ago, never a
+ * variant kept for the chapter test. { questions } or { questions: [], error, offline? }.
  */
 async function practice(courseId, label, subId, onStage = () => {}) {
   const cls = classOf(courseId);
@@ -526,7 +537,8 @@ async function practice(courseId, label, subId, onStage = () => {}) {
   const states = statesOf(cls);
   const todo = sub.concepts.filter((c) => stateIn(states, sub.map, c.id) !== 'm');
   const { byConcept, error } = await ensureAll(cls, todo.map((c) => ({ map: sub.map, c })), onStage);
-  const questions = todo.flatMap((c) => (byConcept.get(c.id) || []).filter((q) => !q.spare).map((q) => asked(q, sub.map, c)));
+  const Q = deps.questions();
+  const questions = todo.flatMap((c) => Q.pickLines(byConcept.get(c.id) || []).map((q) => asked(q, sub.map, c)));
   if (!questions.length && error) return { questions: [], error: error.error, ...(error.offline ? { offline: true } : {}) };
   return { questions };
 }
@@ -594,7 +606,8 @@ function pickTest(perConcept, size, rand = deps.rand) {
 }
 /**
  * "Take the chapter test now": `testSize` questions from the chapter's concepts (written now for the concepts that
- * have none yet), `passMark`% to pass. Available at any time.
+ * have none yet), `passMark`% to pass. Available at any time. One question a line: a variant written for tests that
+ * practice has never shown first, and never the one the line's last test asked while it has another.
  * { label, title, size, passMark, questions } or { questions: [], error, offline? }.
  */
 async function test(courseId, label, onStage = () => {}) {
@@ -603,7 +616,8 @@ async function test(courseId, label, onStage = () => {}) {
   if (!t) return { questions: [] };
   const targets = t.maps.flatMap((m) => m.concepts.map((c) => ({ map: m, c })));
   const { byConcept, error } = await ensureAll(cls, targets, onStage);
-  const per = targets.map(({ map: m, c }) => (byConcept.get(c.id) || []).filter((q) => !q.spare).map((q) => asked(q, m, c)));
+  const Q = deps.questions();
+  const per = targets.map(({ map: m, c }) => Q.pickLines(byConcept.get(c.id) || [], { use: 'test' }).map((q) => asked(q, m, c)));
   const questions = pickTest(per, t.size);
   if (!questions.length) return { questions: [], error: error?.error || deps.questions().NOT_WRITTEN, ...(error?.offline ? { offline: true } : {}) };
   return { label, title: t.title, review: t.review, size: questions.length, passMark: t.passMark, questions };
@@ -636,6 +650,7 @@ function testDone(courseId, label, { results = [], sid = '' } = {}) {
   if (!list.length) return null;
   const score = list.filter((r) => r.right).length;
   deps.study().saveAttempt(bucketOf(courseId), { score, total: list.length, n: list.length, items: list.map((r) => [r.k, !!r.right]), sid: quizSid(sid, 'test') });
+  answeredOn(cls, list);
   const pct = Math.round((score / list.length) * 100);
   const passed = pct >= t.passMark;
   const missedIds = [...new Set(list.filter((r) => !r.right).map((r) => r.conceptId))];

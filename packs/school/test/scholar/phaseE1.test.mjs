@@ -1,7 +1,8 @@
 // Phase E, part 1 (Kea 0.173): practice questions written on demand. One plain exam-level question per must-know line
 // of a concept (prompt questions-2026-12-c), checked by code, revised once by replacing only the failing questions (a
 // question still failing is dropped), saved per concept and written again only when the concept's fingerprint changes;
-// a spare only after a miss; "Count it as right"; the old banks hidden, not deleted; study online only; the phone feed.
+// new versions of a line's question once it is answered (the full tests: variants.test.mjs); "Count it as right"; the
+// old banks hidden, not deleted; study online only; the phone feed.
 // A stand-in answers every call here: no real AI is ever called. Run: node --test packs/school/test/scholar/phaseE1.test.mjs
 import { test, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -91,11 +92,11 @@ const rulesOf = (raws, ctx = {}, items) => QC.check(raws.map((r) => slim(r, item
 let calls;
 let reply; // (params, call number) => the JSON the model returns
 const textOf = (params) => params.messages[0].content.map((b) => b.text).join('\n\n');
-/** The default answer: one good question for each [M…] line asked for (a spare: one; a number question for a calculation). */
+/** The default answer: one good question for each [M…] line asked for (a number question for a calculation), or one new version for each [V…] entry. */
 function auto(params) {
   const all = textOf(params);
-  const spare = /The student missed a question on \[(M\d+)\]/.exec(all);
-  if (spare) return { questions: [mcq(spare[1])] };
+  const versions = [...all.matchAll(/^\[(V\d+)\] a new version on \[M\d+\]$/gm)];
+  if (versions.length) return { questions: versions.map((m) => ({ ...mcq(m[1]), how: 'another case' })) };
   const ids = [...all.matchAll(/^\[(M\d+)\] (.*)$/gm)];
   return { questions: ids.map((m) => (/^Calculate/.test(m[2]) ? numq(m[1]) : /^State what is equal/.test(m[2]) ? blankq(m[1]) : mcq(m[1]))) };
 }
@@ -113,6 +114,15 @@ function fakeClient(kind, tags) {
       },
     },
   };
+}
+/** New versions are written only on an AI of the person's own (never Kea's included AI): here, their API key. */
+let tallied;
+function ownAi() {
+  tallied = [];
+  D.route = () => 'key';
+  D.ownKey = async () => 'sk-test';
+  D.keyClient = () => fakeClient('questions', {}).client;
+  D.tally = (feature, usage, meta) => tallied.push({ feature, usage, meta });
 }
 const real = { ...D };
 const realL = { ...LD };
@@ -404,12 +414,12 @@ test('a question still failing only soft rules after the revision is kept, and l
   await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
   assert.equal(calls.length, 0);
   // Which rules are hard: the ones check-spec blocks on. With a hard and a soft failure together, it is dropped.
-  assert.deepEqual([...QC.HARD].sort(), ['Q11', 'Q15', 'Q2', 'Q3', 'Q4', 'Q5']);
+  assert.deepEqual([...QC.HARD].sort(), ['Q11', 'Q15', 'Q2', 'Q3', 'Q4', 'Q5', 'V1', 'V2', 'V3']);
   const kinds = QC.check([slim({ ...long(), q: 'On the FunSheet, which zka zkb zkc change comes next for the mixture?' })], { lines: ['m2'], quote: 'either' }).map((f) => [f.rule, f.kind]);
   assert.deepEqual(kinds.sort(), [['Q15', 'BLOCK'], ['Q8', 'SOFT']]);
 });
 
-test('a question’s id is its concept, line and spare number: written again, it keeps its history and the wordings counted right', async () => {
+test('a question’s id is its concept, line and variant number: written again, it keeps its history and the wordings counted right', async () => {
   const ws = profile('stable');
   const first = await Q.ensure(CODE, MAP, conceptOf(C3), { ws });
   const q = first.questions[0];
@@ -418,9 +428,11 @@ test('a question’s id is its concept, line and spare number: written again, it
   assert.notEqual(Q._test.idFor(C1, 'm4', 0), q.id);
   Q.countRight({ code: CODE, conceptId: C3, id: q.id, wording: 'Speeds', ws });
   const c1 = await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
-  const sp = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: c1.questions[0].id, ws });
+  ownAi();
+  const sp = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: c1.questions[0].id, wait: true, ws });
   assert.equal(sp.question.id, Q._test.idFor(C1, 'm1', 1));
   history = { [sp.question.id]: { seen: 1, right: 0, lastRight: false } };
+  D.route = () => 'kea';
 
   // The teacher's line changes: both concepts' questions are written again, with other words.
   const map2 = JSON.parse(JSON.stringify(MAP));
@@ -441,10 +453,11 @@ test('a question’s id is its concept, line and spare number: written again, it
   const moved = [{ id: 'x', type: 'blank', q: 'Q ____', answer: 'pressures' }];
   assert.deepEqual(Q._test.carry({ counted: [{ id: 'x', wording: 'Speeds', answer: 'rates' }] }, moved).length, 1);
   assert.ok(!('accept' in moved[0]));
-  // The rebuilt concept's ids are the lines' again; its next spare is numbered on, so it has no one else's history.
+  // The rebuilt concept's ids are the lines' again; its next version is numbered on, so it has no one else's history.
   const c1b = await Q.ensure(CODE, map2, conceptOf(C1, map2), { ws });
   assert.deepEqual(c1b.questions.map((x) => x.id), c1.questions.map((x) => x.id));
-  const sp2 = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: c1b.questions[0].id, ws });
+  ownAi();
+  const sp2 = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: c1b.questions[0].id, wait: true, ws });
   assert.equal(sp2.question.id, Q._test.idFor(C1, 'm1', 2));
 });
 
@@ -552,51 +565,66 @@ test('only chosen topics: the concepts ticked, or a chapter ticked as a whole', 
   assert.equal(all.more, true);
 });
 
-// ---------- A spare: only after a miss ----------
-test('a spare is written only after a miss, as study:question-spare, and waits for the next miss until it is answered', async () => {
+// ---------- New versions: once a line is answered on (the full tests: variants.test.mjs) ----------
+test('a line answered on gets new versions in one call, as study:question-spare; none on Kea’s included AI, none offline', async () => {
   const ws = profile('spare');
   const { questions } = await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
   assert.ok(questions.every((q) => !q.spare));
   assert.equal(calls.length, 1);
-  const missed = questions[0];
-  const s = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: missed.id, ws });
+  const first = questions[0];
+  // Kea's included AI writes none: the line has only its one question, so nothing else can be asked.
+  assert.deepEqual(await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: first.id, wait: true, ws }), { none: true });
+  assert.equal(calls.length, 1);
+  assert.equal(Q.variantsBy(CODE), 'code');
+  // An AI of the person's own: one call writes the line's version for practice and its version for tests.
+  ownAi();
+  assert.equal(Q.variantsBy(CODE), 'ai');
+  const now = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: first.id, ws });
+  assert.deepEqual(now, { none: true, more: true }, 'nothing ready yet: one is being written');
+  const s = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: first.id, wait: true, ws });
   assert.equal(calls.length, 2);
-  assert.equal(calls[1].kind, 'questions');
-  assert.equal(calls[1].tags.feature, 'study:question-spare');
+  assert.equal(tallied.at(-1).feature, 'study:question-spare');
   assert.equal(Q.SPARE_FEATURE, 'study:question-spare');
-  // One new question on the same line: the concept's own message again, then the line and the stems it already has.
+  // The concept's own message again (the cached part), then the entries: each line's original and its right answer.
   const sent = calls[1].params.messages[0].content;
   assert.equal(sent[0].text, calls[0].params.messages[0].content[0].text);
-  assert.match(sent[1].text, /Write exactly one new question on \[M1\]/);
-  assert.ok(sent[1].text.includes(missed.q));
-  assert.deepEqual([s.question.line, s.question.spare, s.question.conceptId, s.question.k], ['m1', true, C1, s.question.id]);
-  assert.notEqual(s.question.id, missed.id);
-  assert.equal(savedFile(ws, C1).questions.length, 3);
-  // Not asked in the ordinary run until it has been answered: it waits for a miss.
-  assert.equal(Q.forClass(CODE, { ws }).length, 2);
-  // Another miss on that line before it was answered: the waiting spare, no call.
-  const other = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: missed.id, ws });
+  assert.match(sent[1].text, /^\[V1\] a new version on \[M1\]$/m);
+  assert.match(sent[1].text, /^\[V2\] a new version on \[M1\]$/m);
+  assert.ok(!/\[V3\]/.test(sent[1].text), 'only the line answered on');
+  assert.ok(sent[1].text.includes(`Original (mc): ${first.q}`));
+  assert.deepEqual([s.question.line, s.question.spare, s.question.conceptId, s.question.k, s.question.slot], ['m1', true, C1, s.question.id, `${C1}|m1`]);
+  assert.notEqual(s.question.id, first.id);
+  const file = savedFile(ws, C1);
+  assert.deepEqual(file.questions.filter((q) => q.spare).map((q) => [q.line, q.v, q.use, q.by, q.how]), [['m1', 1, 'practice', 'ai', 'another case'], ['m1', 2, 'test', 'ai', 'another case']]);
+  assert.equal(file.promptId, P.PROMPT_ID, 'the file is still this prompt’s: its questions stay usable');
+  // A round still asks one question a line: now the version not yet seen.
+  history = { [first.id]: { seen: 1, right: 0, last: '2026-12-01T10:00:00.000Z', lastRight: false } };
+  assert.deepEqual(Q.forClass(CODE, { ws }).map((q) => q.k), [s.question.id, questions[1].id]);
+  // Asked again before it was answered: the same one, no call.
+  const other = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: first.id, wait: true, ws });
   assert.equal(calls.length, 2);
   assert.equal(other.question.id, s.question.id);
-  // Once answered it is one of the class's questions.
-  history = { [s.question.id]: { seen: 1, right: 1, lastRight: true } };
-  assert.equal(Q.forClass(CODE, { ws }).length, 3);
-  // At most MAX_SPARES a line.
-  for (let i = 0; i < Q.MAX_SPARES + 2; i++) {
-    const got = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: missed.id, ws });
-    if (got.question) history[got.question.id] = { seen: 1, right: 0, lastRight: false };
+  // At most 8 questions a line, the first included; then the one answered longest ago comes back.
+  let last = first.id;
+  let stamp = 0;
+  for (let i = 0; i < 12; i++) {
+    const got = await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: last, wait: true, ws });
+    history[last] = { seen: 1, right: 0, last: `2026-12-02T10:00:${String(10 + stamp++)}.000Z`, lastRight: false };
+    assert.notEqual(got.question.id, last, 'never the same question twice running');
+    last = got.question.id;
   }
-  assert.equal(savedFile(ws, C1).questions.filter((q) => q.spare && q.line === 'm1').length, Q.MAX_SPARES);
+  assert.equal(savedFile(ws, C1).questions.filter((q) => q.line === 'm1').length, 8);
+  assert.equal(Q.MAX_VARIANT, 7);
   // Offline, nothing is written.
   online = false;
   const before = calls.length;
-  assert.equal((await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: questions[1].id, ws })).none, true);
+  await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: questions[1].id, wait: true, ws });
   assert.equal(calls.length, before);
-  // In the app: asked for when a miss is recorded, never otherwise.
+  // In the app: asked for after every answer, right or wrong (and when a blank's mark comes back later).
   const stream = read('packs/school/ui/StudyStream.tsx');
-  assert.match(stream, /if \(!blankWaiting && r === false && !c\.served\.relearn\) spareFor\(c\.served\.item\);/);
-  // (And when a blank's mark comes back as a miss after the card has moved on. Nowhere else.)
-  assert.equal((stream.match(/spareFor\(/g) || []).length, 2);
+  assert.match(stream, /if \(!blankWaiting && r != null\) lineNext\(c\.served\.item\);/);
+  assert.equal((stream.match(/lineNext\(/g) || []).length, 2);
+  assert.match(stream, /queue\.swap\(v\);/);
 });
 
 // ---------- Typed answers: the key and the accept list first; "Count it as right" ----------
@@ -839,17 +867,15 @@ test('the phone feed carries a real class’s concept questions in the slim shap
 });
 
 // ---------- Usage ----------
-test('every call carries its feature: study:questions, a revision under the same name, study:question-spare for a spare', async () => {
+test('every call carries its feature: study:questions, a revision under the same name', async () => {
   const ws = profile('usage');
   const bad = mcq('M2');
   bad.choices[2] = `${bad.choices[2]} because the stress is partly undone by it`;
   reply = (p, n) => (n === 1 ? { questions: [mcq('M1'), bad] } : n === 2 ? { questions: [{ n: 2, question: mcq('M2') }] } : auto(p));
-  const { questions } = await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
-  await Q.spare({ code: CODE, chapter: CHAPTER, conceptId: C1, id: questions[0].id, ws });
+  await Q.ensure(CODE, MAP, conceptOf(C1), { ws });
   assert.deepEqual(calls.map((c) => [c.kind, c.tags.feature, c.tags.reason || '']), [
     ['questions', 'study:questions', ''],
     ['questions', 'study:questions', 'revision:Q8'],
-    ['questions', 'study:question-spare', ''],
   ]);
   // (One conversation name for a concept's calls, so the usage review sees them together.)
   // (Kea 0.179: a keyed code for the class and idea, never their names. aiCall.cjs.)

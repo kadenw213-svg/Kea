@@ -22,7 +22,11 @@
 //     (KeaC 0.38, code background_cap), so live teaching and asks still have about a quarter of the day.
 //   - The day is the student's own day (localDay.cjs): the counts start again at their midnight, not at 5 pm.
 //   - A computer that doesn't check the class site writes nothing: it reads what the one that does has shared.
-// Writing on demand stays as it was (questions.cjs open and next); spares are only ever written after a miss.
+// Writing on demand stays as it was (questions.cjs open and next).
+// No repeat questions (2026-12-24): a line's new versions are written when the student answers on it (questions.cjs
+// reserve). Here, after the day's questions and inside the same day's number:
+//   2. Chapters on a test in the next 21 days, and ideas the student missed on a real test, get each line's version
+//      for tests ready even before the line is practised, so a Practice test never has to reuse what practice showed.
 // A class the student made keeps its own questions ahead in madeStudy.cjs (prefetch).
 const fs = require('fs');
 const path = require('path');
@@ -63,6 +67,15 @@ const deps = {
       return !!require('./madeStudy.cjs').outlineFor(code);
     } catch {
       return false;
+    }
+  },
+  /** The ideas of a chapter whose question on a real test the student missed: Set(concept id) (conceptStates.cjs). */
+  missedOnTests: (code, map, ws) => {
+    try {
+      const CS = require('./conceptStates.cjs');
+      return CS.missedOnTests(map, require('./testQuestions.cjs').read(code, ws).questions || []);
+    } catch {
+      return new Set();
     }
   },
   /** Whether another of the student's computers is the one that checks the class site and writes (devices.cjs). */
@@ -290,7 +303,7 @@ async function inPairs(list, fn) {
 let running = Promise.resolve();
 /**
  * Write ahead for these classes (the ones the daily check just collected). One run at a time.
- * Resolves { questions: { wrote, waiting, skipped, stopped? }, first?: { classes, wrote, left, done, stopped? }, skipped? }.
+ * Resolves { questions: { wrote, waiting, skipped, stopped? }, variants?: { ideas, wrote }, first?: { classes, wrote, left, done, stopped? }, skipped? }.
  */
 function run(opts = {}) {
   const p = running.then(() => runNow(opts));
@@ -439,6 +452,52 @@ async function runNow({ codes = [], ws = deps.workspace(), now = () => Date.now(
       log(`Written ahead: ${wrote}${wait}.`);
     }
   } else result.questions = { ...result.questions, stopped: true, why };
+
+  // 2. New versions for tests, with what is left of the day's number: the ideas missed on a real test first (what
+  //    the teacher really asked), then the chapters on a test in the next 21 days, nearest first. Only ideas whose
+  //    questions are written and current; an idea with nothing to add costs no call and none of the day's number.
+  if (!stopped && settings.get('scholar.variantsAhead', true) !== false && typeof Q.reserve === 'function' && Q.variantsBy?.('') !== 'code') {
+    const cap = count(settings, 'scholar.questionsAheadPerDay', PER_DAY);
+    const targets = [];
+    const seen = new Set();
+    const put = (t) => !seen.has(`${t.code}|${t.concept.id}`) && seen.add(`${t.code}|${t.concept.id}`) && targets.push(t);
+    for (const cls of classes) {
+      if (settingUp.has(cls.code)) continue;
+      const near = plan(cls, { today, weeks: false });
+      for (const label of [...new Set([...(cls.chapters || []).map((c) => c?.label ?? c), ...near.map((p) => p.chapter)])]) {
+        const map = mapFor(cls.code, label);
+        if (!map) continue;
+        const red = deps.missedOnTests(cls.code, map, ws);
+        for (const concept of map.concepts || []) if (red.has(concept.id) && (map.mustKnow || []).includes(concept.id)) put({ code: cls.code, map, concept, date: '0000-00-00' });
+      }
+      for (const p of near) {
+        const map = mapFor(cls.code, p.chapter);
+        if (!map) continue;
+        const must = new Set(map.mustKnow || []);
+        for (const concept of map.concepts || []) if (must.has(concept.id)) put({ code: cls.code, map, concept, date: p.date });
+      }
+    }
+    targets.sort((a, b) => a.date.localeCompare(b.date));
+    let ideas = 0;
+    let wrote = 0;
+    for (const t of targets) {
+      if (day.questions >= cap) break;
+      if (!Q.current(t.code, t.map, t.concept, { ws })) continue;
+      const r = await Q.reserve(t.code, t.map, t.concept, { ws, force: true, reason: REASON }).catch(() => ({ wrote: 0, asked: 0 }));
+      if (r.asked) {
+        day.questions++;
+        save();
+        ideas++;
+      }
+      wrote += r.wrote || 0;
+      // (Only a failure every call would meet stops it: offline, signed out, the allowance used.)
+      if (r.error && !ALONE.has(r.code)) break;
+    }
+    if (wrote) {
+      result.variants = { ideas, wrote };
+      log(`Written ahead: ${wrote} new version${wrote === 1 ? '' : 's'} of questions for coming tests (${ideas} idea${ideas === 1 ? '' : 's'} asked of the AI).`);
+    }
+  }
   return result;
 }
 

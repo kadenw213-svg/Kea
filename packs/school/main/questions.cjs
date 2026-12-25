@@ -27,9 +27,30 @@
 // questions only, to ground the lesson in arithmetic Kea computed. `tolerance` is relative (0.02: within 2%).
 //
 // On demand: opening a chapter's study writes its first concepts' questions (open); the next concept's are written
-// while the student works (next). A spare (one more question on the same line, feature study:question-spare) is
-// written only after a miss (spare). "Count it as right" adds the student's wording to a question's accept list and
+// while the student works (next). "Count it as right" adds the student's wording to a question's accept list and
 // keeps a record of it (countRight).
+//
+// No repeat questions (the owner, 2026-12-24; research/ai-reviews/school-reading-and-variants-review-2026-12-24.md).
+// A line's first question is the one written above. Once the student has answered on a line, the line keeps a reserve
+// of new versions of it, its variants: one not yet seen for practice and one not yet seen for tests, topped up in the
+// background each time one is answered (reserve; and for chapters with a test coming, ahead.cjs), up to
+// `scholar.variantsPerLine` questions a line (8), after which the one answered longest ago comes back.
+//   - A variant is saved beside the line's question as { …, spare: true, v: its number (1 to 7), use: 'practice' |
+//     'test', how: how it differs, by: 'ai' | 'code' }. Its id is its place (idFor: concept, line, number), as a
+//     spare's always was, so an older Kea reads it as a spare.
+//   - Written by the AI in one call for everything a concept needs (produce with spare.variants: the VARIANT_RULES
+//     block of questionsPrompt.cjs, feature study:question-spare), or made by code (variants.cjs: a calculation with
+//     new numbers always; a matching question's sides swapped or some of its pairs when no AI can write). Kea's
+//     included AI writes none: it does nothing behind the screen.
+//   - Which one is asked is decided here, never in the window (variants.cjs pick): forClass gives one question a
+//     line, so a round, a Practice test and the phone feed each hold one question a line. A variant kept for tests is
+//     never asked in practice.
+//   - A repeat, between the questions of one line, is nearly the same stem with the same right answer
+//     (questionChecks.cjs repeats). The other side of a question, or the same calculation with new numbers, is a new
+//     version. Against the lesson's cases and the class's real test questions the strict test (mirrors) stays.
+//   - An answered variant is never deleted: a past test's review opens it again, and what was earned on it counts. A
+//     line reworded, or dropped from the concept, loses its unanswered variants; its answered ones stay, `retired`
+//     (never asked again). A variant not yet seen that a lesson's own check question turns out to match is taken out.
 //
 // A class the student made studies the same way (Kea 0.174, madeStudy.cjs): its concepts come from the class outline
 // (conceptMaps.cjs fromOutline), and each concept's must-know lines are its question kinds (define, apply…: its first
@@ -45,6 +66,7 @@ const lib = require('./library.cjs');
 const { strip } = require('./fence.cjs');
 const { OPUS } = require('../../../electron/core/packs/api.cjs').usage;
 const QC = require('./questionChecks.cjs');
+const V = require('./variants.cjs');
 const P = require('./questionsPrompt.cjs');
 const AI = require('../../../electron/core/packs/api.cjs').aiCall;
 const PJ = require('../../../electron/core/packs/api.cjs').partialJson;
@@ -57,9 +79,9 @@ const KIND = 'questions'; // x-kea-kind
 const FEATURE = 'study:questions';
 const SPARE_FEATURE = 'study:question-spare';
 const EFFORT = 'medium';
-const ROOM = { write: 12000, revise: 8000, spare: 3000 };
+const ROOM = { write: 12000, revise: 8000, variant: (n) => Math.min(12000, 3000 + 1500 * n) };
 const FIRST = 2; // concepts written before the first question shows
-const MAX_SPARES = 3; // per must-know line
+const MAX_VARIANT = V.MAX_V; // a line's variants are numbered 1 to this
 const OFFLINE = 'Studying needs internet: Kea teaches with Claude';
 const WAIT = 'Writing questions from your class…';
 const NOT_WRITTEN = 'Kea couldn’t write questions for this just now. Try again.';
@@ -110,6 +132,17 @@ const deps = {
     const U = require('../../../electron/core/packs/api.cjs').usageTally;
     if (usage?.byModel) U.record(feature, usage.byModel);
     for (const row of require('../../../electron/core/packs/api.cjs').usage.callRows(usage, { kind: 'study', feature, ...meta })) U.addCall(row);
+  },
+  /**
+   * Whether every computer this profile is used on counts answers on variants numbered past 3 in a class the student
+   * made (devices.cjs variantRange: a Kea from before variants lists only 0 to 3 there, madeStudy.cjs overlay).
+   */
+  wideIds: () => {
+    try {
+      return require('./devices.cjs').variantRange() !== false;
+    } catch {
+      return true;
+    }
   },
   /** Whether another of the student's computers checks the class site and writes the questions (devices.cjs). */
   follower: () => {
@@ -298,9 +331,10 @@ const paramsFor = (messages, { format = P.SCHEMA, maxTokens = ROOM.write } = {})
 const firstMessage = (text) => ({ role: 'user', content: [{ type: 'text', text, cache_control: { type: 'ephemeral' } }] });
 /** A concept's question request, exactly as it is sent. */
 const questionRequest = (input, used = []) => paramsFor([firstMessage(userMessage(input, used))]);
-const spareText = (item, stems) => [P.SPARE_RULES(item.id), '', 'Stems this line already has:', '<already_used>', ...stems.map((s) => `- ${clean(one(s, 400))}`), '</already_used>'].join('\n');
-/** A spare's request, exactly as it is sent: the concept's own message again (read from the cache), then the line. */
-const spareRequest = (input, used, item, stems) => paramsFor([{ role: 'user', content: [...firstMessage(userMessage(input, used)).content, { type: 'text', text: spareText(item, stems) }] }], { maxTokens: ROOM.spare });
+/** The block that asks for a concept's new versions (questionsPrompt.cjs VARIANT_RULES), the class's own words fenced out of it. */
+const variantText = (wants) => P.VARIANT_RULES(wants.map((w) => ({ id: w.id, mid: w.mid, base: w.base, stems: w.peers.filter((x) => x !== w.base).map((x) => clean(one(x.q, 400))) })));
+/** A variant request, exactly as it is sent: the concept's own message again (read from the cache), then what is wanted. */
+const variantRequest = (input, used, wants) => paramsFor([{ role: 'user', content: [...firstMessage(userMessage(input, used)).content, { type: 'text', text: variantText(wants) }] }], { format: P.VARIANT_SCHEMA, maxTokens: ROOM.variant(wants.length) });
 const jsonOf = (text) => {
   const s = String(text || '');
   const at = s.indexOf('{');
@@ -466,35 +500,82 @@ function carry(saved, questions) {
   for (const q of questions) {
     if (!['blank', 'num'].includes(q.type)) continue;
     const accept = Array.isArray(q.accept) ? [...q.accept] : [];
-    for (const c of counted) if (c.id === q.id && same(c.answer) === same(q.answer) && ![q.answer, ...accept].some((k) => same(k) === same(c.wording))) accept.push(c.wording);
+    // (A wording counted right on one question of a line is right on every question of that line with the same answer.)
+    for (const c of counted) if ((c.id === q.id || (c.line && c.line === q.line)) && same(c.answer) === same(q.answer) && ![q.answer, ...accept].some((k) => same(k) === same(c.wording))) accept.push(c.wording);
     if (accept.length) q.accept = accept;
   }
   return counted;
 }
 
+// ---------- When each question was last answered ----------
+/**
+ * { seen: { [id]: when it was last answered }, quiz: { [id]: when it was last answered in a quiz } }, from every saved
+ * answer (a relearn answer too: it was on screen). `extra`: questions answered a moment ago that may not be saved yet,
+ * oldest first. The numbers only order answers: later is larger.
+ */
+function seenMap(extra = []) {
+  const seen = {};
+  const quiz = {};
+  let S = null;
+  try {
+    S = deps.study();
+  } catch {}
+  let all = null;
+  try {
+    if (typeof S?.attempts === 'function') all = S.attempts();
+  } catch {}
+  if (all && typeof all === 'object') {
+    for (const list of Object.values(all))
+      for (const a of Array.isArray(list) ? list : []) {
+        const t = Date.parse(a?.at || '') || 1;
+        const isQuiz = /^quiz-/.test(String(a?.sid || ''));
+        (Array.isArray(a?.items) ? a.items : []).forEach((it, i) => {
+          if (!Array.isArray(it) || typeof it[0] !== 'string' || it[1] == null) return;
+          // (Within one save the order given is the order answered.)
+          const at = t + i / 1000;
+          if (at >= (seen[it[0]] || 0)) seen[it[0]] = at;
+          if (isQuiz && at >= (quiz[it[0]] || 0)) quiz[it[0]] = at;
+        });
+      }
+  } else {
+    let h = {};
+    try {
+      h = S?.history?.() || {};
+    } catch {}
+    for (const [k, x] of Object.entries(h)) if (x && x.seen) seen[k] = Date.parse(x.last || '') || 1;
+  }
+  const now = Date.now();
+  (Array.isArray(extra) ? extra : []).forEach((k, i) => {
+    if (typeof k === 'string' && k) seen[k] = now + i;
+  });
+  return { seen, quiz };
+}
+
 // ---------- Writing: the call, the checks, one revision of only the failing questions ----------
 /**
- * Write the questions for `items` (the concept's must-know lines, or one line for a spare).
+ * Write the questions for `items` (the concept's must-know lines), or, with `spare: { variants }`, new versions of
+ * questions the concept already has (produceVariants).
  * Resolves { questions, dropped: [{ line, rules }], soft: [{ line, rules }], missing: [line], model, asks } or
  * { error, code }. After the one revision a question failing a hard rule is dropped; one failing only soft rules is
  * kept (its line is never left without a question for a soft rule) and the failure is logged.
  */
 async function produce(input, { items = input.items, used = [], spare = null, log = deps.log, reason = null, onQuestion = null } = {}) {
+  if (spare) return produceVariants(input, spare.variants || [], { used, log, reason });
   // (The label the Kea account keeps with the call: a code for this class and idea, never their names. aiCall.cjs.)
   const conv = AI.conv('questions', [input.code, input.concept.id]);
-  const feature = spare ? SPARE_FEATURE : FEATURE;
+  const feature = FEATURE;
   const first = firstMessage(userMessage(input, used));
-  // (A spare, or the lines still missing: the concept's own message again, read from the cache, then which lines.)
-  const some = !spare && items.length < input.items.length;
-  const content = spare ? [...first.content, { type: 'text', text: spareText(items[0], spare.stems) }] : some ? [...first.content, { type: 'text', text: P.ONLY_RULES(items.map((m) => m.id)) }] : first.content;
+  // (The lines still missing: the concept's own message again, read from the cache, then which lines.)
+  const some = items.length < input.items.length;
+  const content = some ? [...first.content, { type: 'text', text: P.ONLY_RULES(items.map((m) => m.id)) }] : first.content;
   const lines = items.map((m) => m.line);
-  const ctx = { lines, quote: input.tests.quote, used: [...used, ...(spare ? spare.stems : [])], sources: sourcesText(input) };
+  const ctx = { lines, quote: input.tests.quote, used, sources: sourcesText(input) };
   // Written on demand (onQuestion): each question is handed over the moment it is complete in the answer and passes
   // every check a question can pass alone, so the first one shows while the rest are still being written. A question
   // already shown is never changed afterwards: the revision and the drops below only touch the others.
   const shown = new Map(); // line → the question as it was handed over
   const early = [];
-  const reader = onQuestion && !spare ? PJ.reader('questions') : null;
+  const reader = onQuestion ? PJ.reader('questions') : null;
   const seen = [];
   const onText = reader
     ? (text) => {
@@ -513,7 +594,7 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
         }
       }
     : null;
-  const a = await ask([{ role: 'user', content }], { feature, conv, code: input.code, ...(reason ? { reason } : {}), maxTokens: spare ? ROOM.spare : ROOM.write, onText });
+  const a = await ask([{ role: 'user', content }], { feature, conv, code: input.code, ...(reason ? { reason } : {}), maxTokens: ROOM.write, onText });
   if (a.error) return { error: a.error, code: a.code || null, ...(a.retryAt ? { retryAt: a.retryAt } : {}), ...(early.length ? { early } : {}) };
   // (One question a line: a second one on a line, or more than were asked for, is left out by Kea itself.)
   // (So is a question on a line of the concept that wasn't asked for this time.)
@@ -524,7 +605,6 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
     if (l && taken.has(l)) return false;
     return !!taken.add(l || Symbol('none'));
   });
-  if (spare) raws = raws.slice(0, 1);
   let list = raws.map((r) => toSlim(r, items));
   // (A question already shown stays exactly as it was shown, and nothing found now is held against it.)
   list = list.map((q) => shown.get(q.line) || q);
@@ -593,9 +673,98 @@ async function produce(input, { items = input.items, used = [], spare = null, lo
     (gone ? dropped : soft).push({ line: q.line, rules: [...new Set(mine.map((f) => f.rule))] });
     for (const f of mine) log(`Questions ${input.code} ${input.concept.id} (${PROMPT_ID}, ${a.model}): ${gone ? 'dropped' : 'kept'}, ${f.line}`);
   });
-  const questions = list.filter((_q, i) => !bad.has(i + 1)).map((q) => ({ ...finish(q, input.concept.id, spare ? spare.variant : 0), ...(spare ? { spare: true } : {}) }));
+  const questions = list.filter((_q, i) => !bad.has(i + 1)).map((q) => finish(q, input.concept.id, 0));
   const missing = lines.filter((l) => !questions.some((q) => q.line === l));
   return { questions, dropped, soft, missing, model: a.model, asks };
+}
+
+/**
+ * New versions of questions a concept already has, in one call: one for each of `wants`
+ *   [{ id: 'V1', mid: 'M2', line, v (its number), use: 'practice' | 'test', base (the line's first question),
+ *      peers (every question the line has, and the ones made for it just now) }].
+ * The same checks as any question, with the line's own rule for a repeat (questionChecks.cjs repeats: the other side
+ * and new numbers are wanted) and what a version must keep of its original (variantProblems); one revision of only
+ * the failing ones; one still failing a hard rule is dropped.
+ * Resolves { questions: [{ …, spare: true, v, use, how, by: 'ai' }], dropped, soft, missing: [want id], model, asks,
+ * usage: [each call's] } or { error, code }.
+ */
+async function produceVariants(input, wants, { used = [], log = deps.log, reason = null } = {}) {
+  if (!wants.length) return { questions: [], dropped: [], soft: [], missing: [], asks: 0, usage: [] };
+  const conv = AI.conv('questions', [input.code, input.concept.id]);
+  const content = [...firstMessage(userMessage(input, used)).content, { type: 'text', text: variantText(wants) }];
+  // (Each version names its entry, "V1", in "line": that is its place here. Its must-know line is the entry's.)
+  const slots = wants.map((w) => ({ id: w.id, line: w.id }));
+  const wantOf = (q) => wants.find((w) => w.id === q?.line) || null;
+  const read = (r) => ({ ...toSlim(r, slots), how: one(r?.how, 160) });
+  const usage = [];
+  const a = await ask([{ role: 'user', content }], { feature: SPARE_FEATURE, conv, code: input.code, reason: reason || 'variant', format: P.VARIANT_SCHEMA, maxTokens: ROOM.variant(wants.length) });
+  if (a.usage) usage.push(a.usage);
+  if (a.error) return { error: a.error, code: a.code || null, ...(a.retryAt ? { retryAt: a.retryAt } : {}), usage };
+  const taken = new Set();
+  let raws = (Array.isArray(a.json?.questions) ? a.json.questions : []).filter((r) => {
+    const w = wantOf(read(r));
+    return !!w && !taken.has(w.id) && !!taken.add(w.id);
+  });
+  // (In the order asked for, so two versions of one line are checked against each other the same way every time.)
+  raws.sort((x, y) => wants.indexOf(wantOf(read(x))) - wants.indexOf(wantOf(read(y))));
+  let list = raws.map(read);
+  // For the checks each question is on its real line; `at` keeps which entry it answers.
+  const onLine = () => list.map((q) => ({ ...q, line: wantOf(q).line }));
+  const checkAll = () => QC.check(onLine(), { lines: wants.map((w) => w.line), quote: input.tests.quote, used, sources: sourcesText(input), peers: (_q, i) => wantOf(list[i]).peers, bases: list.map((q) => wantOf(q).base) });
+  let failures = checkAll();
+  const without = () => wants.filter((w) => !list.some((q) => q.line === w.id));
+  let asks = 1;
+  if (failures.length || without().length) {
+    const out = [P.REVISE_RULES, P.VARIANT_REVISE_NOTE, ''];
+    const wanted = new Map();
+    for (const n of [...new Set(failures.map((f) => f.n))].sort((x, y) => x - y)) {
+      wanted.set(n, wantOf(list[n - 1]));
+      out.push(`## Question ${n} [${list[n - 1].line}]`, 'Problems:', ...failures.filter((f) => f.n === n).map((f) => `- ${f.line}`), 'As written:', JSON.stringify(raws[n - 1]), '');
+    }
+    let n = list.length;
+    for (const w of without()) {
+      wanted.set(++n, w);
+      out.push(`## Question ${n} [${w.id}]`, 'Problems:', `- Q4: [${w.id}] has no question. Write it.`, '');
+    }
+    const rules = [...new Set([...failures.map((f) => f.rule), ...(without().length ? ['Q4'] : [])])].join(',');
+    const b = await ask([{ role: 'user', content: [...content, { type: 'text', text: out.join('\n').trim() }] }], { feature: SPARE_FEATURE, conv, code: input.code, reason: `${reason || 'variant'}:revision:${rules}`.slice(0, 80), format: P.VARIANT_REVISE_SCHEMA, maxTokens: ROOM.revise });
+    asks = 2;
+    if (b.usage) usage.push(b.usage);
+    if (b.error) log(`Variants ${input.code} ${input.concept.id}: the revision failed (${b.error}); the first answer is checked as it is.`);
+    else {
+      const done = new Set();
+      for (const r of Array.isArray(b.json?.questions) ? b.json.questions : []) {
+        const at = Number(r?.n);
+        if (!wanted.has(at) || done.has(at) || !r.question || typeof r.question !== 'object') continue;
+        done.add(at);
+        // (It stays the entry it was asked for.)
+        list[at - 1] = { ...read(r.question), line: wanted.get(at).id };
+        raws[at - 1] = r.question;
+      }
+      const keep = Array.from(list, (q, i) => (q ? i : -1)).filter((i) => i >= 0);
+      list = keep.map((i) => list[i]);
+      raws = keep.map((i) => raws[i]);
+      failures = checkAll();
+    }
+  }
+  const bad = new Set(failures.filter((f) => f.kind === 'BLOCK').map((f) => f.n));
+  const dropped = [];
+  const soft = [];
+  list.forEach((q, i) => {
+    const mine = failures.filter((f) => f.n === i + 1);
+    if (!mine.length) return;
+    const gone = bad.has(i + 1);
+    (gone ? dropped : soft).push({ line: wantOf(q).line, rules: [...new Set(mine.map((f) => f.rule))], variant: true });
+    for (const f of mine) log(`Variants ${input.code} ${input.concept.id} (${P.VARIANT_ID}, ${a.model}): ${gone ? 'dropped' : 'kept'}, ${f.line}`);
+  });
+  const questions = list
+    .filter((_q, i) => !bad.has(i + 1))
+    .map((q) => {
+      const w = wantOf(q);
+      return { ...finish({ ...q, line: w.line }, input.concept.id, w.v), spare: true, v: w.v, use: w.use, by: 'ai' };
+    });
+  const missing = wants.filter((w) => !questions.some((q) => q.line === w.line && q.v === w.v)).map((w) => w.id);
+  return { questions, dropped, soft, missing, model: a.model, asks, usage };
 }
 
 // ---------- A concept's questions: saved, or written now ----------
@@ -624,14 +793,31 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
     const read = readSaved(code, concept.id, ws);
     const saved = usable(read) ? read : null;
     const live = new Set(input.items.map((m) => m.line));
-    const liveOf = (s) => (s?.questions || []).filter((q) => live.has(q.line));
+    // (What can be asked: the questions of the lines the concept covers now, less the retired ones.)
+    const liveOf = (s) => (s?.questions || []).filter((q) => live.has(q.line) && !q.retired);
+    // An answered variant is never deleted: a past test's review opens it again, and what was earned on it counts.
+    // One whose line is gone or reworded stays in the file, retired. (`seen` is read once: answers given while the
+    // AI writes are on questions that stay anyway.)
+    const { seen } = seenMap();
+    const answered = (q) => !!q.spare && !!seen[q.id];
+    /** The questions a file keeps: those `stays` says, and the answered variants of lines that are gone or written again. */
+    const fileOf = (s, stays = () => true) => (s?.questions || []).flatMap((q) => (live.has(q.line) && (q.retired || stays(q)) ? [q] : answered(q) ? [q.retired ? q : { ...q, retired: true }] : []));
     const follower = deps.follower();
     const stale = staleItems(saved, input);
     const fresh = !!saved && !stale.length;
-    // (A lesson written after these questions may work one of their cases: that question is written again, once.)
+    // (A lesson written after these questions may work one of their cases: that question is written again, once. A
+    // variant nobody has seen yet that the lesson now works is simply taken out; the lesson is never rewritten for it.)
+    let tidied = false;
     if (fresh && online && !follower) {
       const stems = lessonStems(code, concept.id, ws);
-      const clash = stems.length ? saved.questions.filter((q) => !q.spare && QC.mirrors(q.q, q.type, stems)) : [];
+      const hit = stems.length ? saved.questions.filter((q) => !q.retired && QC.mirrors(q.q, q.type, stems)) : [];
+      const clash = hit.filter((q) => !q.spare);
+      const unseen = hit.filter((q) => q.spare && !seen[q.id]);
+      if (unseen.length) {
+        deps.log(`Questions ${code} ${concept.id}: ${unseen.length} variant${unseen.length === 1 ? '' : 's'} not yet seen now in the lesson (${unseen.map((q) => q.line).join(', ')}); taken out.`);
+        saved.questions = saved.questions.filter((q) => !unseen.includes(q));
+        tidied = true;
+      }
       if (clash.length) {
         deps.log(`Questions ${code} ${concept.id}: ${clash.length} now in the lesson (${clash.map((q) => q.line).join(', ')}); written again.`);
         saved.questions = saved.questions.filter((q) => !clash.includes(q));
@@ -642,9 +828,11 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
     const lacking = fresh ? (saved.missing || []).filter((l) => live.has(l)) : [];
     const topUp = fresh && lacking.length > 0 && (saved.tries || 1) < 2;
     if (fresh && !topUp) {
-      // (Tidied without a call: questions of lines the concept no longer covers go, and a file from before 0.179
-      // gets its lines' marks. Only the computer that writes the questions does this.)
-      if (!follower && (!saved.lines || saved.questions.length !== liveOf(saved).length)) lib.writeJson(file, { ...saved, questions: liveOf(saved), missing: lacking, lines: marksOf(saved, input), fingerprint: input.fingerprint });
+      // (Tidied without a call: questions of lines the concept no longer covers go (their answered variants stay,
+      // retired), and a file from before 0.179 gets its lines' marks. Only the computer that writes the questions
+      // does this.)
+      const keep = fileOf(saved);
+      if (!follower && (tidied || !saved.lines || JSON.stringify(saved.questions) !== JSON.stringify(keep))) lib.writeJson(file, { ...saved, questions: keep, missing: lacking, lines: marksOf(saved, input), fingerprint: input.fingerprint });
       return mark(), { questions: liveOf(saved), wrote: false };
     }
     // (Another computer writes this class's questions: what it has shared so far is what there is here.)
@@ -658,10 +846,11 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
     const ask = topUp ? input.items.filter((m) => lacking.includes(m.line)) : stale;
     const asking = new Set(ask.map((m) => m.line));
     const whole = ask.length === input.items.length;
-    // (Of a line that is asked for, nothing is kept but, on a second try, its spares.)
+    // (Of a line that is asked for, nothing is kept but, on a second try, its variants. A reworded line's answered
+    // variants stay in the file, retired: fileOf.)
     const stays = (q) => !asking.has(q.line) || (topUp && !!q.spare);
     const order = new Map(input.items.map((m, i) => [m.line, i]));
-    /** The lines' questions in the lines' order, then the spares as they were. */
+    /** The lines' questions in the lines' order, then the variants as they were. */
     const ordered = (list) => [...list.filter((q) => !q.spare).sort((a, b) => order.get(a.line) - order.get(b.line)), ...list.filter((q) => q.spare)];
     const keepNow = liveOf(saved).filter(stays);
     const r = ask.length ? await produce(input, { items: ask, used: [...used, ...keepNow.map((q) => q.q)], reason, onQuestion: whole ? onQuestion : null }) : { questions: [], dropped: [], soft: [], missing: [] };
@@ -670,7 +859,7 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
     // wordings back where the new answer is the one they were counted against (carry).
     const nowRead = readSaved(code, concept.id, ws);
     const now = usable(nowRead) ? nowRead : saved;
-    const kept = liveOf(now).filter(stays);
+    const kept = fileOf(now, stays);
     const spares = now?.spares && typeof now.spares === 'object' ? now.spares : {};
     const at = new Date().toISOString();
     const had = saved ? marksOf(saved, input) : {};
@@ -683,7 +872,7 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
       const shown = new Set(r.early.map((q) => q.line));
       const lines = { ...Object.fromEntries(Object.entries(had).filter(([l]) => live.has(l) && !asking.has(l))), ...Object.fromEntries([...shown].map((l) => [l, input.marks[l]])) };
       lib.writeJson(file, { ...head, model: MODEL, at, asks: 1, tries: 1, questions, dropped: now?.dropped || [], soft: now?.soft || [], missing: without(questions), counted, spares, lines });
-      return { questions, wrote: true };
+      return { questions: liveOf({ questions }), wrote: true };
     }
     if (r.error) {
       // (A second try for a line's question that fails by itself, cut, refused or unreadable, is the last one.)
@@ -711,7 +900,7 @@ function ensure(code, map, concept, { ws = deps.workspace(), online = deps.onlin
     };
     lib.writeJson(file, next);
     mark();
-    return { questions: next.questions, wrote: r.questions.length > 0 };
+    return { questions: liveOf(next), wrote: r.questions.length > 0 };
   });
 }
 
@@ -727,27 +916,48 @@ function current(code, map, concept, { ws = deps.workspace() } = {}) {
 
 // ---------- For the lesson: never the same case as a counted practice question (M10) ----------
 /**
- * The stems of a concept's practice questions (the counted ones and their spares): [{ q, type, line }]. A lesson's own
- * check question must not be one of these, since the lesson shows its answer.
+ * The stems of a concept's practice questions the lesson must stay clear of: [{ q, type, line }]. Each line's first
+ * question, and every variant the student has answered. A lesson's own check question must not be one of these, since
+ * the lesson shows its answer. A variant nobody has seen yet is not listed: if a lesson's question turns out to match
+ * one, the variant is taken out (repeatsPractice), never the lesson rewritten.
  */
 function practiceStems(code, conceptId, { ws = deps.workspace() } = {}) {
   const saved = readSaved(code, conceptId, ws);
-  return usable(saved) ? saved.questions.filter((q) => q && q.q).map((q) => ({ q: q.q, type: q.type, line: q.line })) : [];
+  if (!usable(saved)) return [];
+  const { seen } = seenMap();
+  return saved.questions.filter((q) => q && q.q && !q.retired && (!q.spare || seen[q.id])).map((q) => ({ q: q.q, type: q.type, line: q.line }));
 }
 /**
  * Whether a question a lesson is about to ask (`stem`, its `type`) is the same case as one of the concept's practice
  * questions: the practice question it repeats ({ q, type, line }), or null. The same test Kea uses between questions.
+ * A variant not yet seen that it matches is taken out of the saved questions here, and is no reason to change the lesson.
  */
 function repeatsPractice(stem, type, code, conceptId, { ws = deps.workspace() } = {}) {
+  if (!String(stem || '').trim()) return null;
+  const saved = readSaved(code, conceptId, ws);
+  if (!usable(saved)) return null;
+  const { seen } = seenMap();
+  const unseen = saved.questions.filter((q) => q && q.q && q.spare && !q.retired && !seen[q.id] && QC.mirrors(String(stem), type, [q.q]));
+  if (unseen.length && !deps.follower()) {
+    deps.log(`Questions ${code} ${conceptId}: ${unseen.length} variant${unseen.length === 1 ? '' : 's'} not yet seen matched a lesson's question (${unseen.map((q) => q.line).join(', ')}); taken out.`);
+    lib.writeJson(questionFile(code, conceptId, ws), { ...saved, questions: saved.questions.filter((q) => !unseen.includes(q)) });
+  }
   const mine = practiceStems(code, conceptId, { ws });
-  if (!mine.length || !String(stem || '').trim()) return null;
-  const hit = QC.mirrors(String(stem), type, mine.map((x) => x.q));
+  const hit = mine.length ? QC.mirrors(String(stem), type, mine.map((x) => x.q)) : null;
   return hit ? mine.find((x) => x.q === hit) || { q: hit, type: null, line: null } : null;
 }
 
 // ---------- A class's questions, as Study reads them ----------
+// (What Kea keeps with a variant for itself: how it differs and who made it. Never shown, so not sent to a window.)
+const INTERNAL = ['how', 'by', 'kind', 'retired'];
 /** A saved question as the Study stream and the phone ask it: its key is its id; its topic is its concept. */
-const asItem = (q, concept) => ({ ...q, k: q.id, chapter: concept.chapter || null, section: concept.name || null, topic: concept.name || null, explain: '', source: null });
+const asItem = (q, concept) => {
+  const out = { ...q, k: q.id, chapter: concept.chapter || null, section: concept.name || null, topic: concept.name || null, explain: '', source: null };
+  for (const f of INTERNAL) delete out[f];
+  return out;
+};
+/** The place a question fills in a round: its concept's must-know line. A line's questions take turns in it. */
+const slotOf = (q) => `${q.conceptId}|${q.line}`;
 /** Every concept file saved for a class (this prompt's). */
 function savedOf(code, ws) {
   if (!validCode(code)) return [];
@@ -760,18 +970,21 @@ function savedOf(code, ws) {
   return names.map((f) => lib.readJson(path.join(questionsDir(code, ws), f), null)).filter((s) => usable(s) && Array.isArray(s.questions) && s.concept?.id);
 }
 /**
- * Every saved question of a class whose concept is still must-know in its chapter's map, each as asItem. A spare
- * joins them once it has been answered: until then it waits for the next miss on its line (spare()).
+ * The saved questions of a class whose concept is still must-know in its chapter's map, each as asItem.
+ *   use: 'practice' (the default) or 'test': one question for each must-know line, the one to ask next (variants.cjs
+ *        pick: one not seen yet, else the one answered longest ago; a test variant never in practice). Each carries
+ *        `slot` (its line's place) and `also` (the line's other questions' ids), so a round, a test and the phone
+ *        feed hold one question a line however many variants the line has.
+ *   all: every saved question instead, variants and retired ones included (conceptStates.cjs places answers by
+ *        them; a past test's review opens the question that was asked).
+ *   extra: questions answered a moment ago that may not be saved yet.
  */
-function forClass(code, { ws = deps.workspace(), all = false } = {}) {
+function forClass(code, { ws = deps.workspace(), all = false, use = 'practice', extra = [] } = {}) {
   const files = savedOf(code, ws);
   if (!files.length) return [];
   const maps = deps.maps();
   const mapOf = new Map();
-  let h = {};
-  try {
-    h = deps.study().history() || {};
-  } catch {}
+  const { seen, quiz } = all ? { seen: {}, quiz: {} } : seenMap(extra);
   const out = [];
   for (const s of files) {
     const ch = s.concept.chapter || '';
@@ -784,22 +997,54 @@ function forClass(code, { ws = deps.workspace(), all = false } = {}) {
     const known = new Set((map.lines || []).map((l) => l.id));
     const covered = (map.covers?.[s.concept.id] || []).filter((id) => known.has(id));
     const live = map.source === 'outline' ? null : new Set(covered.length ? covered : ['M1']);
-    const list = s.questions.filter((q) => q && q.id && q.q && (!live || live.has(q.line)) && (all || !q.spare || h[q.id])).map((q) => asItem(q, { chapter: map.chapter, name: map.concepts[at]?.name || s.concept.name }));
+    const concept = { chapter: map.chapter, name: map.concepts[at]?.name || s.concept.name };
+    const valid = s.questions.filter((q) => q && q.id && q.q);
+    let list;
+    if (all) list = valid.filter((q) => !live || live.has(q.line) || (q.spare && q.retired)).map((q) => asItem(q, concept));
+    else {
+      const mine = valid.filter((q) => !live || live.has(q.line));
+      // (A test: never the question the line's last test asked, while it has another.)
+      const avoid = {};
+      if (use === 'test') for (const q of mine) if (quiz[q.id] && !(quiz[avoid[q.line]] > quiz[q.id])) avoid[q.line] = q.id;
+      list = V.pickLines(mine, seen, { use, avoid }).map((q) => ({ ...asItem(q, concept), slot: slotOf(q), also: mine.filter((x) => x.line === q.line && x.id !== q.id).map((x) => x.id) }));
+    }
     if (list.length) out.push({ ch: map.chapter, at, list });
   }
   // (In the class's order: chapter by chapter, each chapter's concepts as its map has them.)
   out.sort((a, b) => a.ch.localeCompare(b.ch, undefined, { numeric: true }) || a.at - b.at);
   return out.flatMap((x) => x.list);
 }
-/** What the Study stream reads for a real class (the shape of study.cjs streamSet). */
-function streamSet(courseId, code, { ws = deps.workspace() } = {}) {
+/** One question for each line of some saved questions (a made class's round and its tests, madeStudy.cjs): variants.cjs pick. */
+function pickLines(questions, { use = 'practice', extra = [] } = {}) {
+  const { seen, quiz } = seenMap(extra);
+  const mine = (Array.isArray(questions) ? questions : []).filter((q) => q && q.id && !q.retired);
+  const avoid = {};
+  if (use === 'test') for (const q of mine) if (quiz[q.id] && !(quiz[avoid[`${q.conceptId}|${q.line}`]] > quiz[q.id])) avoid[`${q.conceptId}|${q.line}`] = q.id;
+  // (Lines of different concepts can share an id: a made class's lines are its question kinds.)
+  const by = new Map();
+  for (const q of mine) by.set(q.conceptId, [...(by.get(q.conceptId) || []), q]);
+  return [...by.values()].flatMap((list) => V.pickLines(list, seen, { use, avoid: Object.fromEntries(list.map((q) => [q.line, avoid[`${q.conceptId}|${q.line}`] || null])) }));
+}
+/** How a line has gone, under the key of the question it asks next: its own history and its other questions'. */
+const lineHistoryOf = (q, h) => V.lineHistory([q.k, ...(q.also || [])], h);
+/**
+ * What the Study stream reads for a real class (the shape of study.cjs streamSet): one question a line. Each one's
+ * history is its line's (so a line last missed still comes early, whichever of its questions is asked), and a line
+ * with a bookmarked question is bookmarked. `use: 'test'`: what a Practice test draws from.
+ */
+function streamSet(courseId, code, { ws = deps.workspace(), use = 'practice', extra = [] } = {}) {
   const S = deps.study();
-  const questions = forClass(code, { ws });
+  const questions = forClass(code, { ws, use, extra });
   const h = S.history();
   const stars = S.starred();
-  return { id: `stream-${courseId}`, kind: 'exam', title: 'Study', courseId, courseCode: code, chapters: [...new Set(questions.map((q) => q.chapter).filter(Boolean))], itemId: null, itemTitle: null, count: questions.length, createdAt: '', status: 'ready', source: 'saved', stream: true, concept: true, questions, history: Object.fromEntries(questions.filter((q) => h[q.k]).map((q) => [q.k, h[q.k]])), starred: questions.filter((q) => stars[q.k]).map((q) => q.k), known: [] };
+  const history = {};
+  for (const q of questions) {
+    const x = lineHistoryOf(q, h);
+    if (x) history[q.k] = x;
+  }
+  return { id: `stream-${courseId}`, kind: 'exam', title: 'Study', courseId, courseCode: code, chapters: [...new Set(questions.map((q) => q.chapter).filter(Boolean))], itemId: null, itemTitle: null, count: questions.length, createdAt: '', status: 'ready', source: 'saved', stream: true, concept: true, questions, history, starred: questions.filter((q) => [q.k, ...(q.also || [])].some((k) => stars[k])).map((q) => q.k), known: [] };
 }
-/** What the Study page reads for a real class (the shape of study.cjs pool): the saved questions of these chapters. */
+/** What the Study page reads for a real class (the shape of study.cjs pool): the saved questions of these chapters, one a line. */
 function pool(code, chapters = [], { ws = deps.workspace() } = {}) {
   const S = deps.study();
   const h = S.history();
@@ -808,7 +1053,21 @@ function pool(code, chapters = [], { ws = deps.workspace() } = {}) {
   const want = new Set(chapters);
   return forClass(code, { ws })
     .filter((q) => !want.size || want.has(q.chapter))
-    .map((q) => ({ k: q.k, chapter: q.chapter, section: q.section, topic: q.topic, type: q.type, level: null, seen: h[q.k]?.seen || 0, right: h[q.k]?.right || 0, lastRight: h[q.k]?.lastRight ?? null, mark: marks[q.k] || 'n', box: null, starred: !!stars[q.k], steps: false }));
+    .map((q) => {
+      const ids = [q.k, ...(q.also || [])];
+      const x = lineHistoryOf(q, h);
+      // (The line's colour is that of whichever of its questions was answered last.)
+      const lastId = ids.filter((k) => h[k]?.seen).sort((a, b) => String(h[b].last).localeCompare(String(h[a].last)))[0];
+      return { k: q.k, chapter: q.chapter, section: q.section, topic: q.topic, type: q.type, level: null, seen: x?.seen || 0, right: x?.right || 0, lastRight: x?.lastRight ?? null, mark: (lastId && marks[lastId]) || marks[q.k] || 'n', box: null, starred: ids.some((k) => !!stars[k]), steps: false, ...(q.also?.length ? { also: q.also } : {}) };
+    });
+}
+/**
+ * Questions by their keys, whichever of a line's questions each is (a past Practice test's review opens the ones it
+ * asked, answered variants and retired ones included): [asItem].
+ */
+function byKeys(code, keys = [], { ws = deps.workspace() } = {}) {
+  const want = new Set((Array.isArray(keys) ? keys : []).map(String));
+  return want.size ? forClass(code, { ws, all: true }).filter((q) => want.has(q.k)) : [];
 }
 
 // ---------- On demand: opening a chapter's study, and the next concept while the student works ----------
@@ -849,7 +1108,8 @@ async function walk(code, targets, { ws, online, writes, onStage }) {
     if (wrote >= writes) break;
     if (isChecked(ws, code, t)) continue;
     const r = await ensure(code, t.map, t.concept, { ws, online, onStage });
-    if (r.wrote) (wrote += 1), fresh.push(...r.questions.map((q) => asItem(q, { chapter: t.map.chapter, name: t.concept.name })));
+    // (Just written: each line's first question. A reworded line's kept variants wait their turn.)
+    if (r.wrote) (wrote += 1), fresh.push(...r.questions.filter((q) => !q.spare).map((q) => ({ ...asItem(q, { chapter: t.map.chapter, name: t.concept.name }), slot: slotOf(q), also: [] })));
     if (r.error) {
       error = r;
       break;
@@ -884,7 +1144,7 @@ async function open({ courseId = '', code, chapters = [], topics = null, ws = de
     // The first concepts, written side by side.
     const firsts = targets.filter((t) => !isChecked(ws, code, t)).slice(0, FIRST);
     // (Each question goes to the window as soon as it is written and checked: the student starts on the first one.)
-    const rs = await Promise.all(firsts.map((t) => ensure(code, t.map, t.concept, { ws, online, onQuestion: onQuestion ? (q) => onQuestion(asItem(q, { chapter: t.map.chapter, name: t.concept.name })) : null })));
+    const rs = await Promise.all(firsts.map((t) => ensure(code, t.map, t.concept, { ws, online, onQuestion: onQuestion ? (q) => onQuestion({ ...asItem(q, { chapter: t.map.chapter, name: t.concept.name }), slot: slotOf(q), also: [] }) : null })));
     failed = rs.every((r) => r.error) ? rs.find((r) => r.error) || null : null;
   }
   const set = streamSet(courseId, code, { ws });
@@ -927,6 +1187,12 @@ async function writeFor({ code, chapters = [], ws = deps.workspace(), max = 40 }
     // (An idea that fails alone is passed over; anything else would fail the rest the same way.)
     if ((r.error || r.stale) && !ALONE.has(r.code)) break;
   }
+  // (The other computer studies these chapters: the lines it has answered on get their new versions here too.)
+  for (const t of targets.slice(0, max)) {
+    const r = await reserve(code, t.map, t.concept, { ws, reason: 'ahead' }).catch(() => ({ wrote: 0 }));
+    if (r.wrote) wrote++;
+    if (r.error && !ALONE.has(r.code)) break;
+  }
   return { wrote };
 }
 /** While the student works: the next concept of these chapters with no questions yet (or stale ones), written now. */
@@ -942,41 +1208,209 @@ async function next({ code, chapters = [], topics = null, ws = deps.workspace() 
   });
 }
 
-// ---------- A spare: one more question on a line, only after a miss ----------
+// ---------- Variants: a line's reserve of new versions, and the line's next question ----------
+/** The most questions a line keeps (Settings → Classes → Advanced: 2 to 8). */
+function perLine() {
+  const n = Math.floor(Number(deps.settings().get('scholar.variantsPerLine', V.MAX_LINE)));
+  return Number.isFinite(n) ? Math.max(1, Math.min(V.MAX_LINE, n)) : V.MAX_LINE;
+}
 /**
- * After a miss on question `id`: an unanswered spare on the same line when one is saved, else one written now (at most
- * MAX_SPARES a line). Resolves { question } (as asItem) or { none: true }.
+ * The largest variant number a class may use. A class the student made counts its answers by listing every question's
+ * place, and a Kea from before variants lists only numbers 0 to 3 (madeStudy.cjs overlay): until every computer the
+ * profile is used on knows the longer list, such a class stays within 3, so an answer given here still counts there. A
+ * real class's answers are placed by its saved questions, which that Kea reads whatever their numbers.
  */
-function spare({ code, chapter, conceptId, id, ws = deps.workspace() } = {}) {
-  if (!active(code)) return Promise.resolve({ none: true });
-  return once(`${ws}|${code}|${conceptId}|spare|${id}`, async () => {
-    const saved = readSaved(code, conceptId, ws);
-    const q = usable(saved) ? saved.questions.find((x) => x.id === id) : null;
-    const map = deps.maps().get(code, chapter || saved?.concept?.chapter || '', { ws });
-    const concept = map?.concepts.find((c) => c.id === conceptId);
-    if (!q || !concept) return { none: true };
-    const item = (x) => asItem(x, { chapter: map.chapter, name: concept.name });
-    const h = deps.study().history();
-    const onLine = saved.questions.filter((x) => x.line === q.line);
-    const waiting = onLine.find((x) => x.spare && x.id !== id && !h[x.id]);
-    if (waiting) return { question: item(waiting), wrote: false };
-    if (onLine.filter((x) => x.spare).length >= MAX_SPARES) return { none: true };
-    // (A computer that only reads writes no spare: the saved ones are all there are here.)
-    if (deps.follower()) return { none: true };
-    if (!deps.online()) return { none: true, offline: true };
-    const input = inputsFor(code, map, concept, { ws });
-    const m = input.items.find((x) => x.line === q.line);
-    if (!m) return { none: true };
-    // (A line's spares are numbered on from the last one ever written, so a spare never takes an earlier one's history.)
-    const variant = Math.max(Number(saved.spares?.[q.line]) || 0, onLine.filter((x) => x.spare).length) + 1;
-    const r = await produce(input, { items: [m], used: usedFor(input, ws), spare: { stems: saved.questions.map((x) => x.q), variant } });
-    if (r.error || !r.questions.length) return { none: true, ...(r.error ? { error: r.error } : {}) };
-    // (Read again: another answer may have been counted right while this was written.)
+const maxVariant = (code) => (deps.made(code) && !deps.wideIds() ? V.OLD_MAX_V : MAX_VARIANT);
+/**
+ * Who can write new versions for this class: 'ai' (an AI of the person's own, or their API key) or 'code' (Kea alone:
+ * new numbers, a matching question's sides swapped, some of its pairs, and the order questions come back in). Kea's
+ * included AI writes none (it does nothing behind the screen), and none are written with "Write new versions of
+ * questions ahead" off. (A computer that only reads makes nothing either way: the one that writes does.)
+ */
+function variantsBy(code) {
+  if (deps.settings().get('scholar.variantsAhead', true) === false) return 'code';
+  let own = null;
+  try {
+    own = code ? deps.classAi(code) : null;
+  } catch {}
+  return own || deps.route() !== 'kea' ? 'ai' : 'code';
+}
+// (Variant numbers an AI call still running will fill: `${ws}|${code}|${concept}|${line}` → Set(number).)
+const claimed = new Map();
+/**
+ * What a concept's lines need to have one question not yet seen for practice and one for tests, and the ones Kea can
+ * make by itself, made now (no call). A line is stocked once the student has answered on it (`force`: a test is
+ * coming, every line). Returns { made: [variant], wants: [for produceVariants], input } or null when there is
+ * nothing to stock here (not this prompt's file, a line waiting to be written again, a computer that only reads).
+ */
+function stock(code, map, concept, { ws = deps.workspace(), lines = null, extra = [], force = false } = {}) {
+  if (!active(code) || deps.follower()) return null;
+  const saved = readSaved(code, concept.id, ws);
+  if (!usable(saved)) return null;
+  const input = inputsFor(code, map, concept, { ws });
+  if (staleItems(saved, input).length) return null;
+  const { seen } = seenMap(extra);
+  const cap = Math.min(perLine(), maxVariant(code) + 1);
+  const ai = variantsBy(code) === 'ai' && deps.online();
+  const used = usedFor(input, ws);
+  const sources = sourcesText(input);
+  const made = [];
+  const wants = [];
+  for (const m of input.items) {
+    if (lines && !lines.includes(m.line)) continue;
+    const onLine = saved.questions.filter((q) => q.line === m.line);
+    const base = onLine.find((q) => !q.spare && !q.retired);
+    if (!base) continue;
+    if (!force && !onLine.some((q) => seen[q.id])) continue;
+    const peers = onLine.filter((q) => !q.retired);
+    const key = `${ws}|${code}|${concept.id}|${m.line}`;
+    const busy = claimed.get(key) || new Set();
+    // (A number is free when no question has it and nothing was ever answered under it: a variant never takes an
+    // earlier one's history.)
+    const free = [];
+    for (let v = 1; v <= maxVariant(code); v++) {
+      // (By its id, which is its place: a spare saved before variants has no number of its own.)
+      const id = idFor(concept.id, m.line, v);
+      if (!onLine.some((q) => q.id === id) && !seen[id] && !busy.has(v)) free.push(v);
+    }
+    let room = cap - peers.length - busy.size;
+    for (const use of ['practice', 'test']) {
+      const unseen = peers.filter((q) => (q.use === 'test') === (use === 'test') && !seen[q.id]).length;
+      // (One being written for this line counts as there, whichever it is for: the next look fills what is left.)
+      if (unseen >= 1 || busy.size || room <= 0 || !free.length) continue;
+      const v = free.shift();
+      const q = V.byCode(base, { n: v, peers, every: !ai, sources, quote: input.tests.quote, used });
+      if (q) {
+        const done = { ...finish(q, concept.id, v), spare: true, v, use, by: 'code' };
+        made.push(done);
+        peers.push(done);
+        room--;
+      } else if (ai) {
+        wants.push({ id: `V${wants.length + 1}`, mid: m.id, line: m.line, v, use, base, peers: [...peers], key });
+        room--;
+      } else free.unshift(v);
+    }
+  }
+  return { made, wants, input, used };
+}
+/** Save new variants beside the concept's questions, in one write. The file is read again first: nothing saved meanwhile is lost. */
+function saveVariants(code, conceptId, fresh, ws) {
+  if (!fresh.length) return 0;
+  const now = readSaved(code, conceptId, ws);
+  if (!usable(now)) return 0;
+  const add = fresh.filter((q) => !now.questions.some((x) => x.id === q.id));
+  if (!add.length) return 0;
+  carry(now, add);
+  const spares = { ...(now.spares || {}) };
+  for (const q of add) spares[q.line] = Math.max(Number(spares[q.line]) || 0, q.v);
+  lib.writeJson(questionFile(code, conceptId, ws), { ...now, questions: [...now.questions, ...add], spares, variantPrompt: P.VARIANT_ID });
+  return add.length;
+}
+const reserving = new Map();
+/**
+ * Top up a concept's reserve: what Kea can make itself at once, then one call for the rest, all saved in one write.
+ * One at a time for a concept; a second asking waits for the first and looks again. Never throws.
+ * Resolves { wrote, asked (AI calls made), usage: [each call's], error?, code? }.
+ */
+function reserve(code, map, concept, opts = {}) {
+  const ws = opts.ws || deps.workspace();
+  const key = `${ws}|${code}|${concept.id}`;
+  const run = async () => {
+    const st = stock(code, map, concept, { ...opts, ws });
+    if (!st) return { wrote: 0, asked: 0, usage: [] };
+    if (!st.wants.length) return { wrote: saveVariants(code, concept.id, st.made, ws), asked: 0, usage: [] };
+    for (const w of st.wants) claimed.set(w.key, new Set([...(claimed.get(w.key) || []), w.v]));
+    let r;
+    try {
+      r = await produce(st.input, { used: st.used, spare: { variants: st.wants }, reason: opts.reason || null });
+    } catch (err) {
+      r = { error: String(err?.message || err), code: 'error' };
+    } finally {
+      for (const w of st.wants) {
+        const set = claimed.get(w.key);
+        set?.delete(w.v);
+        if (set && !set.size) claimed.delete(w.key);
+      }
+    }
+    const wrote = saveVariants(code, concept.id, [...st.made, ...(r.questions || [])], ws);
+    if (r.dropped?.length) {
+      const now = readSaved(code, concept.id, ws);
+      const at = new Date().toISOString();
+      if (usable(now)) lib.writeJson(questionFile(code, concept.id, ws), { ...now, dropped: [...(now.dropped || []), ...r.dropped.map((d) => ({ ...d, at }))].slice(-200) });
+    }
+    return { wrote, asked: r.asks || (r.error ? 1 : 0), usage: r.usage || [], ...(r.error ? { error: r.error, code: r.code || null } : {}) };
+  };
+  const p = (reserving.get(key) || Promise.resolve()).then(run, run).catch((err) => ({ wrote: 0, asked: 0, usage: [], error: String(err?.message || err) }));
+  reserving.set(key, p);
+  p.finally(() => reserving.get(key) === p && reserving.delete(key));
+  return p;
+}
+/**
+ * Some questions were just answered outside the Study stream (a Practice test, a made class's test): their lines'
+ * reserves are topped up in the background. `ids`: the questions' keys.
+ */
+function answered({ code, ids = [], ws = deps.workspace() } = {}) {
+  if (!active(code) || deps.follower() || !ids.length) return Promise.resolve({ concepts: 0 });
+  const want = new Set(ids.map(String));
+  const hit = savedOf(code, ws).filter((s) => s.questions.some((q) => want.has(q.id)));
+  const maps = deps.maps();
+  return Promise.all(
+    hit.map((s) => {
+      const map = maps.get(code, s.concept.chapter || '', { ws });
+      const concept = map?.concepts.find((c) => c.id === s.concept.id);
+      return concept ? reserve(code, map, concept, { ws, extra: [...want] }) : null;
+    })
+  ).then((rs) => ({ concepts: rs.filter(Boolean).length }));
+}
+/**
+ * After an answer to question `id` (right or wrong): the question its line asks next, so the line never shows the
+ * same one twice running. One not yet seen when the line has one, else the one answered longest ago; never `id`
+ * itself, and never a variant kept for tests.
+ *   seen   questions answered this session that may not be saved yet, oldest first
+ *   wait   false: what is ready now (what Kea can make itself is made first), and `more: true` when a new version is
+ *          being written for the line. true: once that writing is done.
+ * Resolves { question (as asItem, with its slot), more? } or { none: true, more? }.
+ */
+async function spare({ code, chapter, conceptId, id, seen: extra = [], wait = false, ws = deps.workspace() } = {}) {
+  if (!active(code)) return { none: true };
+  const saved = readSaved(code, conceptId, ws);
+  const q = usable(saved) ? saved.questions.find((x) => x.id === id) : null;
+  const map = deps.maps().get(code, chapter || saved?.concept?.chapter || '', { ws });
+  const concept = map?.concepts.find((c) => c.id === conceptId);
+  if (!q || !concept) return { none: true };
+  const mine = [...(Array.isArray(extra) ? extra : []).filter((k) => typeof k === 'string' && k !== id), id];
+  const next = () => {
     const now = readSaved(code, conceptId, ws) || saved;
-    if (now.questions.some((x) => x.id === r.questions[0].id)) return { none: true };
-    lib.writeJson(questionFile(code, conceptId, ws), { ...now, questions: [...now.questions, r.questions[0]], spares: { ...(now.spares || {}), [q.line]: variant } });
-    return { question: item(r.questions[0]), wrote: true };
-  });
+    const onLine = now.questions.filter((x) => x.line === q.line);
+    const p = V.pick(onLine, seenMap(mine).seen, { use: 'practice', not: id });
+    if (!p || p.id === id) return null;
+    return { ...asItem(p, { chapter: map.chapter, name: concept.name }), slot: slotOf(p), also: onLine.filter((x) => x.id !== p.id).map((x) => x.id) };
+  };
+  /** What is ready now. `writing`: a new version is being written for the line; said (`more`) unless one not yet seen is ready. */
+  const result = (writing) => {
+    const item = next();
+    const more = writing && !(item && !seenMap(mine).seen[item.k]);
+    return item ? { question: item, ...(more ? { more: true } : {}) } : { none: true, ...(more ? { more: true } : {}) };
+  };
+  // (A computer that only reads makes nothing: it asks the one that writes, now and then, and takes what is saved.)
+  if (deps.follower()) {
+    const key = `${code}|variants|${map.chapter}`;
+    if (!asked.has(key) || Date.now() - asked.get(key).at > 10 * 60000) {
+      asked.set(key, { at: Date.now() });
+      deps.askPrimary({ task: 'study-ahead', req: { code, chapters: [map.chapter] } });
+    }
+    return result(false);
+  }
+  if (wait) {
+    await reserve(code, map, concept, { ws, extra: mine });
+    return result(false);
+  }
+  // What Kea makes itself is there at once; what the AI writes follows in the background.
+  const st = stock(code, map, concept, { ws, lines: [q.line], extra: mine });
+  if (st?.made.length) saveVariants(code, conceptId, st.made, ws);
+  const writing = !!st?.wants.length || claimed.has(`${ws}|${code}|${conceptId}|${q.line}`);
+  reserve(code, map, concept, { ws, extra: mine }).catch(() => {});
+  return result(writing);
 }
 
 // ---------- "Count it as right" ----------
@@ -992,7 +1426,9 @@ function countRight({ code, conceptId, id, wording, ws = deps.workspace() } = {}
   const accept = Array.isArray(q.accept) ? q.accept.filter((s) => typeof s === 'string') : [];
   if (![q.answer, ...accept].some((k) => same(k) === same(w))) accept.push(w);
   q.accept = accept;
-  saved.counted = [...(Array.isArray(saved.counted) ? saved.counted : []), { at: new Date().toISOString(), id, wording: w, answer: String(q.answer) }].slice(-200);
+  saved.counted = [...(Array.isArray(saved.counted) ? saved.counted : []), { at: new Date().toISOString(), id, line: q.line, wording: w, answer: String(q.answer) }].slice(-200);
+  // (The line's other questions with the same answer take the wording too, and so will the ones written later: carry.)
+  carry({ counted: saved.counted.slice(-1) }, saved.questions.filter((x) => x !== q && x.line === q.line));
   lib.writeJson(questionFile(code, conceptId, ws), saved);
   // (On a computer that only reads, the file is the other computer's: it is told, so the wording lasts.)
   if (deps.follower()) deps.askPrimary({ task: 'count-right', req: { code, conceptId, id, wording: w } });
@@ -1007,7 +1443,7 @@ const bankChapters = (chapters, codeOf = (c) => c.code || c.courseCode || '') =>
 // ---------- The phone ----------
 /**
  * The concept questions of every real class in this workspace, as files of the phone feed's study folder:
- *   { 'concepts/<CODE>.json': { version, code, questions: [asItem] } }
+ *   { 'concepts/<CODE>.json': { version, code, questions: [asItem] } }, one question for each must-know line.
  */
 function phoneFiles({ ws = deps.workspace() } = {}) {
   const out = {};
@@ -1022,7 +1458,9 @@ function phoneFiles({ ws = deps.workspace() } = {}) {
     const code = savedOf(dir, ws)[0]?.concept?.code || dir;
     // (A class the student made isn't studied on the phone yet: its questions stay on the computer.)
     if (!active(code) || deps.made(code)) continue;
-    const questions = forClass(code, { ws });
+    // (One question a line, the one to ask next: the file changes when the student answers, not when a variant is
+    // written. The line's other ids stay off the phone.)
+    const questions = forClass(code, { ws }).map(({ slot: _slot, also: _also, ...q }) => q);
     if (questions.length) out[`concepts/${dir.replace(/[^A-Za-z0-9._-]/g, '-')}.json`] = { version: VERSION, code, questions };
   }
   return out;
@@ -1059,4 +1497,4 @@ function promptFor({ ws, code, chapter, conceptId } = {}) {
   };
 }
 
-module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SPARE_FEATURE, OFFLINE, WAIT, NOT_WRITTEN, NOTHING_YET, FIRST, MAX_SPARES, ALONE, madeLines, idFor, active, open, next, ensure, current, spare, countRight, writeFor, practiceStems, repeatsPractice, forClass, streamSet, pool, phoneFiles, bankChapters, inputsFor, userMessage, questionRequest, spareRequest, promptFor, questionFile, forget, _test: { deps, idFor, carry, ask, paramsFor, produce, toSlim, finish, usedFor, lessonStems, checked, inflight, staleItems, marksOf, asked } };
+module.exports = { VERSION, PROMPT_ID, MODEL, KIND, FEATURE, SPARE_FEATURE, OFFLINE, WAIT, NOT_WRITTEN, NOTHING_YET, FIRST, MAX_VARIANT, ALONE, madeLines, idFor, active, open, next, ensure, current, spare, reserve, answered, variantsBy, maxVariant, countRight, writeFor, practiceStems, repeatsPractice, forClass, pickLines, byKeys, streamSet, pool, phoneFiles, bankChapters, inputsFor, userMessage, questionRequest, variantRequest, promptFor, questionFile, forget, _test: { deps, idFor, carry, ask, paramsFor, produce, toSlim, finish, usedFor, lessonStems, checked, inflight, staleItems, marksOf, asked, seenMap, stock, saveVariants, reserving, claimed } };

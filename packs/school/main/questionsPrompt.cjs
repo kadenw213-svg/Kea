@@ -95,13 +95,61 @@ const REVISE_RULES = `Kea checked the questions you wrote for this message befor
 
 Return one JSON object: {"questions": [{"n": the question's number as listed, "question": the whole question again, every field}]}, one entry for each question listed and no other. Keep each question on the same [M…] line. Change only what is needed to fix its problems. All the rules of your instructions still apply.`;
 
-// ---------- A spare: one more question on a line the student just missed ----------
-const SPARE_RULES = (id) => `The student missed a question on [${id}]. Write exactly one new question on [${id}] and no other: the same level and format, a different case from every stem under "Already used" and from the stems listed here. Return {"questions": [that one question]}.`;
-
 // ---------- A top-up: the lines whose question was dropped, asked for once more ----------
 const ONLY_RULES = (ids) => `Write only the question${ids.length === 1 ? '' : 's'} for ${ids.map((id) => `[${id}]`).join(', ')} now, and no other: the other lines already have their questions, listed under "Already used". Return {"questions": [ … ]} with one question for each of those lines.`;
+
+// ---------- New versions of questions the student has answered (variants-2026-12-a) ----------
+// The owner, 2026-12-24: no blatant repeats. A line the student has studied keeps one unseen question for practice and
+// one for tests, written ahead (questions.cjs reserve). They ride in the same user turn as the concept's own message,
+// as a spare does, so the system prompt, the question prompt and its id (PROMPT_ID) are untouched and every saved
+// question stays usable. One call writes every version a concept needs.
+//   - What is new here: the other side of a question is wanted (the question prompt forbids a mirror), and each
+//     version says how it differs ("how").
+//   - What holds the level: the same line, type, unit and number of steps as the original, checked in code
+//     (questionChecks.cjs variantProblems), and a blind test before release (research/ai-reviews/variants-blind-check-*).
+const VARIANT_ID = 'variants-2026-12-a';
+const VARIANT_QUESTION = obj({ ...QUESTION.properties, how: text });
+const VARIANT_SCHEMA = obj({ questions: list(VARIANT_QUESTION) });
+const VARIANT_REVISE_SCHEMA = obj({ questions: list(obj({ n: int, question: VARIANT_QUESTION })) });
+/** What the original asks and what its right answer is, in one line each. */
+const originalLines = (q) => {
+  const out = [`Original (${q.type}): ${q.q}`];
+  if (q.type === 'mc') out.push(`Its right answer: ${q.choices?.[q.answer] ?? ''}`, `Its wrong choices: ${(q.choices || []).filter((_c, i) => i !== q.answer).join(' | ')}`);
+  else if (q.type === 'multi') out.push(`Its right answers: ${(q.answer || []).map((i) => q.choices?.[i]).join(' | ')}`);
+  else if (q.type === 'tf') out.push(`Its right answer: ${q.answer ? 'true' : 'false'}`);
+  else if (q.type === 'match') out.push(`Its pairs: ${(q.pairs || []).map((p) => `${p[0]} = ${p[1]}`).join(' | ')}`);
+  else if (q.type === 'num') out.push(`Its right answer: ${q.answer}${q.unit ? ` ${q.unit}` : ''} (calc: ${q.calc})`);
+  else out.push(`Its right answer: ${q.answer}`);
+  return out;
+};
+/**
+ * The block that asks for new versions. `wants`: [{ id: 'V1', mid: 'M2', base (the line's first question), stems
+ * (the line's other stems) }].
+ */
+const VARIANT_RULES = (wants) =>
+  [
+    `The student has already answered questions on this concept. Kea never asks the same question twice while it has another, so it needs new versions: the same thing tested, a different question. Write exactly one new question for each [V…] entry below, and no other.`,
+    '',
+    'Each new version:',
+    '- Tests the same [M…] line as its original, and nothing else.',
+    '- Is at the same level, not harder and not easier: the same number of steps, the same kinds of numbers and units, about the same amount to read. No added unit conversion, no second idea, no double negative, no "which is NOT" where the original asked plainly, nothing the original did not need.',
+    '- Has the same "type" as its original, and for "num" the same unit.',
+    '- Is really a different question from its original and from every stem listed with it, in one of these ways:',
+    '  - The other side: ask from the opposite direction, so that a different answer is right. Where the original asked what tells DKA from HHS, ask what tells HHS from DKA. Where it asked what an increase does, ask what a decrease does. For "tf", the false form of a true statement, or the true form of a false one.',
+    '  - Another case: a different example, system or scenario for the same point, in different words.',
+    '  - New numbers: for a calculation, the same format with different values and a different answer.',
+    '  The same right answer under a reworded stem is a repeat, not a new version.',
+    '- When two entries share one original, make them different from each other as well: two different ways from the list above where the line allows it.',
+    '- Names its entry in "line" ("V1", "V2", …), and says in "how", in a few plain words, how it differs from its original: "the other side: asks what marks HHS", "another case: a sealed flask", "new numbers".',
+    '',
+    'All the rules of your instructions still apply to each one, with one change: the other side of an earlier question on the same line is wanted here. A case under "Already used" at the top of this message (the lesson\'s own cases and this class\'s real test questions) is still never repeated or mirrored.',
+    '',
+    ...wants.flatMap((w) => [`[${w.id}] a new version on [${w.mid}]`, ...originalLines(w.base), ...(w.stems.length ? ['Other stems this line already has:', ...w.stems.map((s) => `- ${s}`)] : []), '']),
+    'Return one JSON object: {"questions": [ … ]}, one question for each [V…] entry. Every question has every field as usual, and "how".',
+  ].join('\n');
+const VARIANT_REVISE_NOTE = 'Each question written again keeps its [V…] entry in "line" and its "how".';
 
 // (The person's own Claude plan runs through Claude Code, which has no structured output: the shape is asked for.)
 const PLAN_NOTE = '\n\nReply with only the one JSON object, nothing before or after it. Every question has every field: "line", "type", "q", "choices", "answer", "answers", "pairs" ([{"left", "right"}]), "text", "accept", "value", "tolerance", "unit", "calc", "working" (an unused text field is "", an unused list is [], an unused number is 0).';
 
-module.exports = { PROMPT_ID, SYSTEM, SCHEMA, QUESTION, TYPES, REVISE_SCHEMA, REVISE_RULES, SPARE_RULES, ONLY_RULES, PLAN_NOTE };
+module.exports = { PROMPT_ID, SYSTEM, SCHEMA, QUESTION, TYPES, REVISE_SCHEMA, REVISE_RULES, ONLY_RULES, PLAN_NOTE, VARIANT_ID, VARIANT_SCHEMA, VARIANT_REVISE_SCHEMA, VARIANT_RULES, VARIANT_REVISE_NOTE };
