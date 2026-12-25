@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { NeedsYou, useNeeds } from '../../../src/core/packs/api/NeedsYou';
+import { DatesToCheck } from './DatesToCheck';
 import {
   CalendarDays,
   GraduationCap,
@@ -1725,6 +1726,7 @@ function ClassView({ ctx, courseId, startTab }: { ctx: Ctx; courseId: string; st
       {tab === 'weeks' && (
         <>
           <KeyDates ctx={ctx} c={c} />
+          <DatesToCheck code={c.code} />
           <ClassNews code={c.code} />
           <WeeksView ctx={ctx} c={c} madeByYou={madeByYou} />
         </>

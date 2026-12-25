@@ -116,7 +116,7 @@ let status = r.status ?? 1;
 
 // Skips that are fine: a download a PC may not have, and the engines' real programs (test/engines: Codex, Gemini CLI
 // and Antigravity CLI against stand-in model servers, run with KEA_ENGINES_REAL=1; the stand-in programs always run).
-const OPTIONAL = [/KEA_MISAKI_DIR/, /KEA_ENGINES_REAL/];
+const OPTIONAL = [/KEA_MISAKI_DIR/, /KEA_ENGINES_REAL/, /KEA_ENGINE_UV/];
 let text = '';
 try {
   text = fs.readFileSync(tap, 'utf8');

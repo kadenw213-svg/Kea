@@ -381,6 +381,18 @@ def _work_kind(line: str) -> ItemType | None:
     return classify_item_type(line)
 
 
+def _carries_on(text: str, hits: list[DateHit]) -> bool:
+    """Whether a dated line under a work's line is that work's date line."""
+    bare = _LEAD.sub("", text)
+    if _CONTINUES.match(bare) or is_deadline_phrasing(text):
+        return True
+    rest = text
+    for h in sorted(hits, key=lambda x: -x.start):
+        rest = rest[: h.start] + " " + rest[h.end :]
+    rest = _WEEKDAY.sub(" ", _TIME.sub(" ", rest))
+    return len(re.findall(r"[A-Za-z]{3,}", rest)) <= 1
+
+
 def own_reading(doc: Numbered, n: int, ctx: ReadContext) -> tuple[str, int, list[DateHit]]:
     """Where code alone finds the date for the work named on line `n`, in the scan engine's order: on the line
     itself, else on a line just under it that carries the date on, else in the nearest date heading above it.
@@ -389,6 +401,7 @@ def own_reading(doc: Numbered, n: int, ctx: ReadContext) -> tuple[str, int, list
     if here:
         return "same", n, here
     seen = 0
+    window: tuple[int, list[DateHit]] | None = None
     for m in range(n + 1, min(len(doc.lines), n + 8) + 1):
         text = doc.text(m)
         if not text.strip():
@@ -400,8 +413,20 @@ def own_reading(doc: Numbered, n: int, ctx: ReadContext) -> tuple[str, int, list
         if _is_date_heading(text, ctx) or classify_item_type(text) is not None:
             break
         hits = _find_dates(text, ctx)
-        if hits:
-            return "following", m, hits
+        if not hits:
+            continue
+        # Only a line that carries the work's date on: "Due …", "by …", or little but a date. Any other dated
+        # sentence is about something else.
+        if not _carries_on(text, hits):
+            break
+        # "Available …" before "Due …": the due line is the work's date; an opening or closing date alone stands
+        # only when no due line follows.
+        if all(_is_window_date(text, h, hits) for h in hits):
+            window = window or (m, hits)
+            continue
+        return "following", m, hits
+    if window:
+        return "following", window[0], window[1]
     for m in range(n - 1, max(0, n - MAX_HEADING_DISTANCE - 1), -1):
         text = doc.text(m)
         hits = _find_dates(text, ctx)
@@ -495,6 +520,10 @@ def _title_check(title: str, text: str, ctx: ReadContext) -> str | None:
     return None
 
 
+_LOW = {"meeting", "reading"}
+_DAY_OFF = re.compile(r"\bno\s+(class(es)?|labs?|lectures?|school|meetings?)\b|\bholiday\b|\bbreak\b|\bclosed\b|\bcancell?ed\b", re.IGNORECASE)
+
+
 def _kind_check(kind: ItemType, title: str, text: str) -> tuple[ItemType | None, str]:
     """The kind to save, or why the words don't fit it. What the title's own words say wins inside one family; a kind
     the words can't support (an exam, a class meeting) needs the word."""
@@ -506,11 +535,27 @@ def _kind_check(kind: ItemType, title: str, text: str) -> tuple[ItemType | None,
         if kind.is_deadline and kind != ItemType.ADMINISTRATIVE_DEADLINE and is_graded_kind(by_title):
             # Work handed in that is named after an exam ("Exam 1 show work"): a deadline either way.
             return kind, ""
+        if by_title.is_deadline and is_deadline_phrasing(text):
+            # The title names work that is handed in and the lines say it is due ("Lab report 3 … due"): that is
+            # what it is, whatever it was called.
+            return by_title, ""
+        if kind.is_deadline and kind != ItemType.ADMINISTRATIVE_DEADLINE and family(by_title) in _LOW and is_deadline_phrasing(text):
+            # Named after a lab or a chapter, and due ("Review: Chapter 2", "Due on …"): work handed in.
+            return kind, ""
+        if family(kind) in _LOW and family(by_title) in _LOW:
+            # A class meeting named after its chapter, a reading listed under a lecture: the AI's word stands.
+            return kind, ""
+        if family(kind) == "day-off" and _DAY_OFF.search(title):
+            return kind, ""
         if family(by_title) != family(kind):
             return None, f"the title reads as {by_title.value.replace('_', ' ')}, not {kind.value.replace('_', ' ')}"
         return by_title, ""
     by_text = classify_item_type(text)
     if kind.is_deadline or (by_text is not None and family(by_text) == family(kind)):
+        return kind, ""
+    # A class meeting or a reading needs no word of its own ("Chapter 30: Seed Plants" under a day): saying it is
+    # one costs little. Only when the lines name nothing that is graded.
+    if family(kind) in _LOW and (by_text is None or family(by_text) in _LOW):
         return kind, ""
     return None, f"nothing in those lines says {kind.value.replace('_', ' ')}"
 
@@ -629,8 +674,15 @@ def check_pointer(doc: Numbered, pointer: dict, ctx: ReadContext, *, origin: str
     values = sorted({h.value for h in hits})
     if not values:
         return Flag("no_date", "no date is written in those lines", **base)
+    if not in_table:
+        # "October 12-18" is a span of days, and the date reader sees only its first: both ends count.
+        for n in rows:
+            span = _week_span(doc.text(n), ctx)
+            if span and span[0] in values and span[1] not in values:
+                values = sorted({*values, span[1]})
     range_end: date | None = None
-    if len(values) == 2 and family(kind) == "day-off" and len({n for n in rows if _find_dates(doc.text(n), ctx)}) == 1:
+    per_dated = [frozenset(h.value for h in _find_dates(doc.text(n), ctx)) for n in rows] if not in_table else [frozenset(values)]
+    if len(values) == 2 and family(kind) == "day-off" and len({d for d in per_dated if d}) <= 1:
         # (A break is the one thing that is rightly two dates: its first and last day, on one line.)
         range_end = values[1]
     elif len(values) > 1:
@@ -694,6 +746,25 @@ _R_WEEK_NO = re.compile(r"\b(?:week|wk|module|unit)\s*#?\s*(\d{1,2})\b", re.IGNO
 _R_WEEK_END = re.compile(r"\bend of (?:the|each|that|its)?\s*(?:week|module|unit)\b|\bby the end of\b", re.IGNORECASE)
 _R_WEEK_START = re.compile(r"\b(?:start|beginning) of (?:the|each|that|its)?\s*(?:week|module|unit)\b", re.IGNORECASE)
 _R_MEETING = re.compile(r"\b(lecture|class meeting|in class|start of class|start of lab|next lab|next class)\b", re.IGNORECASE)
+
+
+_R_SPAN = re.compile(r"\b" + _MONTH + r"\.?\s*(\d{1,2})\s*(?:-|–|—|to|through)\s*(?:" + _MONTH + r"\.?\s*)?(\d{1,2})\b", re.IGNORECASE)
+
+
+def _week_span(text: str, ctx: ReadContext) -> list[date] | None:
+    """A week written as one span, "October 12-18" or "October 26-November 1": its first and last day. Only when the
+    line holds exactly one such span."""
+    spans = list(_R_SPAN.finditer(text))
+    if len(spans) != 1:
+        return None
+    m = spans[0]
+    m1 = _MONTHS[m.group(1)[:3].lower()]
+    m2 = _MONTHS[m.group(3)[:3].lower()] if m.group(3) else m1
+    first = _safe_date(_year_for(m1, int(m.group(2)), ctx), m1, int(m.group(2)))
+    last = _safe_date(_year_for(m2, int(m.group(4)), ctx), m2, int(m.group(4)))
+    if first is None or last is None or last < first:
+        return None
+    return [first, last]
 
 
 def _weekdays_in(text: str) -> list[int]:
@@ -812,14 +883,16 @@ def check_rule(
         return outs
     # week_n: the work belongs to a numbered week whose dates a week table gives.
     m = _R_WEEK_NO.search(anchor_text)
-    values = sorted({h.value for n in anchor_lines for h in _find_dates(doc.text(n), ctx)})
+    values = _week_span(anchor_text, ctx) or sorted({h.value for n in anchor_lines for h in _find_dates(doc.text(n), ctx)})
     if not m or len(values) != 2 or (values[1] - values[0]).days > 13:
         return Flag("rule_anchor", "the anchor must be one week's row: its number and its first and last day", **base)
     week_no = int(m.group(1))
     named = {int(x) for x in _R_WEEK_NO.findall(title_text)}
     if named and week_no not in named:
         return Flag("rule_anchor", f"the work's lines name week {sorted(named)[0]}, the anchor is week {week_no}", **base)
-    days = _weekdays_in(rule_text)
+    days = sorted(set(_weekdays_in(rule_text)))
+    if len(days) > 1:
+        return Flag("rule_unreadable", "the rule lines name more than one weekday", **base)
     if len(days) == 1:
         which: int | str = days[0]
     elif _R_WEEK_END.search(rule_text):

@@ -1,0 +1,47 @@
+/* A class's dates that need a look (DatesToCheck.tsx): one quiet line, the list only when it is opened. */
+.dtc {
+  margin: 6px 0 10px;
+}
+.dtc-line {
+  color: var(--text-dim, inherit);
+}
+.dtc-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 760px;
+}
+.dtc-item {
+  padding: 8px 0 0;
+  border-top: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  min-width: 0;
+}
+.dtc-what {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+}
+.dtc-words {
+  margin: 4px 0;
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dtc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: baseline;
+}
+.dtc-doc {
+  font-size: 0.88em;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}

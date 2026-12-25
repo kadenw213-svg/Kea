@@ -113,4 +113,52 @@ window; `firstRun.done` stays). School shows its own setup there when no class i
 `node scripts/school-sync-compare.cjs --profile "<a copy of a Kea profile>"` reads the class databases and, for
 each class, the class site's answers the daily check saved (`scholar/data/digests/kea-precheck/<day>/`) or the
 sync's snapshot, plus the class documents' saved text. It fetches nothing and writes nothing in the profile. A class
-matches when no graded work is missing and no date differs. Exit code 0: every compared class matches.
+matches by the strict gate (`sync/compare.cjs`, since 2026-12-25), which is the same calendar and not a close one:
+
+- every dated item counts, readings and class meetings included;
+- an item only the new side has counts;
+- a different kind counts, and so does a different due time;
+- the scan engine's other duties (`PARITY`: hidden graded work, hand-in links, the student's own extended dates,
+  the curriculum, the item history) must each be shown to be kept. A duty nobody checked is not kept.
+
+Exit code 0: every compared class matches.
+
+## 11. Class reading where the AI points and code checks (phase 1, beside the scan)
+
+`packs/school/main/reading/` and, in the scan engine, `extraction/pointed.py`, `extraction/recipe.py`, `reading.py`.
+The class scan (Claude Code driving the engine) stays the calendar's source. This is a second reader for any engine,
+run beside it behind Settings → Classes and study → Advanced → `scholar.readingBeside` (off by default), into a
+side-by-side database (`<site>/scholar/data/reading/shadow.db`: the same engine and checks, `ACADEMIC_SYNC_DB_PATH`).
+
+| Step | Who | Where |
+|---|---|---|
+| Fetch a class's changed pages, announcements and files | Kea, through the class sync's snapshot | `reading/documents.cjs`, `reading/live.cjs` |
+| Number the lines; say whether this exact text was read before | the engine (`read-prepare`) | `reading.py prepare` |
+| Point at the lines that name work: kind, title, line numbers, a table's date column, or one of four rules | the person's AI, one call, no tools | `reading/point.cjs`, `reading/ask.cjs` |
+| Read each date from those lines and check it; save what passes with its origin | the engine (`read-pointed`) | `pointed.py check_pointer`, `reading.py store_item` |
+| The audit: every dated line about work is an item, a flag, or dismissed with a reason | the engine, no AI (`reading-audit`) | `reading.py audit_course` |
+
+- **The AI never gives a date.** `point.cjs parse` drops every field Kea did not ask for; the engine reads the date
+  from the pointed lines with its own reader.
+- **The checks** (`pointed.py`): the lines exist; the title's numbers and most of its words are in them (a number
+  is never a piece of a date); exactly one date (an opening or closing date beside a due date is left out; a break
+  may be its first and last day); a stated weekday agrees; the date is inside the term; the kind fits the words
+  (an exam needs the word; a class meeting or a reading does not); and the date sits where code's own reading puts
+  it for that work: on its line, on a "Due …" line just under it, or in the date heading above it.
+- **Origins** (`item_origins`): `record` (the class site's own lists, through `d2l-reconcile`), `lines`, `rule`
+  (`days_after`, `weekday_after`, `every_weekday`, `week_n`, computed in `extraction/rules.py`; anything else is a
+  flag), `change` (an announcement). The site's record wins and a disagreement is a flag; a later announcement
+  stands over an earlier one by its posting time; two documents with no clear order are a flag. Never two items.
+- **Flags** go to the engine's unresolved list and to the class page as one line ("3 dates need a look",
+  `packs/school/ui/DatesToCheck.tsx`) that opens the list. `reading-settle` records the person's answer.
+- **No AI connected, or Kea's included AI chosen:** no call is made; code's own reading is kept as suggestions to
+  confirm. **A scanned page** (`scanned: true`): its items wait, unverified, for one click each.
+- **A site with no adapter** is read by a recipe (`recipe.py`: which table, which column is the title and which the
+  date; data, run by fixed code). Broken (the table gone, nothing found, fewer items, an unreadable row, dated work
+  it doesn't cover): nothing is saved, the last items stay, and the AI is asked for a new recipe at most once a day
+  for the site.
+
+`node scripts/school-reading-compare.cjs --profile "<a copy of a Kea profile>" [--engine …] [--mode docs|shadow]`
+puts every saved document through it and holds the result against the scan's items (it asks the engine named,
+with the account signed in on this PC). The new reading replaces the scan's reading role only when `--mode shadow`
+says every class is ready by the strict gate on the owner's real classes.

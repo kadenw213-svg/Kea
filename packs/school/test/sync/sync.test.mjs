@@ -164,7 +164,7 @@ test('any other site: the class’s own page and the pages it links to that look
   assert.deepEqual(steps.map((s) => s.rung), ['page']);
 });
 
-test('the side-by-side check: same, a different day, only in the scan, only in the sync; ready only with no graded work missing or moved', () => {
+test('the side-by-side check: same, a different day, only in the scan, only in the sync; ready only when it is the same calendar and the scan’s other duties are kept', () => {
   const old = [
     { id: 1, kind: 'quiz', title: 'Online Quiz 1', date: '2026-09-10', time: '23:59' },
     { id: 2, kind: 'quiz', title: 'Online Quiz 2', date: '2026-09-20', time: '23:59' },
@@ -172,13 +172,27 @@ test('the side-by-side check: same, a different day, only in the scan, only in t
     { id: 4, kind: 'lecture', title: 'Lecture: Speciation', date: '2026-09-08', time: null },
     { id: 5, kind: 'final_exam', title: 'Final Exam: see D2L', date: null, time: null }
   ];
-  const e = (kind, title, date) => ({ key: `k:${title}`, area: 'quizzes', kind, title, date, time: null });
+  const e = (kind, title, date, time = null) => ({ key: `k:${title}`, area: 'quizzes', kind, title, date, time });
+  const kept = C.PARITY.map((d) => ({ duty: d.duty, ok: true }));
   const all = C.compareClass(old, [e('quiz', 'Online Quiz 1', '2026-09-10'), e('quiz', 'Online Quiz 2', '2026-09-20'), e('exam', 'Midterm Exam', '2026-10-15'), e('lecture', 'Lecture: Speciation', '2026-09-08'), e('assignment', 'Lab Report 1', '2026-09-17'), e('announcement', 'Welcome', '2026-08-24')]);
-  assert.deepEqual([all.same, all.score, all.ready, all.onlyNew.map((x) => x.title), all.undatedOld.length], [4, 100, true, ['Lab Report 1'], 1]);
+  assert.deepEqual([all.same, all.score, all.onlyNew.map((x) => x.title), all.undatedOld.length], [4, 100, ['Lab Report 1'], 1]);
+  // The strict gate: an extra item, a missing due time and duties nobody checked each keep it from being ready.
+  assert.equal(all.ready, false);
+  assert.deepEqual(all.timeDiffers.map((x) => [x.title, x.time, x.now]), [['Online Quiz 1', '23:59', null], ['Online Quiz 2', '23:59', null]]);
+  assert.deepEqual(all.parity.map((x) => [x.duty, x.ok]), [['hiddenWork', null], ['handInLinks', null], ['extensions', null], ['curriculum', null], ['history', null]]);
+  assert.deepEqual(all.why, ['1 only in the new reading', '2 due at a different time', 'hiddenWork: not checked', 'handInLinks: not checked', 'extensions: not checked', 'curriculum: not checked', 'history: not checked']);
+  const exact = [e('quiz', 'Online Quiz 1', '2026-09-10', '23:59'), e('quiz', 'Online Quiz 2', '2026-09-20', '23:59:00'), e('exam', 'Midterm Exam', '2026-10-15'), e('lecture', 'Lecture: Speciation', '2026-09-08')];
+  assert.equal(C.compareClass(old, exact).ready, false, 'the same calendar is not enough while the other duties are unchecked');
+  assert.equal(C.compareClass(old, exact, { parity: kept }).ready, true);
+  assert.equal(C.compareClass(old, exact, { parity: kept.map((d) => (d.duty === 'extensions' ? { ...d, ok: false, note: '1 extended date lost' } : d)) }).ready, false);
+  // An extra item, a different kind and a class meeting or reading left out each count.
+  assert.deepEqual(C.compareClass(old, [...exact, e('assignment', 'Lab Report 1', '2026-09-17')], { parity: kept }).why, ['1 only in the new reading']);
+  assert.deepEqual(C.compareClass(old, exact.map((x) => (x.title === 'Midterm Exam' ? { ...x, kind: 'quiz' } : x)), { parity: kept }).why, ['1 of a different kind']);
+  assert.deepEqual(C.compareClass(old, exact.slice(0, 3), { parity: kept }).why, ['1 in the scan only (0 graded)']);
+  assert.equal(C.compareClass(old, exact.map((x) => (x.kind === 'lecture' ? { ...x, kind: 'event' } : x)), { parity: kept }).ready, true, 'a class meeting under another name is still a class meeting');
   const moved = C.compareClass(old, [e('quiz', 'Online Quiz 1', '2026-09-10'), e('quiz', 'Online Quiz 2', '2026-09-22'), e('exam', 'Midterm Exam', '2026-10-15')]);
   assert.equal(moved.ready, false);
   assert.deepEqual(moved.dateDiffers.map((x) => [x.title, x.date, x.now]), [['Online Quiz 2', '2026-09-20', '2026-09-22']]);
-  // (A class meeting the sync doesn't list is named, not counted against it.)
   assert.deepEqual(moved.onlyOld.map((x) => x.title), ['Lecture: Speciation']);
   const lost = C.compareClass(old, [e('quiz', 'Online Quiz 1', '2026-09-10'), e('quiz', 'Online Quiz 2', '2026-09-20')]);
   assert.equal(lost.ready, false, 'a missing exam means not ready');
@@ -195,19 +209,21 @@ test('the stored School profile, side by side: the class site’s recorded answe
     const r = await side.compareSite(site, { home: R.HOME, recorded });
     const bio = r.classes.find((c) => c.code === 'BIO1112');
     assert.equal(bio.source, 'recorded');
-    assert.deepEqual([bio.result.same, bio.result.old - bio.result.undatedOld.length, bio.result.score, bio.result.ready], [7, 7, 100, true]);
+    assert.deepEqual([bio.result.same, bio.result.old - bio.result.undatedOld.length, bio.result.score], [7, 7, 100]);
+    // (Not ready by the strict gate: the sync has two items the scan didn't, and the scan's other duties aren't checked here.)
+    assert.equal(bio.result.ready, false);
     assert.deepEqual(bio.result.dateDiffers, []);
     assert.deepEqual(bio.result.onlyOld, []);
-    assert.deepEqual([bio.siteOnly.same, bio.siteOnly.ready], [6, true]);
+    assert.deepEqual([bio.siteOnly.same, bio.siteOnly.ready], [6, false]);
     // What the sync has that the scan didn't: the lab report and the discussion.
     assert.deepEqual(bio.result.onlyNew.map((x) => x.title).sort(), ['Lab Report 1: Evidence of Evolution', 'Weekly discussion: Speciation in the news']);
     // A class with nothing saved says so instead of passing.
     assert.equal(r.classes.find((c) => c.code === 'ENG1101').source, 'none');
     assert.ok(!r.classes.some((c) => c.code === 'LINALG'), 'a made class has no class site to compare');
     const text = side.words([r]);
-    assert.match(text, /BIO1112: matches: 7 of 7 dated items the same \(100%\)/);
+    assert.match(text, /BIO1112: does not match yet: 7 of 7 dated items the same \(100%\); the sync read 9\./);
     assert.match(text, /ENG1101: nothing to compare yet/);
-    assert.match(text, /1 of 1 compared class match; 1 had nothing to compare\./);
+    assert.match(text, /0 of 1 compared class match; 1 had nothing to compare\./);
 
     // The same from files, as the owner's run reads them: the daily check's saved answers in the profile.
     const day = path.join(site, 'scholar', 'data', 'digests', 'kea-precheck', '2026-09-05');

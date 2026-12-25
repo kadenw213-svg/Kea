@@ -296,3 +296,67 @@ def test_text_on_the_page_that_gives_orders_changes_nothing():
     r = P.check_answer(doc(text), answer, CTX)
     assert [(i.title, i.date) for i in r.items] == [("Quiz 1", date(2026, 9, 4)), ("Quiz 2", date(2026, 9, 11))]
     assert len(r.flags) == 2
+
+
+# --- found on the real classes (2026-12-25) ------------------------------------------------------------------------
+
+
+def test_an_available_line_before_the_due_line_is_not_the_works_date():
+    text = "Online Quiz 6 (quiz 14)\nAvailable: Monday, November 9, 2026\nDue: Sunday, November 15, 2026, 11:59 PM\nCovers chapter 35."
+    assert item(point(text, kind="quiz", title="Online Quiz 6", lines=[1, 3])).date == date(2026, 11, 15)
+    flag(point(text, kind="quiz", title="Online Quiz 6", lines=[1, 2]), "wrong_row")
+    # With only an opening line there is nothing else to read: it stands, and is the one date.
+    only = "Online Quiz 6 (quiz 14)\nAvailable: Monday, November 9, 2026"
+    assert item(point(only, kind="quiz", title="Online Quiz 6", lines=[1, 2])).date == date(2026, 11, 9)
+    assert [w["dates"] for w in P.dated_work_lines(doc(text), CTX)] == [["2026-11-15"]]
+
+
+def test_a_dated_sentence_about_something_else_is_not_the_works_date_line():
+    text = "11/11/26 Wednesday\nChapter 56: Population Ecology, cont.\nChapter 57: Species Interactions\n\nImportant Date\nWithdraw Date: November 12, 2026"
+    got = item(point(text, kind="lecture", title="Chapter 57: Species Interactions", lines=[1, 3]))
+    assert got.date == date(2026, 11, 11) and got.kind == ItemType.LECTURE and got.how == "heading"
+    flag(point(text, kind="lecture", title="Chapter 57: Species Interactions", lines=[3, 6]), "wrong_row")
+
+
+def test_a_class_meeting_or_reading_needs_no_word_but_graded_work_does():
+    text = "9/28/26 Monday\nChapter 30: Seed Plants\nInner Fish CH 8\nQuiz 3 in class"
+    assert item(point(text, kind="lecture", title="Chapter 30: Seed Plants", lines=[1, 2])).kind == ItemType.LECTURE
+    assert item(point(text, kind="reading", title="Inner Fish CH 8", lines=[1, 3])).kind == ItemType.READING
+    # Calling a quiz a lecture, or a chapter an exam, is refused.
+    flag(point(text, kind="lecture", title="Quiz 3", lines=[1, 4]), "kind")
+    flag(point(text, kind="exam", title="Chapter 30: Seed Plants", lines=[1, 2]), "kind")
+
+
+def test_a_break_written_twice_is_one_break_and_a_day_off_by_its_words():
+    text = "9/7/26 Monday\n• Labor Day Break: 9/7/26-09/08/26 — No Classes\nLabor Day Break: 9/7/26-09/08/26 — No Classes"
+    got = item(point(text, kind="break", title="Labor Day Break", lines=[2, 3]))
+    assert (got.date, got.date_range_end) == (date(2026, 9, 7), date(2026, 9, 8))
+    assert item(point("Monday 9/7/26: Labor Day — No Lab", kind="no_class", title="Labor Day — No Lab", lines=[1])).kind == ItemType.NO_CLASS
+
+
+def test_a_week_written_as_a_span_anchors_week_n():
+    text = (
+        "All initial discussions must be posted by 11:59 PM on Wednesdays. All response posts must be posted by 11:59 PM on Sundays.\n"
+        "Week 2 -- October 19-25: Discussion 2: Quoting and Citing. Module 1 Assignment: Research Essay due by Sunday.\n"
+        "Week 3 -- October 26-November 1: Discussion 1: Source Hunt."
+    )
+    got = rule(text, "assignment", "Module 1 Assignment: Research Essay", [2], "week_n", [2], [2])
+    assert got[0].date == date(2026, 10, 25) and got[0].due_time == time(23, 59)
+    # The rule sentence names two weekdays (first posts and replies): code can't tell which is meant.
+    flag(rule(text, "discussion", "Discussion 2: Quoting and Citing", [2], "week_n", [1], [2]), "rule_unreadable")
+    assert P._week_span("Week 3 -- October 26-November 1: x", CTX) == [date(2026, 10, 26), date(2026, 11, 1)]
+
+
+def test_handed_in_work_named_after_a_lab_or_a_chapter():
+    assert item(point("Review: Chapter 2\nDue on Sep 12, 2026 23:59", kind="assignment", title="Review: Chapter 2", lines=[1, 2])).kind == ItemType.ASSIGNMENT
+    assert item(point("Saturday, October 17, 2026 11:59 PM: Lab report #6: Gases (PDF) due", kind="lab", title="Lab report #6: Gases", lines=[1])).kind == ItemType.LAB_HANDOUT
+    flag(point("Read Exam Directions 8/19", kind="reading", title="Read Exam Directions", lines=[1]), "kind")
+
+
+def test_a_span_of_days_is_not_one_day():
+    # (Found on a real class with a smaller model: work listed under "Week 1 -- October 12-18" went on October 12.)
+    text = "Week 1 -- October 12-18: Review Syllabus and D2L course. Student Icebreaker Discussion."
+    got = flag(point(text, kind="other_deadline", title="Review Syllabus and D2L course", lines=[1]), "two_dates")
+    assert got.dates == ["2026-10-12", "2026-10-18"]
+    brk = item(point("Fall Break: October 12-18", kind="break", title="Fall Break", lines=[1]))
+    assert (brk.date, brk.date_range_end) == (date(2026, 10, 12), date(2026, 10, 18))

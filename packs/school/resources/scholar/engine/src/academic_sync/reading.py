@@ -52,6 +52,13 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+def _naive(at: datetime | None) -> datetime:
+    """A time for comparing: the database gives times without a zone, the clock gives them with one."""
+    if at is None:
+        return datetime.min
+    return at.astimezone(UTC).replace(tzinfo=None) if at.tzinfo else at
+
+
 def _hash(text: str) -> str:
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()
 
@@ -277,8 +284,8 @@ def store_item(session, course: Course, c: pointed.Checked, source: SourceRow | 
             winner, reason = c.date, "a newer announcement changes the date"
         else:
             r = precedence.resolve([
-                precedence.DateCandidate(row.date, old_type, old_at, "calendar"),
-                precedence.DateCandidate(c.date, stype, _now(), source_id or "new"),
+                precedence.DateCandidate(row.date, old_type, _naive(old_at), "calendar"),
+                precedence.DateCandidate(c.date, stype, _naive(_now()), source_id or "new"),
             ])
             if r.is_conflict or r.resolved_value is None:
                 return {**out, "action": "conflict", "item_id": row.id, "calendar_date": was, "why": f"the calendar has {was} for “{row.title}”; this document says {c.date.isoformat()}, and neither clearly replaces the other"}
@@ -376,6 +383,11 @@ def save_reading(
             state = "unverified"
             for c in reading.items:
                 flags.append({"code": "unverified", "why": "read from a scanned page, which code can't check; confirm it to put it on the calendar", "lines": c.lines, "wording": c.wording[:400], "title": c.title, "kind": c.kind.value, "dates": [c.date.isoformat()], "item": c.as_dict()})
+    # Work the class site's own record already has on the calendar needs no question: the record wins.
+    if state == "pointed" and flags:
+        on_record = [session.get(AcademicItemRow, i.id) for i in _live_items(session, course) if i.date]
+        on_record = [r for r in on_record if r is not None and _origin_of(session, r) == "record"]
+        flags = [f for f in flags if not (f.get("title") and any(repository.same_work_title(r.title, f["title"]) for r in on_record))]
     for f in flags:
         f["id"] = _flag_id(key, f)
         f["state"] = "open"
@@ -498,6 +510,20 @@ def stated_counts(session, course: Course) -> list[dict]:
     return out
 
 
+def _history_kept(session, course: Course) -> dict:
+    """How many of the class's items have their making and changes in the item history (the engine's triggers write
+    it for every writer, this one included)."""
+    from sqlalchemy.exc import OperationalError
+
+    ids = [i.id for i in _live_items(session, course)]
+    try:
+        with session.begin_nested():
+            have = {r[0] for r in session.execute(sql("SELECT DISTINCT row_id FROM item_events WHERE course_id = :c"), {"c": course.id}).all()}
+    except OperationalError:
+        return {"items": len(ids), "with_history": 0}
+    return {"items": len(ids), "with_history": sum(1 for i in ids if i in have)}
+
+
 def audit_course(session, course: Course) -> dict:
     """With no AI: every document read by pointing, checked again from what was saved. A dated line about work must be
     an item's origin, flagged, or dismissed with a reason; the syllabus's stated counts must be met."""
@@ -527,6 +553,7 @@ def audit_course(session, course: Course) -> dict:
             uncovered.append({**u, "id": uid, "document": d.title, "key": d.document_key})
     counts = [c for c in stated_counts(session, course) if f"reading:{c['id']}" not in dismissed]
     return {
+        "history": _history_kept(session, course),
         "course": course.course_code,
         "documents": len(docs),
         "dated_work_lines": lines,

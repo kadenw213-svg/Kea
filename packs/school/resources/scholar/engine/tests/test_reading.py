@@ -272,3 +272,19 @@ def test_a_recipe_never_gives_a_date_a_row_does_not_have():
     recipe, _ = recipe_mod.from_pointer(pointed.number_lines(page), {"tables": [{"header_line": 1, "title": "Work", "date": "Due"}]})
     out = recipe_mod.run(pointed.number_lines(page), recipe, CTX)
     assert [p["title"] for p in out["pointers"]] == ["Problem set 3"] and out["ok"] is False
+
+
+def test_a_flag_about_work_the_site_record_already_has_is_not_asked(session, make_course):
+    c = make_course()
+    site_record(session, c, "Quiz 2", date(2026, 9, 11), ItemType.QUIZ)
+    out = reading.save_reading(session, c, doc("Quiz 2: 9/11 or 9/14\nQuiz 3: 9/18 or 9/21"), {"items": [ptr("quiz", "Quiz 2", [1]), ptr("quiz", "Quiz 3", [2])]})
+    assert [f["title"] for f in out["flags"]] == ["Quiz 3"]
+    assert live(session, c) == [("Quiz 2", date(2026, 9, 11))]
+
+
+def test_two_pages_of_the_same_kind_the_one_read_later_stands_as_the_engine_rules(session, make_course):
+    c = make_course()
+    reading.save_reading(session, c, doc("Quiz 2 due 9/11", title="Schedule A", key="a"), {"items": [ptr("quiz", "Quiz 2", [1])]})
+    out = reading.save_reading(session, c, doc("Quiz 2 due 9/14", title="Schedule B", key="b"), {"items": [ptr("quiz", "Quiz 2", [1])]})
+    assert [i["action"] for i in out["items"]] == ["updated"]
+    assert live(session, c) == [("Quiz 2", date(2026, 9, 14))]

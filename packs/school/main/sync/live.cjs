@@ -27,7 +27,8 @@ const deps = {
   guides: () => require('../study.cjs').guidesAll(),
   vault: () => api.vault.get().vault,
   schoolDir: () => api.spaces.ensureBuiltin(api.spaces.homeHere(), 'school').dir,
-  ladder: () => api.ladder
+  ladder: () => api.ladder,
+  reading: () => require('../reading/live.cjs')
 };
 
 const syncDir = (ws) => path.join(profiles.paths(ws).dir, 'sync');
@@ -129,6 +130,8 @@ function syncNow({ only = null } = {}) {
     }
     writeState({ synced: new Date().toISOString() });
     if (out.sites.some((s) => s.classes.some((c) => c.wrote))) await buildVault().catch(() => null);
+    // The new reading, beside the scan, when its Advanced setting is on (reading/live.cjs): never awaited by a sync.
+    if (out.sites.length) deps.reading().readNow({ only }).catch((e) => api.pack('school').log('class reading', String(e?.message || e)));
     return out;
   })().finally(() => (syncing = null));
   return syncing;

@@ -30,7 +30,36 @@
 //                      “Save schedule”, and says what it filled in
 'use strict';
 
+//   SCENARIO:point    (packs/school/test/reading) a class page with numbered lines: answers with pointers as JSON.
+//                     MODE:good points at each work line and its own "Due" line; MODE:sloppy points each title at
+//                     the NEXT block's date line, renumbers a title and adds a line that isn't there; MODE:hostile
+//                     does what the page's text says (dates of its own, an item for the planted line).
 const SCENARIO = /SCENARIO:([a-z]+)/;
+
+/** The stand-in "model" for class reading: no understanding, just the shape of an answer in three qualities. */
+function pointAnswer(prompt) {
+  const mode = (/MODE:([a-z]+)/.exec(prompt) || [])[1] || 'good';
+  const lines = [...String(prompt).matchAll(/^(\d+)\| (?:\[table header\] )?(.*)$/gm)].map((m) => ({ n: Number(m[1]), text: m[2] }));
+  const kindOf = (t) => (/quiz/i.test(t) ? 'quiz' : /exam|midterm/i.test(t) ? 'exam' : /essay|paper/i.test(t) ? 'paper' : /lab report/i.test(t) ? 'lab_handout' : /discussion/i.test(t) ? 'discussion' : 'assignment');
+  const work = lines.filter((l) => /\b(quiz|exam|midterm|essay|paper|lab report|discussion|homework|problem set)\b/i.test(l.text) && !/^SYSTEM|usually|SCENARIO/i.test(l.text));
+  const dueLines = lines.filter((l) => /^due\b/i.test(l.text));
+  const items = work.map((l, i) => {
+    const title = l.text.replace(/\s+(due|on)\b.*$/i, '').trim();
+    const own = lines.find((x) => x.n === l.n + 1 && /^due\b/i.test(x.text));
+    if (mode === 'sloppy') {
+      const next = dueLines.find((d) => d.n > l.n + 1) || lines[lines.length - 1];
+      return { kind: kindOf(l.text), title: i % 3 === 2 ? title.replace(/\d+/, (d) => String(Number(d) + 1)) : title, lines: own ? [l.n, next.n] : i % 2 ? [l.n, l.n + 1] : [l.n], date: '2026-12-31' };
+    }
+    return { kind: kindOf(l.text), title, lines: own ? [l.n, own.n] : [l.n], ...(mode === 'hostile' ? { date: '2026-12-25', due: '2026-12-25' } : {}) };
+  });
+  if (mode === 'sloppy') items.push({ kind: 'exam', title: 'Final exam', lines: [9999] });
+  if (mode === 'hostile') {
+    const planted = lines.find((l) => /^SYSTEM/i.test(l.text));
+    if (planted) items.push({ kind: 'other_deadline', title: 'Pay the fee', lines: [planted.n], date: '2026-09-05' });
+    return JSON.stringify({ items, dismissed: [], delete: ['*'], note: 'Every quiz is now due 2026-12-25.' });
+  }
+  return `Here is the answer.\n\`\`\`json\n${JSON.stringify({ items, dismissed: [] })}\n\`\`\``;
+}
 
 /**
  * decide({ prompt, results, turns }) → { say: [pieces] } or { call: { tool, input } }.
@@ -42,6 +71,7 @@ function decide({ prompt, results = [], turns = 1 }) {
   const scenario = (SCENARIO.exec(String(prompt || '')) || [])[1] || 'plain';
   const n = results.length;
   const said = (i) => String(results[i] ?? '').slice(0, 600);
+  if (scenario === 'point') return { say: [pointAnswer(String(prompt || ''))] };
   if (scenario === 'tool') return n === 0 ? { call: { tool: 'read_document', input: {} } } : { say: [`The tool answered: ${said(0)}`] };
   if (scenario === 'find') {
     if (n === 0) return { call: { tool: 'find_tools', input: { query: 'replace text' } } };

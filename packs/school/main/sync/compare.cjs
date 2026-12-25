@@ -2,11 +2,20 @@
 // for it (its snapshot). The engine is removed only when, on the person's real classes, the sync has everything the
 // database has, on the same days. This says, item by item, whether it does.
 //
+// The gate (`ready`) is strict, since 2026-12-25: the new reading replaces the scan only when it is the same
+// calendar, not when it is close.
+//   - every dated item counts: readings and class meetings as well as graded work;
+//   - an item only the new side has counts (an extra is a wrong calendar too);
+//   - a different kind counts, and so does a different due time;
+//   - the scan engine's other duties must each be shown to be kept (PARITY): a duty nobody checked is not kept.
+//
 //   same          the same work on the same day
 //   dateDiffers   the same work, on different days (each one is a problem to look at)
 //   onlyOld       in the database, not in the sync (graded work here means the sync isn't ready)
 //   onlyNew       in the sync, not in the database (often right: work the scan hadn't picked up)
 //   undatedOld    database items with no date (never counted against the sync)
+//   timeDiffers   the same work on the same day, due at a different time
+//   parity        the engine's other duties: [{ duty, ok: true | false | null (not checked), note }]
 // No Electron in here.
 'use strict';
 
@@ -42,19 +51,34 @@ function sameWork(a, b) {
 /** The sync's entries that are things with a place on the calendar (not an announcement, a grade or a plain page). */
 const datedEntries = (entries) => (entries || []).filter((e) => !['announcement', 'grade', 'page'].includes(e.kind) || (e.kind === 'page' && e.date));
 
+/** The scan engine's duties beyond dated items. The new reading must keep each one before it replaces the scan. */
+const PARITY = [
+  { duty: 'hiddenWork', about: 'graded work the class site hides is still found and kept' },
+  { duty: 'handInLinks', about: 'every piece of work that is handed in keeps its hand-in link' },
+  { duty: 'extensions', about: 'the student’s own extended due dates stand' },
+  { duty: 'curriculum', about: 'chapters, outcomes and the weekly readings are kept' },
+  { duty: 'history', about: 'every change to an item is in its history' }
+];
+/** Kinds that mean the same thing for the calendar (a class meeting is a class meeting). */
+const KIND_GROUP = { lecture: 'meeting', lab: 'meeting', recitation: 'meeting', seminar: 'meeting', event: 'meeting', reading: 'reading', weekly_reading: 'reading', break: 'day-off', no_class: 'day-off' };
+const kindOf = (k) => KIND_GROUP[k] || k;
+const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
+
 /**
  * Compare one class.
  *   old: [{ id, kind, title, date, time }]   the database's items (superseded and cancelled ones left out)
  *   now: entries (sync/normalize.cjs)
- * → { old, now, same, dateDiffers, kindDiffers, onlyOld, onlyNew, undatedOld, score, ready }
+ *   o.parity: [{ duty, ok, note }] for the duties that were checked (the rest count as not checked)
+ * → { old, now, same, dateDiffers, kindDiffers, timeDiffers, onlyOld, onlyNew, undatedOld, parity, score, ready, why }
  */
-function compareClass(old, now) {
+function compareClass(old, now, o = {}) {
   const fresh = datedEntries(now).map((e) => ({ e, key: norm(e.title), used: false }));
   const dated = old.filter((i) => i.date);
   const undatedOld = old.filter((i) => !i.date).map(brief);
   const same = [];
   const dateDiffers = [];
   const kindDiffers = [];
+  const timeDiffers = [];
   const onlyOld = [];
   const left = [];
   // The same title on the same day first, so two quizzes with alike names each find their own.
@@ -64,7 +88,9 @@ function compareClass(old, now) {
     if (hit) {
       hit.used = true;
       same.push({ ...brief(i), key: hit.e.key });
-      if (hit.e.kind !== i.kind && (WORK.has(i.kind) || WORK.has(hit.e.kind))) kindDiffers.push({ ...brief(i), now: hit.e.kind });
+      if (kindOf(hit.e.kind) !== kindOf(i.kind)) kindDiffers.push({ ...brief(i), now: hit.e.kind });
+      // (A due time counts when the scan has one: work due at 5 PM that the new side has at midnight is wrong.)
+      if (hhmm(i.time) && hhmm(i.time) !== hhmm(hit.e.time)) timeDiffers.push({ ...brief(i), time: hhmm(i.time), now: hhmm(hit.e.time) || null });
     } else left.push(i);
   }
   for (const i of left) {
@@ -77,18 +103,35 @@ function compareClass(old, now) {
   }
   const onlyNew = fresh.filter((f) => !f.used).map((f) => ({ kind: f.e.kind, title: f.e.title, date: f.e.date || null, key: f.e.key }));
   const missedWork = onlyOld.filter((i) => WORK.has(i.kind));
+  const extras = onlyNew.filter((x) => x.date);
+  const parity = PARITY.map((d) => {
+    const got = (o.parity || []).find((x) => x.duty === d.duty);
+    return { duty: d.duty, about: d.about, ok: got ? got.ok : null, note: got ? got.note || '' : 'not checked' };
+  });
+  const why = [
+    onlyOld.length ? `${onlyOld.length} in the scan only (${missedWork.length} graded)` : '',
+    dateDiffers.length ? `${dateDiffers.length} on a different day` : '',
+    extras.length ? `${extras.length} only in the new reading` : '',
+    kindDiffers.length ? `${kindDiffers.length} of a different kind` : '',
+    timeDiffers.length ? `${timeDiffers.length} due at a different time` : '',
+    ...parity.filter((p) => p.ok !== true).map((p) => `${p.duty}: ${p.ok === false ? p.note || 'not kept' : 'not checked'}`)
+  ].filter(Boolean);
   return {
     old: old.length,
     now: fresh.length,
     same: same.length,
     dateDiffers,
     kindDiffers,
+    timeDiffers,
     onlyOld,
     onlyNew,
     undatedOld,
     score: dated.length ? Math.round((same.length / dated.length) * 1000) / 10 : 100,
-    // Ready: nothing graded is missing and no date disagrees. (Class meetings the sync doesn't list are named, not counted.)
-    ready: !missedWork.length && !dateDiffers.length
+    parity,
+    // Ready: the same calendar (nothing missing, nothing extra, the same days, kinds and due times) and every one of
+    // the engine's other duties shown to be kept.
+    ready: !why.length,
+    why
   };
 }
 const brief = (i) => ({ kind: i.kind, title: i.title, date: i.date || null });
@@ -105,6 +148,8 @@ function words(classes) {
     list('Only in the old scan', r.onlyOld, (x) => `${x.title} (${x.kind}, ${x.date})`);
     list('Only in the new sync', r.onlyNew, (x) => `${x.title} (${x.kind}, ${x.date || 'no date'})`);
     list('A different kind', r.kindDiffers, (x) => `${x.title}: the scan says ${x.kind}, the sync ${x.now}`);
+    list('Due at a different time', r.timeDiffers || [], (x) => `${x.title} (${x.date}): the scan says ${x.time}, the sync ${x.now || 'no time'}`);
+    list('The scan’s other duties', (r.parity || []).filter((p) => p.ok !== true), (p) => `${p.about}: ${p.ok === false ? p.note || 'not kept' : 'not checked'}`);
     list('In the old scan with no date (not counted)', r.undatedOld, (x) => `${x.title} (${x.kind})`);
   }
   const ready = classes.filter((c) => c.result.ready).length;
@@ -112,4 +157,4 @@ function words(classes) {
   return out.join('\n');
 }
 
-module.exports = { compareClass, words, sameWork, norm, WORK, datedEntries };
+module.exports = { compareClass, words, sameWork, norm, WORK, PARITY, datedEntries };

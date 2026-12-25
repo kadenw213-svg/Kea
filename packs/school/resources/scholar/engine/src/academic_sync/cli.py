@@ -4342,5 +4342,47 @@ def reading_settle_cmd(
         print(json.dumps(reading.settle(session, c, flag, action, pick=pick, note=note)))
 
 
+@app.command("reading-shadow-init")
+def reading_shadow_init_cmd(
+    source: Annotated[Path, typer.Option("--from", help="The class database to copy the classes from (inside data/).")],
+) -> None:
+    """Set up the side-by-side database (the one ACADEMIC_SYNC_DB_PATH names): the classes and the settings of the
+    real class database, and none of its items. The new reading fills it, beside the scan, until the side-by-side
+    check says they match. The real database is only read. Prints JSON."""
+    import sqlite3
+
+    from sqlalchemy import text as sql
+
+    from academic_sync.config import get_db_path
+
+    src = _data_path(source, "The class database")
+    if not src.is_file() or src.resolve() == get_db_path().resolve():
+        console.print("[red]--from must be the real class database, not the side-by-side one.[/red]")
+        raise typer.Exit(code=1)
+    run_migrations(get_engine())
+    old = sqlite3.connect(f"{src.as_uri()}?mode=ro", uri=True)
+    old.row_factory = sqlite3.Row
+    added = 0
+    try:
+        with session_scope() as session:
+            for table, key in (("courses", "id"), ("preferences", "id")):
+                have = {r[1] for r in session.execute(sql(f"PRAGMA table_info({table})")).all()}
+                for row in old.execute(f"SELECT * FROM {table}"):  # noqa: S608 (fixed table names)
+                    cols = [c for c in row.keys() if c in have]
+                    exists = session.execute(sql(f"SELECT 1 FROM {table} WHERE {key} = :k"), {"k": row[key]}).first()
+                    if table == "preferences" and (row["key"] == "coverage_dismissed" or exists):
+                        continue
+                    if exists:
+                        # (A class's dates and names follow the real database.)
+                        sets = ", ".join(f"{c} = :{c}" for c in cols if c != key)
+                        session.execute(sql(f"UPDATE {table} SET {sets} WHERE {key} = :{key}"), {c: row[c] for c in cols})
+                        continue
+                    session.execute(sql(f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})"), {c: row[c] for c in cols})
+                    added += table == "courses"
+    finally:
+        old.close()
+    print(json.dumps({"ok": True, "classes_added": added}))
+
+
 if __name__ == "__main__":
     app()

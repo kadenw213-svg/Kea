@@ -932,6 +932,14 @@ function register() {
     curriculumCache.set(`${ws}|${k}`, { at: Date.now(), value });
     return value;
   });
+  // Dates that need a look, from class reading beside the scan (reading/live.cjs; nothing unless its setting is on).
+  handleApp(ipcMain, 'scholar:readingStatus', () => require('./reading/live.cjs').status());
+  handleApp(ipcMain, 'scholar:readingFlags', (_e, code) => require('./reading/live.cjs').flags(String(code || '')));
+  handleApp(ipcMain, 'scholar:readingSettle', async (_e, code, flag, action, pick) => {
+    const r = await require('./reading/live.cjs').settle(String(code || ''), String(flag || ''), String(action || ''), pick ? String(pick) : '');
+    if (r?.ok) BrowserWindow.getAllWindows().forEach((w) => w.webContents.send('scholar:changed'));
+    return r;
+  });
   handleApp(ipcMain, 'scholar:itemHistory', (_e, id) => {
     const { ws, id: raw } = profiles.split(String(id));
     return profiles.within(ws, () => engineJson(['item-history', raw.replace(/[^\w-]/g, ''), '--json']));

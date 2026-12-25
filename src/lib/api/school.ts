@@ -950,6 +950,21 @@ export interface ScholarCourseDetail {
   tests?: number;
 }
 
+/** A date Kea read from a class page and did not put on the calendar by itself, with why. */
+export interface ReadingFlag {
+  id: string;
+  code: string;
+  why: string;
+  /** The page's own words. */
+  wording: string;
+  title: string;
+  kind: string;
+  dates: string[];
+  document: string;
+  /** Whether one click can put it on the calendar. */
+  confirm: boolean;
+}
+
 /** This module’s part of window.api. */
 export interface SchoolPart {
   scholar: {
@@ -1049,6 +1064,12 @@ export interface SchoolPart {
     studyList(): Promise<StudySet[]>;
     /** One set with its questions or cards. */
     studyGet(id: string): Promise<StudySetFull | null>;
+    /** Class reading beside the scan (Advanced): how many dates need a look, by class code. Empty when it is off. */
+    readingStatus(): Promise<Record<string, { look: number; site: string }>>;
+    /** A class's dates that need a look. */
+    readingFlags(code: string): Promise<ReadingFlag[]>;
+    /** The person's answer to one: put it on the calendar (`pick` when the page gives two dates) or it isn't work. */
+    readingSettle(code: string, flag: string, action: 'confirm' | 'dismiss', pick?: string): Promise<{ ok: boolean; error?: string }>;
     /** One item's history: created, each change (old → new), replaced or cancelled, with the scan and the reason. */
     itemHistory(id: string): Promise<{ id: string; title: string; sources: { title: string; source_type: string; url: string | null; retrieved_at: string }[]; events: HistoryEvent[] }>;
     curriculum(code: string, fresh?: boolean): Promise<ScholarCurriculum | null>;
