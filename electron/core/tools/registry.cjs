@@ -56,6 +56,8 @@ function clean(r, d = {}) {
   // (How long one call may take before Kea ends it, when the default doesn't fit: tools/index.cjs.)
   if (Number(r.timeoutMs) > 0) out.timeoutMs = Math.min(60 * 60_000, Number(r.timeoutMs));
   if (r.pinned === true) out.pinned = true;
+  // (Kea's own purchase tools ask with the approval card, not the gate's question: logins/checkout.cjs.)
+  if (r.approval === 'purchase' && source === 'core') out.approval = 'purchase';
   // (The most one call can cost, in dollars: the gate checks it against the connection's spending cap.)
   if (Number(r.cost) > 0) out.cost = Number(r.cost);
   if (typeof r.run === 'function') out.run = r.run;

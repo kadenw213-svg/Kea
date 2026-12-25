@@ -6,12 +6,14 @@ import { ArrowUp, Check } from 'lucide-react';
 import type { ChatItem } from './store';
 import { answerAsk } from '../../lib/askPerson';
 import { ConnectCard } from './ConnectCard';
+import { PurchaseCard } from '../pay/PurchaseCard';
 
 export function AskCard({ it, tabId }: { it: ChatItem; tabId: string }) {
   const a = it.ask;
   const [text, setText] = useState('');
   if (!a) return null;
   if (a.connect) return <ConnectCard it={it} tabId={tabId} />;
+  if (a.purchase) return <PurchaseCard id={a.purchase} ended={a.state !== 'waiting' ? a.answer || 'Not bought' : undefined} />;
   if (a.questions) return <AskMany it={it} tabId={tabId} />;
   if (a.state !== 'waiting')
     return (

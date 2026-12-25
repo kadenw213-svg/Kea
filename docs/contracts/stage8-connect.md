@@ -64,8 +64,10 @@ other tools, and the window isn't asked). Its AI use is recorded under the featu
 - **Only the person:** `connect_hand_over` (a "prove you're human" check, a consent). Kea outlines that one thing and
   waits. A first sign-in to an account Kea has no password for is handed over too, and what the person types is kept
   in the vault; so is a code when Kea has no mailbox to read.
-- **Never pays:** a click named like paying, buying or subscribing is refused by the browser itself
-  (`keaBrowser.acts`), for every run.
+- **Pays only after the person approves** (2026-12-25; `docs/contracts/stage15.md`, section 10): a click named like
+  paying, buying or subscribing is refused to the AI by the browser itself (`keaBrowser.acts`), for every run. When a
+  key needs a paid plan, or a route answers `needsPurchase`, the run gets the checkout ready and calls
+  `connect_checkout`: the person gets the approval card, and only their own press on Approve buys it.
 - A wait for the person lasts at most four minutes per call and comes back "not yet"; the engine calls again.
   (Claude Code ends a tool call that stays silent for 300 s.)
 - What worked goes to the site's memory (`_sites`), without secrets, and is given to the next run.

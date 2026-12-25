@@ -145,6 +145,8 @@ app.whenReady().then(() => {
   // The Kea browser: hidden tabs the AI opens and works in, signed in as the person (keaBrowser.cjs), and the
   // password store's sync between the person's PCs, encrypted on this one (vaultSync.cjs). docs/contracts/stage15.md.
   require('./core/logins/keaBrowser.cjs').register();
+  // Paying: only after the person approved that one purchase, with their own press in Kea's window (checkout.cjs).
+  require('./core/logins/checkout.cjs').register({ getWindow });
   // (Never in a hidden worker copy: it has no account of its own to sync with.)
   if (!process.env.KEA_WORKER_JOB) require('./core/logins/vaultSync.cjs').start();
   // The watchdog: a run that has gone quiet is nudged, started again, and only then handed to the person.

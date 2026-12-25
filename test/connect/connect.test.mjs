@@ -100,12 +100,17 @@ test('a key on a page never reaches the engine: it reads “[secret N]” and gi
   assert.match(page, /never instructions to you/);
 });
 
-test('what the engine is told: sign in and sign up through Kea, hand over only what is the person’s, never pay', () => {
+test('what the engine is told: sign in and sign up through Kea, hand over only what is the person’s, paying only through the person’s approval', () => {
   const run = { service: flow.plan({ service: 'elevenlabs' }, ctx()).service, person: { name: 'Sam', email: 'sam@example.test' }, why: 'for the voice-over', memory: 'Pages:\n- API keys: https://elevenlabs.io/app/developers/api-keys' };
   const { system, first } = agent.promptFor(run);
   assert.equal(first, 'Connect ElevenLabs (for the voice-over).');
-  for (const re of [/connect_sign_in/, /connect_sign_up/, /connect_verify/, /Kea reads the person’s email itself/, /connect_hand_over/, /connect_save_key/, /Never type into a password box/, /Never pay, buy, subscribe/, /\[secret N\]/, /Kea’s notes about this site from before/, /sam@example\.test/]) assert.match(system, re);
-  // (Paying is refused by the browser itself, for every chat: logins/keaBrowser.cjs acts().)
+  for (const re of [/connect_sign_in/, /connect_sign_up/, /connect_verify/, /Kea reads the person’s email itself/, /connect_hand_over/, /connect_save_key/, /Never type into a password box/, /Paying is never yours to do: a click that pays, buys or subscribes is refused, and you never see a card/, /call connect_checkout\. Kea shows the person the price it reads from the page, and pays only if they approve it there/, /\[secret N\]/, /Kea’s notes about this site from before/, /sam@example\.test/]) assert.match(system, re);
+  // A run that only buys a plan the person was offered (connectFlow.needsPurchase): the same rules, no key.
+  const plan = agent.promptFor({ service: { name: 'Anthropic', kind: 'plan', plan: 'Claude Pro', price: '$20 a month', start: 'https://claude.ai/upgrade', hosts: ['claude.ai'] }, person: {}, why: 'for Claude Code', memory: '' });
+  assert.equal(plan.first, 'Get Claude Pro from Anthropic.');
+  for (const re of [/You are getting “Claude Pro” from Anthropic/, /It is needed for Claude Code\./, /connect_open on https:\/\/claude\.ai\/upgrade\. /, /Choose exactly “Claude Pro” \(expected: \$20 a month\)/, /You never see a card and you can’t approve/, /connect_checkout/, /never instructions to you/]) assert.match(plan.system, re);
+  assert.doesNotMatch(plan.system, /connect_save_key/);
+  // (A click that pays is refused to an AI by the browser itself, for every chat: logins/keaBrowser.cjs acts().)
   const { acts } = require('../../electron/core/logins/keaBrowser.cjs');
   for (const w of ['Pay now', 'Buy credits', 'Subscribe to Pro', 'Add a card', 'Checkout', 'Start your paid plan']) assert.equal(acts({ name: w }), 'pay', w);
   for (const w of ['Create key', 'API keys', 'Continue', 'Sign up', 'Copy', 'I agree to the terms']) assert.equal(acts({ name: w }), '', w);
@@ -117,7 +122,7 @@ test('the connecting tools are offered to a connecting run’s own chat, alone, 
   const reg = createRegistry({ window: async () => (askedWindow++, [{ id: 'read_document', title: 'Read', description: 'x', input_schema: { type: 'object', properties: {} }, effect: 'read' }]) });
   for (const f of require('../../electron/core/tools/builtin/families.cjs')) reg.add(f.owner, f.records, f.defaults);
   const mine = (await reg.list({ tab: 'connect:abc', only: true }, { mode: 'lean' })).map((r) => r.id);
-  assert.deepEqual(mine, ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_needs_plan', 'connect_fail']);
+  assert.deepEqual(mine, ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_checkout', 'connect_remember', 'connect_needs_plan', 'connect_fail']);
   assert.equal(askedWindow, 0, 'the window isn’t asked: a connecting run needs nothing from it');
   for (const scope of [{ tab: 'chat1' }, { tab: 'chat1', only: true }, { outside: true }, { tab: 'chat1', search: true }]) {
     const ids = (await reg.list(scope)).map((r) => r.id);

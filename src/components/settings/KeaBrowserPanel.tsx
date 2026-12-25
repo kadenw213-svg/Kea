@@ -1,12 +1,16 @@
 // Settings → AI & tools → "Kea browser", folded away: Kea's password store (electron/core/logins/vault.cjs; site and
 // user name only, passwords are never shown), removing one, and signing out of every site. Under Advanced: the sync
-// between the person's PCs (vaultSync.cjs: this PC's sync code, or typing another PC's) and bringing saved passwords
-// in from Chrome, Edge or Firefox (passwordImport.cjs).
+// between the person's PCs (vaultSync.cjs: this PC's sync code, or typing another PC's), bringing saved passwords
+// in from Chrome, Edge or Firefox (passwordImport.cjs), and the payment cards Kea pays with after an approval
+// (cards.cjs; brand and last four digits only).
 import { useEffect, useState } from 'react';
 import { Globe, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import { ask, toast } from '../../store';
 import { useSettings } from '../../core/settings';
+import type { SavedCard } from '../../lib/api/pay';
+import { CardForm } from '../../core/pay/CardForm';
+import { cardWords, loadCards, usePay } from '../../core/pay/store';
 import './keaBrowser.css';
 
 type Login = { site: string; username: string; saved?: string };
@@ -22,7 +26,68 @@ export function syncWords(s: Sync | null, on: boolean): string {
   return 'Synced with your other PCs through your Kea account, which can’t read them.';
 }
 
-/** Under Advanced: the sync code and the import. */
+/**
+ * Payment cards, kept in the same store as the sign-ins (electron/core/logins/cards.cjs): add, change, remove. Only
+ * the brand and the last four digits are ever shown. Kea pays with one only after the person approved that purchase.
+ */
+function Cards() {
+  const cards = usePay((s) => s.cards);
+  const [form, setForm] = useState<SavedCard | 'new' | null>(null);
+  useEffect(() => {
+    void loadCards();
+  }, []);
+  const remove = async (c: SavedCard) => {
+    const ok = await ask(`Remove ${cardWords(c)}?`, 'Kea forgets this card on all your PCs. Nothing you already bought changes.', [
+      { id: 'cancel', label: 'Cancel' },
+      { id: 'remove', label: 'Remove', danger: true, primary: true }
+    ]);
+    if (ok !== 'remove') return;
+    const r = await api.keaBrowser!('removeCard', { id: c.id });
+    if (!r.ok) toast(r.error, 'error');
+    void loadCards();
+  };
+  return (
+    <div data-testid="kea-cards">
+      <p className="fl-help">Payment cards: Kea pays with one only after you approve that purchase in Kea, each time. The AI never sees a card. Only the brand and the last four digits are shown.</p>
+      {!!cards?.length && (
+        <ul className="pay-cards">
+          {cards.map((c) => (
+            <li key={c.id} data-testid="kea-card">
+              <span>
+                <b>{cardWords(c)}</b>
+                {c.expired ? ' · expired' : ''}
+                {c.keepsCvc ? ' · security code kept' : ''}
+              </span>
+              <button className="btn sm ghost" onClick={() => setForm(c)}>
+                Change
+              </button>
+              <button className="icon-btn sm" title={`Remove ${cardWords(c)}`} aria-label={`Remove ${cardWords(c)}`} onClick={() => remove(c)}>
+                <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {form ? (
+        <CardForm
+          key={form === 'new' ? 'new' : form.id}
+          card={form === 'new' ? undefined : form}
+          onSaved={() => {
+            setForm(null);
+            toast('Card saved.', 'success');
+          }}
+          onCancel={() => setForm(null)}
+        />
+      ) : (
+        <button className="btn sm ghost" onClick={() => setForm('new')} data-testid="kea-card-add">
+          Add a card…
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Under Advanced: the sync code, the import and the payment cards. */
 function Advanced({ reload }: { reload: () => void }) {
   const [sync, setSync] = useState<Sync | null>(null);
   const [code, setCode] = useState('');
@@ -72,6 +137,7 @@ function Advanced({ reload }: { reload: () => void }) {
         Bring in saved passwords from Chrome, Edge or Firefox…
       </button>
       <p className="fl-help">First export them in that browser (its saved passwords page → Export), then pick the file here. Kea moves the file to the Recycle Bin once it has read it.</p>
+      <Cards />
     </details>
   );
 }

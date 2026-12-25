@@ -85,7 +85,9 @@ test('a password Kea makes: long, every kind of character a sign-up form asks fo
 });
 
 test('the page scripts never read a password back and never let the AI type into one', () => {
-  assert.match(B.PAGE.read(0), /e\.type !== 'password' \? e\.value/);
+  assert.match(B.PAGE.read(0), /e\.type !== 'password' && !e\.hasAttribute\('data-kea-card'\) \? e\.value/);
+  // (Nor a box Kea filled a card into: its contents are never in a control's name or value.)
+  assert.match(B.PAGE.read(0), /const extra = e\.hasAttribute\('data-kea-card'\) \? ''/);
   assert.match(B.PAGE.type(3, 'x', false), /if \(el\.type === 'password' \|\| el\.type === 'file'\) return \{ ok: false, refused: true \}/);
   // (The saved password goes into the page as a value and only "filled" comes back.)
   const js = B.PAGE.signIn('me', 'pa"ss');

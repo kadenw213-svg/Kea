@@ -11,6 +11,8 @@
 //                                                window is) with `own`, else a Kea browser tab brought up
 //   { id, shot: <name> }                         <folder>/<name>.png of the page in front, listed like the rest
 //   { id, close: true }                          every page the walk opened is closed
+//   { id, press: <selector> }                    a real click on Kea's own window, on that element (the operating
+//                                                system's kind, which a purchase's Approve asks for)
 // each answered by window.__walkPage(id, { ok, tab?, error? }).
 // console.debug('[walk:window] <name>') is a screenshot of a window Kea opens beside its own: a tab of Kea's browser on
 // a page served from this PC, shown the way a hand-over shows it, with the voice button Kea draws over it
@@ -84,6 +86,14 @@ function attach(win, folder) {
       save();
       console.log('[walk]', rec.name, rec.error ? `FAILED ${rec.error}` : `${rec.width}x${rec.height}`, '(the page in front)');
       return { ok: !rec.error, error: rec.error };
+    }
+    if (o.press) {
+      // (The person's own click on Kea's window, as the operating system sends one: an approval that only takes
+      // a real press, a purchase's Approve, can be walked. A script's click in the page is not one.)
+      const at = await wc.executeJavaScript(`(() => { const e = document.querySelector(${JSON.stringify(String(o.press))}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) }; })()`, true);
+      if (!at) return { ok: false, error: `nothing matches ${o.press}` };
+      for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) wc.sendInputEvent({ type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
+      return { ok: true };
     }
     if (o.close) {
       for (const w of own.splice(0)) if (!w.isDestroyed()) w.destroy();

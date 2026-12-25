@@ -274,6 +274,8 @@ function register(ipcMain, o) {
       gate.endStep(chat);
       // (What the run was waiting on the person for in a Kea browser tab stops waiting.)
       require('../logins/browserTools.cjs').release(chat);
+      // (And a purchase it was waiting on their approval for is over: nothing is paid for a run that has ended.)
+      require('../logins/checkout.cjs').release(chat);
     }
   });
 
@@ -304,4 +306,4 @@ function register(ipcMain, o) {
   });
 }
 
-module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), setLimits: (l) => (limits = { ...limits, ...l }), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };
+module.exports = { register, registry, gate, list, find, call, stop, release, tokensOf, windowHost, FIND, USE, noteSaid, setJobs, setRouting, passFor, watch, jobOf: (chat) => ({ title: jobChats.titleOf(chat) || '', kind: jobChats.kindOf(chat) || '' }), said: (chat) => said.get(String(chat || '')) || '', _test: { setPersonWait: (ms) => (personWaitMs = ms), setLimits: (l) => (limits = { ...limits, ...l }), invalid, ask, addBuiltins, setAsk: (fn) => (askFn = fn), setCaps: (c) => (caps = c), approveFor: (callId, a) => running.get(callId).approve(a), setDeps: (o) => (deps = { ...deps, ...o }) } };

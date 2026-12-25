@@ -8,6 +8,8 @@
 //   server never gets (vaultSync.cjs). What makes two PCs agree: every sign-in carries when it last changed, and a
 //   removed one leaves a line saying when it went (`gone`), so the newer of the two wins.
 // - An account's two-step secret (an authenticator's, totp.cjs) is kept with its sign-in. Kea types the codes itself.
+// - Payment cards are lines of the same store (cards.cjs): saved, synced and protected like a sign-in. The window
+//   and an AI get a card's brand and last four digits only.
 // - The window can list (site and user name only), save and remove. Nothing hands a password, a secret or a code back
 //   to the window or to an AI; only the main process uses one, and only on the site it was saved for.
 // - The sign-ins an older Kea kept for its browser (kea-browser-logins.bin, Kea 0.185 to 0.200) are the same list:
@@ -18,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const cards = require('./cards.cjs');
 
 const cleanSite = (s) => {
   let h = String(s || '').trim().toLowerCase();
@@ -53,18 +56,21 @@ function generate(length = 20) {
   return out.join('');
 }
 
-const keyOf = (x) => `${x.site}\n${String(x.username || '').toLowerCase()}`;
+// (A line is a sign-in, { site, username, password }, or a payment card, { card, number, … }: cards.cjs.)
+const keyOf = (x) => (x.card ? `card\n${x.card}` : `${x.site}\n${String(x.username || '').toLowerCase()}`);
+/** Whether a line is one the store keeps: a sign-in, a card, or the note that one of them was removed. */
+const isLine = (x) => !!x && ((!!x.site && !!(x.password || x.gone)) || (!!x.card && !!(x.number || x.gone)));
 /** When a line last changed: a sign-in's `updated` (or `saved`, from before it had one), a removed one's `gone`. */
 const stampOf = (x) => Date.parse(x.gone || x.updated || x.saved || '') || 0;
 const GONE_KEPT_MS = 180 * 864e5;
 /**
- * Two lists as one (pure): for each site and user name the line that changed last wins, whether it is a sign-in or
- * the note that one was removed. → { list, changed } (`changed`: `mine` differs from the result).
+ * Two lists as one (pure): for each site and user name (and each card) the line that changed last wins, whether it
+ * is a sign-in, a card or the note that one was removed. → { list, changed } (`changed`: `mine` differs from the result).
  */
 function merge(mine, theirs, now = Date.now()) {
   const by = new Map();
   for (const x of [...(mine || []), ...(theirs || [])]) {
-    if (!x || !x.site || !(x.password || x.gone)) continue;
+    if (!isLine(x)) continue;
     const was = by.get(keyOf(x));
     if (!was || stampOf(x) > stampOf(was)) by.set(keyOf(x), x);
   }
@@ -88,12 +94,13 @@ function makeStore({ file, safe, older, now = () => Date.now() }) {
       if (!fs.existsSync(file())) return [];
       const raw = fs.readFileSync(file());
       const list = JSON.parse(safe.decryptString(raw));
-      return Array.isArray(list) ? list.filter((x) => x && x.site && (x.password || x.gone)) : [];
+      return Array.isArray(list) ? list.filter(isLine) : [];
     } catch {
       return [];
     }
   };
-  const read = () => readAll().filter((x) => x.password && !x.gone);
+  const read = () => readAll().filter((x) => x.site && x.password && !x.gone);
+  const cardLines = () => readAll().filter((x) => x.card && x.number && !x.gone);
   const write = (list, { quiet = false } = {}) => {
     if (!safe.isEncryptionAvailable()) throw new Error('Windows can’t protect saved passwords on this PC right now, so Kea won’t save one.');
     fs.mkdirSync(path.dirname(file()), { recursive: true });
@@ -189,6 +196,33 @@ function makeStore({ file, safe, older, now = () => Date.now() }) {
       if (added) write(all);
       return { added, kept, skipped };
     },
+    /**
+     * The person's payment cards (cards.cjs). The window and an AI get the brand and the last four digits only;
+     * `secret` is for the main process, to fill a checkout the person approved (checkout.cjs).
+     */
+    cards: {
+      list: () => cardLines().map((x) => cards.view(x, now())),
+      /** Save a new card, or change one (`id`; a box left empty keeps what it had). → the card as it may be shown. */
+      save(input, id = '') {
+        const all = readAll();
+        const was = id ? all.find((x) => x.card === id && !x.gone) : null;
+        if (id && !was) throw new Error('That card isn’t saved any more.');
+        const line = cards.clean(input, { was, now: now() });
+        // (The same number saved twice is one card.)
+        const twin = all.find((x) => x.card && !x.gone && x.number === line.number && x.card !== line.card);
+        if (twin) line.card = twin.card;
+        write([...all.filter((x) => x.card !== line.card && x.card !== (was && was.card)), line]);
+        return cards.view(line, now());
+      },
+      remove(id) {
+        const all = readAll();
+        if (!all.some((x) => x.card === id && !x.gone)) return false;
+        write(all.map((x) => (x.card === id && !x.gone ? { card: x.card, gone: iso() } : x)));
+        return true;
+      },
+      /** A whole card (main process only). null when it isn't saved. */
+      secret: (id) => cardLines().find((x) => x.card === id) || null
+    },
     /** Every line as it is kept, for the sync between the person's PCs (vaultSync.cjs; main process only). */
     snapshot: () => readAll(),
     /** Take in another PC's list. → whether anything here changed. Says nothing to the listeners (the sync is the caller). */
@@ -214,4 +248,4 @@ function main() {
   return store;
 }
 
-module.exports = { main, makeStore, cleanSite, matches, generate, merge };
+module.exports = { main, makeStore, cleanSite, matches, generate, merge, isLine };

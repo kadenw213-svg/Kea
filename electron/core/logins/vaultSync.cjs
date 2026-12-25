@@ -9,6 +9,8 @@
 //   keeps its own store and sends nothing.
 // - Two PCs agree by merging (vault.cjs merge): the line that changed last wins, a removal included. A write uses the
 //   file's version (If-Match), so two PCs writing at once never overwrite each other: the second merges and tries again.
+// - Payment cards (cards.cjs) are lines of the same list, so they travel sealed in the same file. A Kea from before
+//   cards leaves them out of what it writes; this one's next pass puts them back from its own store.
 // - It uses the file routes every Kea account server has had since KeaC 0.3, outside "kea/", so the file sync
 //   (account/hubsync.cjs) never touches it and no server change is needed.
 //
@@ -118,7 +120,8 @@ function createSync(o) {
       }
       o.store.mergeIn(theirs);
       const all = o.store.snapshot();
-      const flat = (l) => JSON.stringify(l.map((x) => [x.site, String(x.username || '').toLowerCase(), x.gone || x.updated || x.saved || '']).sort());
+      // (A card is told apart by its own id: it has no site.)
+      const flat = (l) => JSON.stringify(l.map((x) => [x.card ? `card:${x.card}` : x.site, String(x.username || '').toLowerCase(), x.gone || x.updated || x.saved || '']).sort());
       if (remote && flat(all) === flat(theirs)) return (last = { state: 'on', at: Date.now(), error: '' });
       try {
         // (The salt is the file's own, so every PC with the code makes the same key.)

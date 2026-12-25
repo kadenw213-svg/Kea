@@ -68,6 +68,121 @@
   let n = 1;
   const num = () => String(n++).padStart(2, '0');
 
+  // ---------- Paying, after the person approved it (scripts/walk.cjs --pay; docs/contracts/stage15.md, section 10) ----------
+  // (The stand-in checkout on this PC, the stand-in engine and a card network's test number: no AI, no real site,
+  // no real card, nothing charged.)
+  if (cfg.pay) {
+    const pn = num();
+    const asked = new Map();
+    let askN = 0;
+    window.__walkPage = (id, r) => asked.get(id)?.(r);
+    const main = (o) =>
+      new Promise((res) => {
+        const id = `pay${++askN}`;
+        asked.set(id, res);
+        console.debug(`[walk:page] ${JSON.stringify({ id, ...o })}`);
+        setTimeout(() => res({ ok: false, error: 'the main process did not answer' }), 20000);
+      });
+    /** Type into a box the way a person's typing reaches React. */
+    const typeIn = (el, text) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, text);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    // (What Kea bought, by its own purchase log; scripts/walk.cjs checks what the stand-in shop took at the end.)
+    const bought = async () => (await window.api.pay.history()).value;
+    const cardIn = (root) => root && [...root.querySelectorAll('[data-testid="purchase-card"]')].pop();
+    // A card, added in Settings → AI & tools → AI → Kea browser → Advanced.
+    await step(`${pn}-pay-add-card`, async () => {
+      need(tid('account-menu'), 'the account menu').click();
+      need(await waitFor(() => tid('menu-settings'), 3000), 'Settings in the account menu').click();
+      need(await waitFor(() => qa('.snav-item').find((b) => b.textContent.trim() === 'AI & tools'), 8000), 'the AI & tools category').click();
+      const page = await waitFor(() => qa('.stab').find((b) => b.textContent.trim() === 'AI'), 3000);
+      if (page) page.click();
+      need(await waitFor(() => tid('kea-browser-panel'), 8000), 'the Kea browser panel').open = true;
+      need(await waitFor(() => tid('kea-browser-advanced'), 3000), 'its Advanced part').open = true;
+      need(await waitFor(() => tid('kea-card-add'), 3000), 'Add a card').click();
+      need(await waitFor(() => tid('card-form'), 3000), 'the card form');
+      for (const [k, v] of Object.entries({ number: '4242 4242 4242 4242', exp: '12/30', name: 'Sam Rivera', line1: '1 Test Street', city: 'Testville', region: 'CA', postal: '90210', country: 'United States' })) typeIn(need(tid(`card-${k}`), `the ${k} box`), v);
+      tid('card-form').scrollIntoView({ block: 'center' });
+    }, 700);
+    await step(`${pn}-pay-card-saved`, async () => {
+      need(tid('card-save'), 'Save card').click();
+      const row = need(await waitFor(() => tid('kea-card'), 8000), 'the saved card in the list');
+      if (!/Visa ending 4242/.test(row.textContent)) throw new Error(`the list shows “${row.textContent}”`);
+      if (/4242 ?4242|12\/30|Sam Rivera|Test Street/.test(q('.dialog')?.textContent || '')) throw new Error('Settings shows more of the card than its brand and last four digits');
+      row.scrollIntoView({ block: 'center' });
+    }, 700);
+    await esc();
+    // The approval card, in the chat that asked.
+    need(tid('new-chat'), 'New chat').click();
+    await sleep(500);
+    const chat = tabs().activeId;
+    const chatEl = () => tid('chat') || document.body;
+    await step(`${pn}-pay-approval-card`, async () => {
+      void window.__keaAssistant.ask(chat, `SCENARIO:buy OPEN:${cfg.pay}/site/brightwave/checkout ITEM:Brightwave-Pro Get me Brightwave Pro.`);
+      const card = need(await waitFor(() => cardIn(chatEl()), 60000), 'the approval card in the chat');
+      need(await waitFor(() => tid('purchase-cvc'), 8000), 'the security code box (this card doesn’t keep its code)');
+      const text = card.textContent;
+      for (const re of [/Brightwave Pro/, /\$22\.00/, /a month/, /to 127\.0\.0\.1/, /Visa ending 4242/]) if (!re.test(text)) throw new Error(`the approval card says “${text}”: no ${re}`);
+      if (/4242 ?4242|Sam Rivera/.test(text)) throw new Error('the approval card shows more of the card than its brand and last four digits');
+    }, 700);
+    // "Add a card", from the approval card itself.
+    await step(`${pn}-pay-approval-add-card`, async () => {
+      need(tid('purchase-add-card'), 'Add a card on the approval card').click();
+      need(await waitFor(() => cardIn(chatEl())?.querySelector('[data-testid="card-form"]'), 3000), 'the card form on the approval card');
+      if (!tid('purchase-approve').disabled) throw new Error('Approve can be pressed while a card is being added');
+    }, 500);
+    need(qa('[data-testid="card-form"] button').find((b) => b.textContent.trim() === 'Cancel'), 'Cancel on the card form').click();
+    await sleep(300);
+    // Typed in the chat, said out loud, a script's click, a script's own call: none of them approves.
+    await step(`${pn}-pay-not-approved-by-words`, async () => {
+      typeIn(need(tid('purchase-cvc'), 'the security code box'), '737');
+      await sleep(200);
+      const id = (await window.api.pay.list()).value[0]?.id;
+      need(id, 'the purchase waiting');
+      need(tid('purchase-approve'), 'Approve').click();
+      await sleep(600);
+      const direct = await window.api.pay.decide(id, { approve: true, card: (await window.api.keaBrowser('cards')).value[0].id, cvc: '737' });
+      if (direct.ok || !direct.notUser) throw new Error(`an Approve with no click of the person’s was taken: ${JSON.stringify(direct)}`);
+      if ((await bought()).length) throw new Error('something was paid before the person approved');
+      if (cardIn(chatEl())?.getAttribute('data-state') !== 'waiting') throw new Error('the card stopped waiting');
+    }, 500);
+    // The person's own click on Approve: paid once.
+    await step(`${pn}-pay-approved`, async () => {
+      const r = await main({ press: '[data-testid="purchase-approve"]' });
+      need(r?.ok, `a real click on Approve (${r?.error || ''})`);
+      need(await waitFor(() => cardIn(chatEl())?.getAttribute('data-state') === 'paid', 30000), `the card saying it was bought (it says: ${cardIn(chatEl())?.textContent})`);
+      need(await waitFor(() => !window.__keaAssistant.chatOf(chat).busy, 60000), 'the chat’s answer');
+      const said = JSON.stringify(window.__keaAssistant.chatOf(chat).items);
+      if (/4242424242424242|"737"|12\/30/.test(said)) throw new Error('the chat holds the card');
+      const hist = await bought();
+      if (hist.length !== 1 || hist[0].card !== 'Visa ending 4242' || hist[0].amount !== '$22.00' || hist[0].every !== 'month' || !/their own press on Approve/.test(hist[0].approvedBy)) throw new Error(`the purchase log has ${JSON.stringify(hist)}`);
+    }, 900);
+    // A background job can only queue: its purchase waits under "Waiting for you", in Alerts.
+    await step(`${pn}-pay-queued-by-a-job`, async () => {
+      const j = await window.api.jobs.start({ goal: `SCENARIO:buy OPEN:${cfg.pay}/site/brightwave/checkout ITEM:Brightwave-Pro-for-the-team Renew the plan.`, title: 'Renew the plan', engine: cfg.engine || 'codex', plan: 'none' }, 'walk-pay');
+      if (j && j.ok === false) throw new Error(`the job: ${j.error}`);
+      need(tid('place-alerts'), 'Alerts').click();
+      const card = need(await waitFor(() => cardIn(tid('needs-purchases')), 90000), 'the queued purchase under Purchases to approve');
+      if (!/Brightwave Pro for the team/.test(card.textContent) || !/Asked for by/.test(card.textContent)) throw new Error(`the queued card says “${card.textContent}”`);
+      if ((await bought()).length !== 1) throw new Error('the job paid');
+      card.scrollIntoView({ block: 'center' });
+    }, 900);
+    await step(`${pn}-pay-queued-declined`, async () => {
+      need(cardIn(tid('needs-purchases'))?.querySelector('[data-testid="purchase-decline"]'), 'Don’t').click();
+      need(await waitFor(() => !tid('needs-purchases'), 15000), 'the queued purchase gone after Don’t');
+      if ((await bought()).length !== 1) throw new Error('Don’t paid');
+    }, 700);
+    need(tid('new-chat'), 'New chat').click();
+    await sleep(300);
+    if (cfg.payOnly) {
+      const out = { shots: done.length, failed, goTimes: {} };
+      console.debug(`[walk:done] ${JSON.stringify(out)}`);
+      await sleep(300);
+      return out;
+    }
+  }
+
   if (cfg.realClaude) {
     // One small real check (scripts/walk.cjs --real-claude): a document, its chat, one message, the changed document.
     const f = cfg.files.find((x) => x.sidebar);

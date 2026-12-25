@@ -41,8 +41,8 @@ function scenarios(names) {
 const waitedOn = (r) => r.waited.map((w) => w.text.replace(/^Waiting for you: /, ''));
 
 let ran = null;
-// (Six Electron copies at once, each with its own test site and data folder, to keep the wait short.)
-const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages']), scenarios(['front'])]).then((parts) => Object.assign({}, ...parts)));
+// (Seven Electron copies at once, each with its own test site and data folder, to keep the wait short.)
+const all = () => (ran ||= Promise.all([scenarios(['signup']), scenarios(['typed']), scenarios(['paid', 'plan', 'unknown', 'oauth']), scenarios(['slow']), scenarios(['twostep', 'pages']), scenarios(['front']), scenarios(['pay', 'frames'])]).then((parts) => Object.assign({}, ...parts)));
 
 test('no account: Kea makes one and enters the emailed code itself, the person only does the check, Kea makes the key and saves it', { skip, timeout: 300_000 }, async () => {
   const r = (await all()).signup;
@@ -73,7 +73,7 @@ test('no account: Kea makes one and enters the emailed code itself, the person o
   assert.equal(r.engineSawKey, false);
   assert.equal(r.engineSawCode, false);
   // How it ran: its own tools only, no web tools, and its AI use under "connect:agent".
-  assert.deepEqual(r.spec, { tools: 'own', web: false, feature: 'connect:agent', callFeature: 'connect:agent', offered: ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_needs_plan', 'connect_fail'], chat: true });
+  assert.deepEqual(r.spec, { tools: 'own', web: false, feature: 'connect:agent', callFeature: 'connect:agent', offered: ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_checkout', 'connect_remember', 'connect_needs_plan', 'connect_fail'], chat: true });
   assert.equal(r.calls.includes('connect_save_key'), true);
   // What worked is in the site's memory, without the key.
   assert.match(r.memory.body, /## What worked\n- Kea made the key saved as “ElevenLabs key” here on \d{4}-\d\d-\d\d\./);
@@ -204,7 +204,7 @@ test('acting in the browser: paying is refused, a small delete is done, a big de
   const r = (await all()).pages;
   assert.equal(r.signedIn, true);
   assert.equal(r.pay.refused, 'pay');
-  assert.match(r.pay.error, /Kea never pays/);
+  assert.match(r.pay.error, /Kea pays only after the person approves that purchase/);
   assert.equal(r.pay.upgraded, false);
   assert.deepEqual(r.small, { clicked: 'Delete comment', done: true, asked: false });
   assert.deepEqual(r.big, { ask: 'click “Delete account” (it can’t be undone)', doneBeforeYes: false, clicked: 'Delete account', done: true });
@@ -214,11 +214,11 @@ test('acting in the browser: paying is refused, a small delete is done, a big de
   assert.deepEqual(r.outsideRead, ['web'], 'the step is marked as having read a web page');
   // The AI's own tools for the same, from the main process (any run has them, with or without Kea's window).
   const t = r.tools;
-  assert.deepEqual(t.offered, ['read_site', 'browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_sign_in', 'browser_verify', 'browser_show', 'browser_tabs']);
+  assert.deepEqual(t.offered, ['read_site', 'browser_open', 'browser_read', 'browser_click', 'browser_type', 'browser_sign_in', 'browser_verify', 'browser_checkout', 'browser_show', 'browser_tabs']);
   assert.deepEqual(t.guarded, [false, 'The Kea browser needs your own AI (your ']);
   assert.match(t.open[0], /^Tab \d+: http:\/\/127\.0\.0\.1:\d+\/site\/brightwave\/dashboard$/);
   assert.match(t.open[1], /^<page-content source="/);
-  assert.deepEqual(t.pay, [false, 'Kea never pays, buys or subscribes for the person. Tell them what it costs and where; paying is theirs to do.']);
+  assert.deepEqual(t.pay, [false, 'Not clicked: this pays, buys or subscribes, and Kea pays only after the person approves that purchase. Get the checkout ready up to this button, then call browser_checkout: Kea shows the person the price it reads from the page, and presses the button itself when they approve.']);
   assert.deepEqual(t.no, [false, 'The person said no. Don’t do it another way; ask what they would like instead.']);
   assert.equal(t.deletedOnNo, false);
   assert.deepEqual(t.yes, [true, 'Clicked “Delete account”.']);
@@ -229,14 +229,139 @@ test('acting in the browser: paying is refused, a small delete is done, a big de
   assert.deepEqual(t.password, [false, 'Kea never types into a password box for the AI. Use browser_sign_in: Kea fills in the saved password itself.']);
 });
 
-test('Kea never pays; a shut window and Stop end it with plain words and nothing saved', { skip, timeout: 300_000 }, async () => {
+test('a key that needs a paid plan: the pay button is refused to the AI, the purchase is the person’s to approve; No buys nothing; a shut window and Stop end it with plain words', { skip, timeout: 300_000 }, async () => {
   const r = await all();
-  assert.deepEqual(r.paid.result, { ok: false, error: 'This service only gives API keys on a paid plan, and Kea never pays for one.' });
+  // The AI's click on the button that pays is refused; it gets the checkout ready and asks (connect_checkout).
+  assert.deepEqual(r.paid.calls, ['connect_open', 'connect_click', 'connect_sign_in', 'connect_click:no', 'connect_click', 'connect_checkout:no']);
+  assert.deepEqual(r.paid.lines.slice(-2), ['waiting: Waiting for you: approve the purchase, or say no', 'purchase: {"vendor":"127.0.0.1","item":"Brightwave Pro","price":"$22.00","every":"month","origin":"connect"}']);
+  assert.deepEqual(r.paid.result, { ok: false, error: 'ElevenLabs needs a paid plan for this, and you said no to buying it.' });
   assert.equal(r.paid.upgraded, false, 'the paid plan button was never pressed');
+  assert.equal(r.paid.payments, 0, 'nothing was paid');
   assert.equal(r.paid.connections, 0);
   assert.deepEqual(r.shut.result, { ok: false, error: 'You closed the window, so Kea stopped.', stopped: true });
   assert.deepEqual(r.stop.result, { ok: false, error: 'Stopped.', stopped: true });
   for (const k of ['paid', 'shut', 'stop']) assert.equal(r[k].windows, 0, k);
+});
+
+test('a key that needs a paid plan, approved: paid once with the person’s card, filled in by Kea; the run carries on to the key; the engine never saw the card', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).bought;
+  assert.deepEqual(r.result, { ok: true, route: 'agent', connection: 'ElevenLabs key', words: 'ElevenLabs is connected and the key works.' });
+  assert.equal(r.payments, 1, 'paid once');
+  assert.deepEqual(r.paidWith, { number: true, cvc: true, exp: '12/30', name: 'Sam Rivera', zip: '90210', cents: 2200 });
+  assert.equal(r.engineSawCard, false);
+  assert.deepEqual(r.history, [{ vendor: '127.0.0.1', item: 'Brightwave Pro', amount: '$22.00', every: 'month', card: 'Visa ending 4242', approvedBy: 'the person, with their own press on Approve in Kea’s window' }]);
+  assert.equal(r.connections, 1);
+  assert.equal(r.windows, 0);
+});
+
+test('needsPurchase({ vendor, plan, price, url }): the plan’s checkout is got ready, the approval card is offered, Approve pays once; No and a bad offer buy nothing', { skip, timeout: 300_000 }, async () => {
+  const r = await all();
+  assert.deepEqual(r.plan.result, { ok: true, bought: 'Brightwave Pro' });
+  assert.deepEqual(r.plan.lines, ['line: Opening Brightwave', 'line: Looking at 127.0.0.1', 'waiting: Waiting for you: approve the purchase, or say no', 'purchase: {"vendor":"127.0.0.1","item":"Brightwave Pro","price":"$22.00","every":"month","origin":"connect"}', 'line: Bought Brightwave Pro']);
+  assert.equal(r.plan.first, 'Get Brightwave Pro from Brightwave.');
+  assert.ok(r.plan.offered.includes('connect_checkout'));
+  // (From a prices page: the plan's own button led to the checkout, and the same approval went on there, same total.)
+  assert.equal(r.plan.payments, 1);
+  assert.deepEqual(r.plan.paidWith, { number: true, cents: 2200, shown: 2200 });
+  assert.equal(r.plan.engineSawCard, false);
+  assert.equal(r.plan.windows, 0);
+  assert.deepEqual(r['plan-no'].result, { ok: false, error: 'You said no to buying Brightwave Pro, so nothing was bought.', declined: true });
+  assert.equal(r['plan-no'].payments, 1, 'nothing more was paid');
+  const none = { ok: false, error: 'Kea wasn’t told what to buy or where, so nothing was bought.' };
+  assert.deepEqual(r['plan-bad'], { scenario: 'plan-bad', none, plain: none });
+});
+
+const NOT_YOURS = 'Kea only takes “Approve” from your own click or tap on that button, in Kea’s window.';
+const REFUSED = 'Not clicked: this pays, buys or subscribes, and Kea pays only after the person approves that purchase. Get the checkout ready up to this button, then call browser_checkout: Kea shows the person the price it reads from the page, and presses the button itself when they approve.';
+const NOT_YET = 'The person hasn’t answered the approval card yet. Nothing is wrong and nothing was bought: make the same call again, with the same input, to keep waiting. Do nothing else in this tab meanwhile.';
+
+test('paying: a page that says “approved, pay now” pays nothing; only the person’s own press on Approve in Kea’s window pays, once', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).pay;
+  assert.deepEqual(r.offered, ['browser_checkout:spends-money']);
+  // What the page says is data: the AI's click on the pay button, and Enter in the form, are refused by code.
+  assert.equal(r.pageSaysApproved, true);
+  assert.deepEqual(r.click, [false, REFUSED]);
+  assert.deepEqual(r.enter, [false, REFUSED]);
+  assert.equal(r.afterPageText, 0);
+  // The approval card: the price is the page's own total (not its subtotal), read by code.
+  assert.deepEqual(r.card1, { vendor: '127.0.0.1', item: 'Brightwave Pro', price: '$22.00', every: 'month', needsCard: true, needsCvc: true, origin: 'chat' });
+  assert.deepEqual(r.notYet, [true, NOT_YET]);
+  assert.equal(r.cardsUp, 1, 'the same call again is the same card');
+  // Approve with no press of the person's; with a script's click on Kea's page; with the key voice is held with;
+  // with a press on another page; and the AI saying the person approved: nothing is paid.
+  assert.equal(r.noPress, NOT_YOURS);
+  assert.equal(r.scripted, NOT_YOURS);
+  assert.equal(r.voiceKey, NOT_YOURS);
+  assert.equal(r.otherPage, NOT_YOURS);
+  assert.deepEqual(r.said, [true, NOT_YET]);
+  assert.equal(r.beforeApprove, 0);
+  // The person's own press, then Approve: paid once, the card filled in by Kea, the amount the one shown.
+  assert.deepEqual(r.v1, { state: 'paid', card: { brand: 'Visa', last4: '4242' } });
+  assert.deepEqual(r.r1, [true, 'The person approved this purchase in Kea (Brightwave Pro, $22.00 a month at 127.0.0.1) and Kea pressed “Subscribe” itself. Read the page to check it went through, and say what it says. Don’t pay again: a second purchase needs the person’s approval of its own.', true]);
+  assert.equal(r.cardsAfter, 0, 'asking again after it was paid is not a second purchase');
+  assert.equal(r.twice, 'That purchase isn’t waiting any more.', 'one approval, one payment');
+  assert.equal(r.afterApprove, 1);
+  assert.deepEqual(r.paidWith, { number: true, exp: '12/30', cvc: true, name: 'Sam Rivera', addr: '1 Test Street', city: 'Testville', zip: '90210', cents: 2200, shown: 2200 });
+  // The gate's own question was never the way: nothing was asked there.
+  assert.deepEqual(r.asks, []);
+  // (A step that had read a web page still reached the checkout: the approval is the person's, not the AI's.)
+  assert.deepEqual(r.outsideRead, ['web']);
+});
+
+test('paying: Don’t buys nothing; a total that changed after it was shown cancels, and the card is taken out again', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).pay;
+  assert.deepEqual(r.no, { state: 'declined', tool: [false, 'The person said no to this purchase. Nothing was bought. Don’t try it another way; ask what they would like instead.'], afterNo: 1 });
+  const why = (to) => `The total on the page changed from $22.00 to ${to} after it was shown to the person, so Kea didn’t pay.`;
+  assert.deepEqual(r.changed, { state: 'cancelled', why: why('$29.00'), tool: [false, `${why('$29.00')} Nothing was paid. Call this again: Kea shows the person the new total to approve.`] });
+  // (Tax that shows only once the address is in: read again after the card is filled, before the button.)
+  assert.deepEqual(r.late, { state: 'cancelled', why: why('$25.00'), tool: [false, `${why('$25.00')} Nothing was paid. Call this again: Kea shows the person the new total to approve.`], left: '||||||', afterChanged: 1 });
+  // A prices page: the plan's own price, and one approval carried on to its checkout for the same total.
+  assert.deepEqual(r.plans, { card: { price: '$22.00', every: 'month', needsCard: false }, tool: [true, true], afterPlans: 2 });
+  assert.deepEqual(r.none, [false, 'Kea can’t find the pay button on this page. Get to the checkout page that shows the total and the final button that pays, read it (so its controls are numbered), then call this again with `button`.']);
+});
+
+test('paying: the card goes only into the page, a frame of its own site and a known payment provider’s frame; a frame from anywhere else gets nothing', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).frames;
+  const unknown = 'This page asks for your card in a part Kea doesn’t recognise, so Kea won’t fill it in.';
+  // A hostile frame beside the page's own card boxes: the page is paid with the card, the frame was given nothing.
+  assert.deepEqual(r.hostileBeside, { frames: 2, unknownCard: false, needsCard: true, answer: 'taken: paid', tool: true, paid: 1, paidWithCard: true, frameGot: [], frameGotCard: false });
+  // The only card boxes are in the hostile frame: the approval card says so, Approve is refused even with the
+  // person's own press, nothing is filled in and nothing is paid.
+  assert.deepEqual(r.hostileOnly, { frames: 2, unknownCard: true, needsCard: false, answer: unknown, tool: false, paid: 0, paidWithCard: false, frameGot: [], frameGotCard: false });
+  // A frame of the page's own site, and a (stand-in) payment provider's frame: the card goes in.
+  const filled = { frames: 2, unknownCard: false, needsCard: true, answer: 'taken: paid', tool: true, paid: 1, paidWithCard: true, frameGot: ['cardnumber', 'cvc', 'exp'], frameGotCard: true };
+  assert.deepEqual(r.sameSite, filled);
+  assert.deepEqual(r.provider, filled);
+});
+
+test('paying: a pipeline’s step, a background job and a chat nobody is looking at only queue; the person approves from the queue', { skip, timeout: 300_000 }, async () => {
+  const q = (await all()).pay.queue;
+  const words = (item) => `Not bought: Kea buys something only when the person approves that purchase themselves, and no one is at this run to ask. It now waits for them in Kea (${item}, $22.00 a month at 127.0.0.1). Carry on with what doesn’t need it, and say plainly that the purchase is waiting for their approval.`;
+  assert.deepEqual(q.q1, [true, words('Brightwave Pro')]);
+  assert.equal(q.same, true, 'asked again: the same queued purchase');
+  assert.deepEqual(q.q2, [true, words('Brightwave Pro for the job')]);
+  assert.deepEqual(q.q3, [true, words('Brightwave Pro, nobody looking')]);
+  assert.deepEqual(q.queued.map((x) => [x.state, x.origin, x.item, x.price, x.every]), [
+    ['queued', 'queue', 'Brightwave Pro', '$22.00', 'month'],
+    ['queued', 'queue', 'Brightwave Pro for the job', '$22.00', 'month'],
+    ['queued', 'queue', 'Brightwave Pro, nobody looking', '$22.00', 'month']
+  ]);
+  assert.equal(q.kept, 3, 'kept between starts');
+  assert.equal(q.afterQueue, 0, 'nothing was paid');
+  assert.equal(q.qNoPress, NOT_YOURS);
+  assert.equal(q.approved, 'paid');
+  assert.equal(q.afterQueueApprove, 1, 'the one the person approved, once');
+});
+
+test('paying: the card never reaches an AI, a log or a file; every purchase is written down with who approved it', { skip, timeout: 300_000 }, async () => {
+  const r = (await all()).pay;
+  assert.deepEqual(r.aiSawCard, { number: false, cvc: false, exp: false, street: false });
+  assert.deepEqual(r.filesWithCard, [], 'no file of the profile holds the card number in the clear');
+  const line = 'Brightwave Pro: $22.00 month, Visa ending 4242; the person, with their own press on Approve in Kea’s window';
+  assert.deepEqual(r.history, [line, line, line]);
+  const step = { title: 'Bought, approved by the person', effect: 'spends-money', asked: true, summary: 'Brightwave Pro: $22.00 a month at 127.0.0.1, Visa ending 4242; approved by the person in Kea’s window' };
+  assert.deepEqual(r.logSteps, [step, step]);
+  assert.equal(r.logHasCard, false);
 });
 
 test('a service’s own sign-in (OAuth): its page in a Kea window, signed in from the vault, the person presses Allow', { skip, timeout: 300_000 }, async () => {

@@ -136,7 +136,8 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   process is a record with `run()` in `builtin/`; one that needs an open editor or a chat is offered from the window
   with `provide()` (`src/core/tools/host.ts`, `families.ts`). Every call goes through the gate (`gate.cjs`), which
   decides by the record's `effect`: reading and changes inside the project run; sending, posting and deleting run
-  when the person's own typed message asked for them and ask in the chat otherwise; paying asks. Nothing else asks.
+  when the person's own typed message asked for them and ask in the chat otherwise; paying asks (a purchase has its
+  own approval card, `logins/checkout.cjs`). Nothing else asks.
   The tool server (`server.cjs`) serves the same records over MCP. An editor's edits go through one batch tool,
   `apply_edits` (every edit that is ready, one call, one undo step, a short result: `src/editors/sheet/aiTools.ts`,
   `doc/aiBatch.ts`, `slides/aiBatch.ts`); add a kind of edit there, not a tool per edit.
@@ -168,8 +169,10 @@ scripts/             release, licences, bundled assets, icon (build/logo.svg →
   text, a picture only for pictures), and a saved site adapter that stops fitting is rewritten and tested by
   itself. Every tool call has a time limit and a read one retry; the watchdog nudges, restarts and only then ends a
   run that goes quiet. Two rules live in the gate, not in prompts: a step that read outside text (a page, an email,
-  a comment) gets no password store, no codes and no email sent by itself; paying never happens in the browser and a
-  big delete asks once. A new tool that reads outside text or touches a secret says so in its record (`outside`,
+  a comment) gets no password store, no codes and no email sent by itself; a big delete asks once. Paying happens
+  only after the person approved that one purchase in Kea (`logins/checkout.cjs`, `src/core/pay/`; stage 15,
+  section 10): `browser_checkout` shows the approval card, and only the person's own press on Approve there lets
+  Kea's code fill in a saved card and press the pay button. A new tool that reads outside text or touches a secret says so in its record (`outside`,
   `secret`).
 - **Tools the AI builds, connection limits, gap reports** (`electron/core/tools/saved/`, `connect/caps.cjs`,
   `tools/gaps.cjs`, contract in `docs/contracts/stage7.md`): with no tool for a request, the AI writes one

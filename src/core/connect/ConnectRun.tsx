@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Check, ExternalLink, Loader2, Plug } from 'lucide-react';
 import { useSettings } from '../settings';
 import { useConnect, type ConnectInput, type ConnectResult } from './connectFlow';
+import { PurchaseCard } from '../pay/PurchaseCard';
 
 export function ConnectRun({ input, label, autoStart = false, onDone, byHand, again = false, onSwitch }: { input: ConnectInput; label: string; autoStart?: boolean; onDone?: (r: ConnectResult & { ok: true }) => void; byHand?: ReactNode; again?: boolean; onSwitch?: (engine: string) => void }) {
   const c = useConnect(input, onDone);
@@ -39,6 +40,8 @@ export function ConnectRun({ input, label, autoStart = false, onDone, byHand, ag
           </button>
         </span>
       )}
+      {/* (What is being connected needs a paid plan: the approval card. Kea buys it only on the person's Approve.) */}
+      {c.purchase && <PurchaseCard id={c.purchase} />}
       {busy && c.ask && (
         <form
           className="qc-row"

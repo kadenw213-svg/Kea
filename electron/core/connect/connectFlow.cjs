@@ -17,7 +17,12 @@
 // Before those: a connector a pack brought that says the request is its own (School's class site) is linked by the
 // pack, in the same run (route 'pack'). The core asks each connector; it names no pack.
 // Whatever the route, the caller gets short lines as it goes ({ type: 'line' | 'waiting' }) and one result:
-//   { ok: true, route, connection, words, mcp? }   or   { ok: false, error, stopped?, needs?, needsPurchase?, link? }
+//   { ok: true, route, connection, words, mcp? }   or   { ok: false, error, stopped?, needs?, link?, switchTo? }
+// A purchase a connection needs (owner, 2026-12-25; docs/contracts/stage15.md, section 10): a route, a pack's
+// connector or the install flow answers `needsPurchase: { vendor, plan, price, url }` ("Claude Code needs Claude
+// Pro"). `needsPurchase()` here gets that plan's checkout ready in a Kea window and shows the person the approval
+// card ({ type: 'purchase', id }, drawn by the caller: src/core/pay/PurchaseCard.tsx). It is bought only by their own
+// press on Approve; then the connecting carries on (`connect` runs the route once more).
 // The agentic run works on every engine, Kea's included AI too (owner, 2026-12-24).
 'use strict';
 const crypto = require('crypto');
@@ -239,11 +244,66 @@ const fakeSite = () => {
   return !packaged && /^http:\/\/127\.0\.0\.1:\d+$/.test(b) ? b : '';
 };
 
+/** A purchase offer made safe: plain words, and an https address to start at. null when it isn't one. */
+function cleanOffer(need) {
+  const n = need && typeof need === 'object' ? need : {};
+  const words = (s, max) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const url = words(n.url, 500);
+  const local = fakeSite() && url.startsWith(`${fakeSite()}/`);
+  if (!words(n.vendor, 60) || !words(n.plan, 80) || !(/^https:\/\//i.test(url) || local)) return null;
+  return { vendor: words(n.vendor, 60), plan: words(n.plan, 80), price: words(n.price, 40), url };
+}
+/**
+ * The receiving end of `needsPurchase({ vendor, plan, price, url })`: something the person asked Kea to connect
+ * needs a paid plan first. Kea gets that plan's checkout ready (the connecting run, with the chosen engine) and
+ * shows the approval card; only the person's own press on Approve buys it.
+ *   o.emit(event)   { type: 'line' | 'waiting', text } and { type: 'purchase', id } (the card to draw)
+ *   o.why           what it is for, in a few words ("for Claude Code")
+ *   o.onStop(fn)    hands back how to stop it
+ * → { ok: true, bought: plan } or { ok: false, error, declined?, stopped? }. Never throws.
+ */
+async function needsPurchase(need, o = {}) {
+  const offer = cleanOffer(need);
+  if (!offer) return { ok: false, error: 'Kea wasn’t told what to buy or where, so nothing was bought.' };
+  try {
+    let host = '';
+    try {
+      host = new URL(offer.url).hostname;
+    } catch {}
+    const run = D().agent.start({ service: { name: offer.vendor, kind: 'plan', plan: offer.plan, price: offer.price, start: offer.url, hosts: [host] }, why: o.why, emit: o.emit, ask: o.ask });
+    o.onStop && o.onStop(() => run.stop('Stopped.'));
+    const out = await run.done;
+    if (out.ok && out.paid) return { ok: true, bought: offer.plan };
+    return { ok: false, error: out.error || `Kea couldn’t get ${offer.plan}.`, ...(out.stopped ? { stopped: true } : {}), ...(/said no/.test(out.error || '') ? { declined: true } : {}) };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e).replace(/^Error: /, '') };
+  }
+}
+
 /**
  * Connect a service. `o`: { emit(event), ask(question) → Promise<string | null>, id? }.
- * Never throws: the result says what happened in plain words.
+ * Never throws: the result says what happened in plain words. When what is being connected needs a paid plan
+ * (`needsPurchase` in a route's answer), the plan is offered with the approval card, and once it is bought the
+ * route runs once more.
  */
 async function connect(input = {}, o = {}) {
+  const first = await connectOnce(input, o);
+  if (!first || !first.needsPurchase || o.bought) return first;
+  const state = { stop: () => {}, stopped: false };
+  const id = String(o.id || crypto.randomUUID());
+  running.set(`${id}:buy`, state);
+  try {
+    const got = await needsPurchase(first.needsPurchase, { emit: o.emit, ask: o.ask, why: first.why || input.why, onStop: (fn) => ((state.stop = fn), state.stopped && fn()) });
+    if (!got.ok) return { ok: false, error: got.error, ...(got.stopped || state.stopped ? { stopped: true } : {}) };
+  } finally {
+    running.delete(`${id}:buy`);
+  }
+  try {
+    o.emit && o.emit({ type: 'line', text: 'Carrying on' });
+  } catch {}
+  return connectOnce(input, { ...o, id, bought: true });
+}
+async function connectOnce(input = {}, o = {}) {
   const id = String(o.id || crypto.randomUUID());
   const emit = (ev) => {
     try {
@@ -290,6 +350,8 @@ async function connect(input = {}, o = {}) {
       const out = (await brought.connect(input, { emit, line, onStop: (fn) => ((state.stop = fn), state.stopped && fn()) })) || {};
       const label = out.label || brought.label || 'It';
       if (out.ok) return { ok: true, route: 'pack', connection: out.connection || label, words: out.words || `${label} is connected.` };
+      // (It needs a paid plan first: offered with the approval card, then this runs again.)
+      if (out.needsPurchase && !o.bought && cleanOffer(out.needsPurchase)) return { ok: false, error: out.error || `${label} needs ${cleanOffer(out.needsPurchase).plan}.`, needsPurchase: cleanOffer(out.needsPurchase), why: `for ${label}` };
       return { ok: false, error: out.error || `Kea couldn’t connect ${label}.`, ...(out.stopped || state.stopped ? { stopped: true } : {}) };
     }
     const c = (o.ctx || ctx)();
@@ -396,4 +458,4 @@ function register() {
   handleApp(ipcMain, 'connect:answer', (_e, id, askId, value) => answer(String(id || ''), String(askId || ''), value));
 }
 
-module.exports = { register, connect, stop, answer, plan, findService, siteOf, signInWindow, withSignIn, OWN_BROWSER, _test: { setDeps: (x) => (deps = x ? { ...defaults(), ...x } : null), running } };
+module.exports = { register, connect, needsPurchase, cleanOffer, stop, answer, plan, findService, siteOf, signInWindow, withSignIn, OWN_BROWSER, _test: { setDeps: (x) => (deps = x ? { ...defaults(), ...x } : null), running } };

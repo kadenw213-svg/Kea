@@ -1,5 +1,6 @@
 // What waits for the person, the same wherever alerts are shown (docs/contracts/stage11.md, section 9): a background
-// job with a question, and the outbox: everything Kea won't send without a yes. Each outbox item says who it goes to
+// job with a question, a purchase a pipeline or a job queued (its approval card: core/pay/PurchaseCard.tsx), and the
+// outbox: everything Kea won't send without a yes. Each outbox item says who it goes to
 // and shows the words (which can be changed while it waits), with Approve and Reject as real buttons: the main process
 // takes a yes only from a real click on this window (or the trusted phone), never from the AI or a script.
 // One that failed says why, with Retry. A queued post's time is a button that moves it, and a day with several posts
@@ -13,6 +14,8 @@ import { outbox, type OutboxItem } from '../../lib/api/brain';
 import { timeAgo } from '../../lib/util';
 import { showJob } from '../chat/jobLines';
 import { act as tell, OutboxSetup, platformName } from './OutboxSetup';
+import { usePay } from '../pay/store';
+import { PurchaseCard } from '../pay/PurchaseCard';
 import './shell.css';
 
 const said = (e: any) => toast(String(e?.message || e).replace(/^Error: /, ''), 'error');
@@ -20,7 +23,10 @@ const said = (e: any) => toast(String(e?.message || e).replace(/^Error: /, ''), 
 const OPEN = new Set<OutboxItem['status']>(['waiting', 'sending', 'approved', 'failed']);
 
 /** Jobs with a question and the outbox, read once and followed. `count`: how many need the person now. */
-export function useNeeds(): { waiting: Job[]; items: OutboxItem[]; count: number; read: () => void } {
+export function useNeeds(): { waiting: Job[]; items: OutboxItem[]; purchases: string[]; count: number; read: () => void } {
+  // (Purchases a pipeline or a background job queued: each waits for the person's own Approve. core/pay.)
+  const all = usePay((s) => s.byId);
+  const purchases = Object.values(all).filter((p) => p.origin === 'queue' && (p.state === 'queued' || p.state === 'paying')).sort((a, b) => a.at - b.at).map((p) => p.id);
   const [waiting, setWaiting] = useState<Job[]>([]);
   const [items, setItems] = useState<OutboxItem[]>([]);
   const [tick, setTick] = useState(0);
@@ -52,7 +58,7 @@ export function useNeeds(): { waiting: Job[]; items: OutboxItem[]; count: number
       offSocial?.();
     };
   }, []);
-  return { waiting, items, count: waiting.length + items.filter((i) => i.status === 'waiting' || i.status === 'failed').length, read: () => setTick((n) => n + 1) };
+  return { waiting, items, purchases, count: waiting.length + purchases.length + items.filter((i) => i.status === 'waiting' || i.status === 'failed').length, read: () => setTick((n) => n + 1) };
 }
 
 /** A post's day as the post queue names it (the PC's own date), and a time for a datetime-local box. */
@@ -178,8 +184,8 @@ function Item({ it, onChange }: { it: OutboxItem; onChange: () => void }) {
 /** "Waiting for you" (jobs with a question) and "Outbox". `needs`: from useNeeds(), when the page already has it. */
 export function NeedsYou({ needs }: { needs?: ReturnType<typeof useNeeds> }) {
   const own = useNeeds();
-  const { waiting, items, read } = needs || own;
-  if (!waiting.length && !items.length) return <OutboxSetup />;
+  const { waiting, items, purchases, read } = needs || own;
+  if (!waiting.length && !items.length && !purchases.length) return <OutboxSetup />;
   // Queued posts waiting, by the day they go out: a day with several gets one yes for all of them.
   const days = new Map<string, OutboxItem[]>();
   for (const it of items) {
@@ -209,6 +215,16 @@ export function NeedsYou({ needs }: { needs?: ReturnType<typeof useNeeds> }) {
                 <span className="agenda-title">{j.title}</span>
                 <span className="agenda-group">{j.question?.text || 'It has a question'}</span>
               </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {purchases.length > 0 && (
+        <section className="agenda-day" data-testid="needs-purchases">
+          <h2>Purchases to approve</h2>
+          <div className="agenda-rows">
+            {purchases.map((id) => (
+              <PurchaseCard key={id} id={id} />
             ))}
           </div>
         </section>

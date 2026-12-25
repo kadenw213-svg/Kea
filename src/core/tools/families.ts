@@ -15,6 +15,7 @@ import { askSentence } from './askWords';
 import { openPaths } from '../../lib/open';
 import { allowOpen } from '../../lib/aiGate';
 import { jobStatus, cancelJob } from '../../lib/jobs';
+import { startPay } from '../pay/store';
 
 const DOC_LIMIT = 400_000;
 
@@ -173,4 +174,6 @@ export function startTools() {
     tabs: listTabs,
     ask: askInChat
   });
+  // (Purchases the person approves: their cards go into the chats that asked. core/pay/store.ts.)
+  startPay();
 }

@@ -22,6 +22,11 @@
 //   --page             the chat works in the page in front of the person, on a stand-in engine (no AI) and a local
 //                      stand-in site: a class-site page in a window of the person's own (a link followed, a hand-in
 //                      that asks them first) and a sheet-like page in a Kea browser tab (its gaps filled in)
+//   --pay              paying after the person approved it (docs/contracts/stage15.md, section 10), on a stand-in
+//                      engine (no AI) and the local stand-in checkout (fake money, a test card number): a card added
+//                      in Settings, the approval card in the chat, a scripted Approve turned away, a real click on
+//                      Approve paying once, and a purchase a background job queued under "Waiting for you".
+//                      --pay-only: just that (a short walk)
 //   --engine <id>      the stand-in engine the walk's jobs, pipeline, --chat-edit and --page run on: codex (the default),
 //                      gemini-cli or antigravity. (Claude Code has no stand-in a running Kea can be pointed at, and
 //                      the API and Kea-account engines need a server: test/engines covers those.)
@@ -56,6 +61,7 @@ const opt = (name, fallback = '') => {
 };
 const ENGINE = opt('engine', 'codex');
 if (!['codex', 'gemini-cli', 'antigravity'].includes(ENGINE)) throw new Error('--engine is codex, gemini-cli or antigravity (the engines with a stand-in program).');
+const PAY = args.includes('--pay') || args.includes('--pay-only');
 const name = opt('name', 'walk').replace(/[^\w.-]+/g, '-');
 const out = opt('out') ? outPath(opt('out'), '--out') : keaBuild('walk', name);
 const work = keaBuild('walk', '_work', name);
@@ -122,7 +128,7 @@ const settings = {
   // (The walk stays on Kea's included AI, which nothing answers for: without this, Kea would move to an AI of the
   // person's own that is ready on this PC, and Claude Code has no stand-in here.)
   'ai.keepIncluded': true,
-  ...(args.includes('--chat-edit') || args.includes('--page') ? { 'ai.engine': ENGINE } : {}),
+  ...(args.includes('--chat-edit') || args.includes('--page') || PAY ? { 'ai.engine': ENGINE } : {}),
   ...(args.includes('--real-claude') ? { 'ai.engine': 'claude-code', 'ai.effort': 'low' } : {}),
   ...Object.fromEntries(opt('off').split(',').filter(Boolean).map((id) => [`packs.${id.trim()}.on`, false]))
 };
@@ -271,9 +277,9 @@ if (!study && opt('profile')) {
   } catch {}
 }
 // (--page: a local stand-in site with a class-site page and a sheet-like page, for the chat to work in. Never a real site.)
-const pageSite = args.includes('--page') ? require('../test/connect/fixtures/fakeService.cjs').start({}) : Promise.resolve(null);
+const pageSite = args.includes('--page') || PAY ? require('../test/connect/fixtures/fakeService.cjs').start({}) : Promise.resolve(null);
 pageSite.then((site) => {
-  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site ? site.base : '', chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
+  const cfg = { engine: ENGINE, study, postFolder: path.join(work, 'files'), page: site && args.includes('--page') ? site.base : '', pay: site && PAY ? site.base : '', payOnly: args.includes('--pay-only'), chatEdit: args.includes('--chat-edit'), realClaude: args.includes('--real-claude'), files, pipeline: walkPipeline ? walkPipeline.dir : '', schoolViews: ['school', 'add', 'scans', 'resources', 'messages', 'hub'] };
   const evalFile = path.join(work, 'eval.js');
   fs.writeFileSync(evalFile, `window.__walkCfg = ${JSON.stringify(cfg)};\n${fs.readFileSync(path.join(__dirname, 'walk', 'eval.js'), 'utf8')}`);
 
@@ -356,6 +362,13 @@ pageSite.then((site) => {
     } catch {}
     const shots = rec?.shots || [];
     const failed = [...(rec?.result?.failed || []), ...shots.filter((s) => s.error).map((s) => `${s.name}: no screenshot (${s.error})`)];
+    // (--pay: what the stand-in shop took. One payment, of the total that was shown, with the test card: the one the
+    // person's own click approved. The scripted Approve, the job's queued purchase and Don't paid nothing.)
+    if (PAY && rec?.finished) {
+      const paid = (site?.state?.payments || []).map((p) => `${p.cents} ${p.shown} ${p.number}`);
+      if (paid.length !== 1 || paid[0] !== '2200 2200 4242424242424242') failed.push(`--pay: the stand-in shop took ${paid.length} payment(s): ${JSON.stringify(paid.map((p) => p.replace(/\d{12}(\d{4})$/, '…$1')))}`);
+      else console.log('--pay: the stand-in shop took one payment, $22.00, after the click on Approve.');
+    }
     const problems = shots.reduce((n, s) => n + s.problems.length, 0);
     console.log(`\n${shots.length} screenshots in ${Math.round((Date.now() - started) / 1000)} s (Electron exit ${code}); ${problems} page warnings or errors (walk.json lists them per screenshot).`);
     if (opt('compare')) compare(path.resolve(opt('compare')), shots);
