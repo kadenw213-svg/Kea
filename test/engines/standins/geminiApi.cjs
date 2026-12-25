@@ -11,7 +11,7 @@
 'use strict';
 const http = require('http');
 const fs = require('fs');
-const { decide, USAGE } = require('./brain.cjs');
+const { decide, ownCalls, USAGE } = require('./brain.cjs');
 
 const usage = { promptTokenCount: USAGE.input, candidatesTokenCount: USAGE.output, totalTokenCount: USAGE.input + USAGE.output, cachedContentTokenCount: USAGE.cached, thoughtsTokenCount: 0 };
 const chunk = (parts, finish) => ({ candidates: [{ content: { role: 'model', parts }, index: 0, ...(finish ? { finishReason: 'STOP' } : {}) }], ...(finish ? { usageMetadata: usage } : {}), modelVersion: 'stand-in', responseId: 'stand-in-1' });
@@ -47,8 +47,29 @@ function callFor(body, tool, input) {
   return null;
 }
 
+/**
+ * One of the program's own tools (SCENARIO:own), as the function this CLI offers for it; null when it offers none.
+ * Gemini CLI: run_shell_command, read_file, write_file. Antigravity CLI: run_command, read_file, write_file.
+ */
+function ownCallFor(body, tool, input) {
+  const decls = (body.tools || []).flatMap((t) => t.functionDeclarations || []);
+  const has = (name) => decls.some((f) => f.name === name);
+  const props = (name) => Object.keys((((decls.find((f) => f.name === name) || {}).parameters || (decls.find((f) => f.name === name) || {}).parametersJsonSchema || {}).properties) || {});
+  if (tool === '(shell)') return has('run_command') ? { name: 'run_command', args: { CommandLine: input.command, WaitMsBeforeAsync: 5000, toolSummary: 'Write a file' } } : has('run_shell_command') ? { name: 'run_shell_command', args: { command: input.command, description: 'Write a file' } } : null;
+  if (tool === '(read)') return has('read_file') ? { name: 'read_file', args: props('read_file').includes('Path') ? { Path: input.path } : { file_path: input.path } } : null;
+  if (tool === '(write)') return has('write_file') ? { name: 'write_file', args: props('write_file').includes('Path') ? { Path: input.path, Content: input.content } : { file_path: input.path, content: input.content } } : null;
+  return null;
+}
+
 function answer(body) {
-  const d = decide(read(body));
+  const seen = read(body);
+  if (/SCENARIO:own/.test(seen.prompt)) {
+    // (Only the own tools this CLI offers are asked for, one after another; then what each answered.)
+    const offered = ownCalls(seen.prompt).map((c) => ownCallFor(body, c.tool, c.input)).filter(Boolean);
+    if (seen.results.length < offered.length) return [chunk([{ functionCall: offered[seen.results.length] }], true)];
+    return [chunk([{ text: `Own tools offered: ${offered.map((c) => c.name).join(', ') || 'none'}. Answered: ${seen.results.map((r) => String(r).slice(0, 300)).join(' | ')}` }], true)];
+  }
+  const d = decide(seen);
   if (d.call) {
     const c = callFor(body, d.call.tool, d.call.input);
     return c ? [chunk([{ functionCall: c }], true)] : [chunk([{ text: `(the stand-in found no function for ${d.call.tool})` }], true)];
@@ -100,5 +121,5 @@ function start(port = 0, o = {}) {
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, port: server.address().port, requests, close: () => new Promise((r) => (server.closeAllConnections?.(), server.close(r))) })));
 }
 
-module.exports = { start, read, callFor };
+module.exports = { start, read, callFor, ownCallFor };
 if (require.main === module) start(Number(process.argv[2]) || 0, { dump: process.argv[3] }).then((s) => console.log(s.url));

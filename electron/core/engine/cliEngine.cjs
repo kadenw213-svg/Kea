@@ -169,16 +169,31 @@ function runFolder(engine, chat) {
   return dir;
 }
 
-/** A long system prompt as a file (named by its content), for an engine that reads it from one. */
-function systemFile(text) {
+/**
+ * A new, empty folder for one call that has no tools (Gemini CLI, Antigravity CLI), in the PC's temporary folder:
+ * outside Kea's profile, the person's projects and every other chat's run folder, so a program that reads the folder
+ * it starts in finds nothing there. → { dir, remove() }: remove() when the call has ended.
+ */
+function scratchFolder(engine) {
+  const base = path.join(os.tmpdir(), 'kea-engine-scratch');
+  fs.mkdirSync(base, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(base, `${String(engine)}-`));
+  // (The program can hold its folder for a moment after it ends: tried again, never waited for.)
+  return { dir, remove: () => fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }, () => {}) };
+}
+
+/** A text Kea gives an engine as a file (named by its content): a long system prompt, a policy. */
+function contentFile(text, ext = '.md') {
   const dir = path.join(os.tmpdir(), 'kea-engine-system');
-  const file = path.join(dir, `${crypto.createHash('sha256').update(String(text || '')).digest('hex').slice(0, 24)}.md`);
+  const file = path.join(dir, `${crypto.createHash('sha256').update(String(text || '')).digest('hex').slice(0, 24)}${ext}`);
   if (!exists(file)) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(file, String(text || ''));
   }
   return file;
 }
+/** A long system prompt as a file, for an engine that reads it from one. */
+const systemFile = (text) => contentFile(text, '.md');
 
 /** Write a file of Kea's own only when it differs (a run folder's settings are the same from run to run). */
 function writeIfChanged(file, text) {
@@ -258,4 +273,4 @@ const runFolderNote = (cwd) =>
   `\n\nThe folder you start in holds only Kea’s set-up for this chat. Nothing of the person’s is in it: don’t list, search or read it. ${cwd ? `The person’s files for this chat are in ${cwd}: use your own file tools there. The file open beside the chat is read and changed` : 'The person’s documents and files are read and changed'} with Kea’s tools (the kea tools: find_tools says which, use_tool runs one).`;
 
 module.exports = {
-  runFolderNote, log, standIn, nodeRunner, createRuns, lines, end, exited, messageOf, runFolder, systemFile, writeIfChanged, recordRun, dayCount, errorKind, short, exists };
+  runFolderNote, log, standIn, nodeRunner, createRuns, lines, end, exited, messageOf, runFolder, scratchFolder, contentFile, systemFile, writeIfChanged, recordRun, dayCount, errorKind, short, exists };

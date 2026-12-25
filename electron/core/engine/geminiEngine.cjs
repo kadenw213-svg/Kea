@@ -9,6 +9,14 @@
 // one, is added with --include-directories. Gemini CLI has no tool search: it gets the lean list. With the server
 // trusted, every call of Kea's tools reaches Kea without a question from the CLI: Kea's gate is the only gate for
 // them. The CLI's own file edits (only in a chat with a folder) don't pass the gate, and it can't ask through Kea.
+//
+// Gemini CLI has tools of its own (file reading and searching, web search, sub-agents; a shell and file writing when
+// the person's settings allow them). Each run is given a policy of Kea's (runPolicy, `--policy` and `--admin-policy`:
+// for the run only) that denies every tool but the ones the run is meant to have, and a denied tool isn't shown to
+// the model at all:
+// - a call with no tools (a pack's single calls: a lesson, a guide; their text can come from a class site) has none,
+//   and runs in a new, empty folder in the PC's temporary folder, removed after it;
+// - a chat has Kea's tools only; in a chat with a folder, also Gemini CLI's own file reading and editing there.
 // The window is sent the same normalised events as for every engine (adapter.cjs; docs/contracts/stage2.md section 6).
 'use strict';
 const { app } = require('electron');
@@ -44,15 +52,35 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * The command line for one turn (pure, for tests). `session`: the id a new conversation gets (Kea chooses it, so it
  * is known before the first event). In a chat with a folder the CLI may edit files there (auto_edit: no shell).
  */
-function geminiArgs(spec, { cwd = '', session = '' } = {}) {
-  const a = ['-p', '', '-o', 'stream-json', '--allowed-mcp-server-names', 'kea', '--approval-mode', cwd ? 'auto_edit' : 'default'];
-  if (cwd) a.push('--include-directories', cwd);
+function geminiArgs(spec, { cwd = '', session = '', tools = true, policy = '' } = {}) {
+  const own = tools && cwd;
+  const a = ['-p', '', '-o', 'stream-json', '--allowed-mcp-server-names', 'kea', '--approval-mode', own ? 'auto_edit' : 'default'];
+  if (own) a.push('--include-directories', cwd);
+  // (Both: a PC whose administrator set policies of their own ignores --admin-policy, and --policy still applies.)
+  if (policy) a.push('--policy', policy, '--admin-policy', policy);
   if (spec.model && MODEL.test(String(spec.model))) a.push('-m', String(spec.model));
   if (spec.resume) {
     if (!UUID.test(String(spec.resume))) throw new Error('That session id doesn’t look like Gemini CLI’s.');
     a.push('-r', String(spec.resume));
   } else if (session) a.push('--session-id', session);
   return a;
+}
+// Gemini CLI's own file tools, as its policies name them (its docs: reference/tools.md).
+const OWN_FILES = ['list_directory', 'read_file', 'read_many_files', 'grep_search', 'glob', 'write_file', 'replace'];
+/**
+ * The policy for one run (pure, for tests; Gemini CLI's policy engine, TOML). The highest priority that matches
+ * wins, and a tool that is denied whatever its input is left out of what the model is shown.
+ *   - A call with no tools: every tool is denied, Gemini CLI's own and any MCP server's.
+ *   - A chat with Kea's tools: everything is denied but Kea's server; in a chat with a folder, its own file tools too
+ *     (which only reach the run's folders). Never its shell.
+ */
+function runPolicy({ cwd = '', tools = true } = {}) {
+  const rule = (lines) => `[[rule]]\n${lines.join('\n')}\n`;
+  const rules = [rule(['toolName = "*"', 'decision = "deny"', `priority = ${tools ? 500 : 999}`, 'denyMessage = "Kea runs this chat: only Kea’s tools are available in it."'])];
+  // (Gemini CLI 0.74 turns away a rule with a server and no tool name, whatever its docs say.)
+  if (tools) rules.push(rule(['mcpName = "kea"', 'toolName = "*"', 'decision = "allow"', 'priority = 900']));
+  if (tools && cwd) rules.push(rule([`toolName = [${OWN_FILES.map((t) => `"${t}"`).join(', ')}]`, 'decision = "allow"', 'priority = 900']));
+  return rules.join('\n');
 }
 /** The run folder's own Gemini settings (pure): Kea's tool server, trusted, its token from the environment. */
 function folderSettings(conn) {
@@ -134,14 +162,21 @@ async function start(id, spec, emit = () => {}) {
       return { error: String(err.message || err), errorKind: 'failed' };
     }
   }
-  const close = () => conn && conn.close();
+  let scratch = null;
+  const close = () => {
+    if (conn) conn.close();
+    if (scratch) scratch.remove();
+  };
   let session = spec.resume || crypto.randomUUID();
   let args;
   let folder;
   try {
-    args = geminiArgs(spec, { cwd, session });
-    folder = C.runFolder(ID, chat);
-    C.writeIfChanged(path.join(folder, '.gemini', 'settings.json'), folderSettings(conn));
+    args = geminiArgs(spec, { cwd, session, tools: !!conn, policy: C.contentFile(runPolicy({ cwd, tools: !!conn }), '.toml') });
+    // A call with no tools: a new, empty folder outside Kea's profile and any project, gone when the call ends.
+    // (Gemini CLI keeps its sessions by folder, so a conversation that is carried on stays in the chat's own.)
+    if (!conn && !spec.resume) scratch = C.scratchFolder(ID);
+    folder = scratch ? scratch.dir : C.runFolder(ID, chat);
+    if (!scratch) C.writeIfChanged(path.join(folder, '.gemini', 'settings.json'), folderSettings(conn));
   } catch (err) {
     close();
     return { error: String(err.message || err), errorKind: 'failed' };
@@ -243,4 +278,4 @@ function register() {
 // (followUps: a program a message, so the adapter starts the next turn of the conversation in the same run.)
 const capabilities = { followUps: true, toolSearch: false, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: false, perRunMcp: true, asksThroughKea: false, vision: false };
 
-module.exports = { id: ID, capabilities, start, stop, usage: () => ({ day: count.read() }), status, models, register, find, geminiArgs, folderSettings, eventsOf, newState, explain };
+module.exports = { id: ID, capabilities, start, stop, usage: () => ({ day: count.read() }), status, models, register, find, geminiArgs, runPolicy, folderSettings, eventsOf, newState, explain };

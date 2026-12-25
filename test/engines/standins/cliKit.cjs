@@ -111,9 +111,40 @@ const stdin = () =>
     process.stdin.on('data', (d) => (s += d));
     process.stdin.on('end', () => resolve(s));
   });
+/** The files in a folder and the folders in it, as paths from it ("a.txt", ".agents/mcp_config.json"). */
+const filesIn = (dir, under = '') => {
+  let out = [];
+  for (const e of fs.readdirSync(path.join(dir, under), { withFileTypes: true })) {
+    const rel = under ? `${under}/${e.name}` : e.name;
+    out = out.concat(e.isDirectory() ? filesIn(dir, rel) : [rel]);
+  }
+  return out.sort();
+};
+/**
+ * One of the program's own tools (SCENARIO:own), done as the real one would when nothing refuses it: (shell) writes
+ * the file its command names, (read) reads a file, (write) writes one. → { ok, text }.
+ */
+function ownTool(tool, input) {
+  try {
+    if (tool === '(shell)') {
+      const m = /^echo (\S+) > "(.+)"$/.exec(String(input.command || ''));
+      if (!m) return { ok: false, text: 'The stand-in shell only knows: echo <word> > "<file>".' };
+      fs.writeFileSync(m[2], `${m[1]}\n`);
+      return { ok: true, text: 'Command exited with code 0.' };
+    }
+    if (tool === '(read)') return { ok: true, text: fs.readFileSync(String(input.path), 'utf8') };
+    if (tool === '(write)') {
+      fs.writeFileSync(String(input.path), String(input.content ?? ''));
+      return { ok: true, text: 'Created file.' };
+    }
+  } catch (e) {
+    return { ok: false, text: String(e.message || e) };
+  }
+  return { ok: false, text: 'No such tool.' };
+}
 /** Note what a stand-in was started with (FAKE_ENGINE_LOG), for the tests that check the command line. */
 const note = (engine, o) => {
   if (process.env.FAKE_ENGINE_LOG) fs.appendFileSync(process.env.FAKE_ENGINE_LOG, `${JSON.stringify({ engine, args: process.argv.slice(2), cwd: process.cwd(), ...o })}\n`);
 };
 
-module.exports = { mcp, sessions, turn, flag, stdin, note, sleep, USAGE };
+module.exports = { mcp, sessions, turn, flag, stdin, note, filesIn, ownTool, sleep, USAGE };

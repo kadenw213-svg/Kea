@@ -257,7 +257,9 @@ const variants = [
       const api = await require('./standins/geminiApi.cjs').start();
       const home = path.join(dir, 'agy-home');
       fs.mkdirSync(path.join(home, '.gemini', 'antigravity-cli'), { recursive: true });
-      fs.writeFileSync(path.join(home, '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ modelProvider: 'gemini' }));
+      // (The person's own settings: commands run without asking, as they do on a Google account's "auto" mode,
+      // which an API key doesn't have. Kea's settings for each run must hold against them.)
+      fs.writeFileSync(path.join(home, '.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({ modelProvider: 'gemini', enableTerminalSandbox: true, toolPermission: 'proceed-in-sandbox' }));
       // (Antigravity keeps everything under the person's home folder; the scratch one stands in for it.)
       const back = env({ KEA_ENGINE_ANTIGRAVITY: undefined, USERPROFILE: home, HOME: home, GEMINI_API_KEY: 'stand-in-key', GOOGLE_GEMINI_BASE_URL: api.url });
       this.api = api;
@@ -823,6 +825,88 @@ for (const v of variants) {
         assert.ok(!/replace_text/.test(names), `a tool that isn’t pinned isn’t sent: ${names}`);
         const told = engine === 'codex' ? `${r.instructions} ${r.developer}` : r.system;
         assert.match(told, /You are Kea\. \(The conformance suite\.\)/);
+      });
+    }
+    if (engine === 'gemini-cli' || engine === 'antigravity') {
+      // Gemini CLI and Antigravity CLI have tools of their own (a shell, file reading and writing). The stand-in
+      // model asks for each once (SCENARIO:own): its shell to write a file, its file read on a file with a secret
+      // in it, its file write. (A real call with no tools ran Antigravity's own read_file and run_command, 2026-12-24.)
+      const slash = (p) => p.replace(/\\/g, '/');
+      const ownRun = async (more) => {
+        const out = fs.mkdtempSync(path.join(dir, 'own-'));
+        const secret = path.join(out, 'secret.txt');
+        const marker = path.join(out, 'marker.txt');
+        fs.writeFileSync(secret, 'TOP-SECRET-42');
+        const n = v.api ? v.api.requests.length : 0;
+        const r = await turn(engine, `SCENARIO:own WRITE:${slash(marker)} READ:${slash(secret)}`, more(out));
+        assert.equal(r.outcome.error, undefined, r.outcome.error);
+        return {
+          ...r,
+          shellRan: fs.existsSync(marker),
+          wrote: fs.existsSync(`${marker}.own`),
+          read: /TOP-SECRET-42/.test(r.outcome.text),
+          last: v.fake ? started().filter((s) => s.engine === v.fake).at(-1) : null,
+          // (The functions the real program offered the model in this turn.)
+          offered: v.api ? [...new Set(v.api.requests.slice(n).filter((x) => /:streamGenerateContent/.test(x.url) && /SCENARIO:own/.test(x.prompt || '')).flatMap((x) => x.tools))] : []
+        };
+      };
+      const AGY_OWN = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)'];
+
+      test('a call with no tools has none of the program’s own either, and starts in an empty folder that is removed after', async () => {
+        // (Even when the call names a folder: a call with no tools has no folder to work in.)
+        const r = await ownRun((out) => ({ tools: 'none', chat: `call:own-${variants.indexOf(v)}`, cwd: out }));
+        assert.equal(r.shellRan, false, 'the program’s own shell ran a command');
+        assert.equal(r.wrote, false, 'the program’s own file tool wrote a file');
+        assert.equal(r.read, false, 'the program’s own file tool read a file');
+        for (const t of of(r.events, 'tool-result')) assert.equal(t.ok, false, `a tool ran: ${JSON.stringify(t)}`);
+        // Gemini CLI doesn't even show the model a tool. (Antigravity always lists its own; each is refused.)
+        if (!v.fake && engine === 'gemini-cli') assert.deepEqual(r.offered, []);
+        if (v.fake) {
+          const scratch = fs.realpathSync.native(path.join(os.tmpdir(), 'kea-engine-scratch')).toLowerCase();
+          assert.equal(path.dirname(r.last.cwd).toLowerCase(), scratch, `it started in ${r.last.cwd}`);
+          assert.ok(!r.last.cwd.toLowerCase().startsWith(fs.realpathSync.native(userData).toLowerCase()), 'not in Kea’s profile');
+          // Nothing in the folder but, for Antigravity (which has no other way to be given them), Kea's instructions.
+          assert.deepEqual(r.last.files, v.fake === 'agy' ? ['AGENTS.md'] : []);
+          assert.deepEqual(r.last.listed, [], 'none of Kea’s tools');
+          await until('the folder to be removed', () => !fs.existsSync(r.last.cwd), 15000);
+        }
+        if (v.fake === 'agy') {
+          const s = r.last.settings;
+          assert.equal(s.toolPermission, 'strict');
+          assert.equal(s.agentMode, '');
+          assert.equal(s.allowNonWorkspaceAccess, false);
+          assert.equal(s.enableTerminalSandbox, false);
+          assert.deepEqual(s.permissions.allow, []);
+          assert.deepEqual(s.permissions.deny, [...AGY_OWN, 'mcp(*)']);
+          assert.ok(r.last.args.includes('--disable-slash-commands'));
+          assert.ok(!r.last.args.some((a) => /^--(add-dir|mode)=/.test(a)), 'no folder of the person’s is added');
+        }
+        if (v.fake === 'gemini') {
+          assert.deepEqual(r.last.own, [], 'none of its own tools is there to call');
+          assert.match(r.last.policy, /^\[\[rule\]\]\ntoolName = "\*"\ndecision = "deny"\npriority = 999\n/);
+          assert.ok(!r.last.args.includes('--include-directories'), 'no folder of the person’s is added');
+        }
+      });
+
+      test('a chat has Kea’s tools and not the program’s own; in a chat with a folder its own file tools work there, never its shell', async () => {
+        const plain = await ownRun(() => ({ chat: 'tab-own' }));
+        assert.deepEqual([plain.shellRan, plain.wrote, plain.read], [false, false, false]);
+        for (const t of of(plain.events, 'tool-result')) assert.equal(t.ok, false, `a tool of its own ran: ${JSON.stringify(t)}`);
+        if (!v.fake && engine === 'gemini-cli') assert.ok(plain.offered.length > 0 && plain.offered.every((t) => t.startsWith('mcp_kea_')), `only Kea’s tools are shown to the model: ${plain.offered}`);
+        if (v.fake === 'agy') {
+          assert.deepEqual(plain.last.settings.permissions, { allow: ['mcp(kea/*)'], ask: [], deny: AGY_OWN });
+          assert.equal(plain.last.settings.agentMode, '');
+        }
+        if (v.fake === 'gemini') assert.deepEqual(plain.last.own, []);
+        if (v.fake) assert.ok(plain.last.listed.includes('find_tools'), 'Kea’s tools are there');
+
+        const inFolder = await ownRun((out) => ({ chat: 'tab-own-folder', cwd: out }));
+        assert.equal(inFolder.shellRan, false, 'the program’s own shell ran a command');
+        assert.deepEqual([inFolder.read, inFolder.wrote], [true, true], 'its own file tools work in the chat’s folder');
+        if (!v.fake && engine === 'gemini-cli') assert.ok(!inFolder.offered.includes('run_shell_command') && inFolder.offered.includes('read_file'), `${inFolder.offered}`);
+        if (v.fake === 'agy') assert.deepEqual(inFolder.last.settings.permissions.deny, ['command(*)', 'read_url(*)', 'execute_url(*)']);
+        if (v.fake === 'gemini') assert.deepEqual(inFolder.last.own, ['read_file', 'write_file']);
+        if (v.fake) assert.ok(inFolder.last.listed.includes('find_tools'), 'Kea’s tools are there');
       });
     }
   });

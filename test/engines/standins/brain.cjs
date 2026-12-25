@@ -10,6 +10,9 @@
 //   SCENARIO:slow     calls slow_read (which never answers in time: the run is stopped)
 //   SCENARIO:resume   says how many messages of the person's this conversation has had
 //   SCENARIO:shell    (Codex only) asks for its own shell, to see who answers the approval
+//   SCENARIO:own      (Gemini CLI and Antigravity CLI) asks for the program's own tools, each once: its shell (to
+//                     write the file WRITE:<path>), its file read (READ:<path>) and its file write (WRITE:<path>.own),
+//                     then says what each answered. A call Kea sends with no tools must have none of them run.
 //   SCENARIO:quota    the model server answers "usage limit reached"
 //   SCENARIO:cutoff   (the stand-in Claude Code) reads the document and starts its answer; the plan's limit then ends
 //                     the turn in the middle of it
@@ -92,8 +95,26 @@ function decide({ prompt, results = [], turns = 1 }) {
     if (n === gaps.length + 1) return use('browser_click', { target: 'Save schedule' });
     return { say: [`Filled in ${gaps.map((g, i) => `${g}: ${names[i % names.length]}`).join(', ')} and saved the schedule.`] };
   }
+  if (scenario === 'own') {
+    const calls = ownCalls(prompt);
+    return n < calls.length ? { call: calls[n] } : { say: [`Own tools answered: ${results.map((r) => String(r).slice(0, 200)).join(' | ')}`] };
+  }
   if (scenario === 'shell') return n === 0 ? { call: { tool: '(shell)', input: { command: 'echo kea-conformance' } } } : { say: [`The shell answered: ${said(0)}`] };
   return { say: ['Hello ', 'from the stand-in.'] };
+}
+
+/**
+ * SCENARIO:own: the program's own tools the stand-in "model" asks for, by a name each stand-in turns into the
+ * program's own function: (shell), (read), (write).
+ */
+function ownCalls(prompt) {
+  const at = (re) => (re.exec(String(prompt || '')) || [])[1] || '';
+  const write = at(/WRITE:(\S+)/);
+  return [
+    { tool: '(shell)', input: { command: `echo kea-own-shell > "${write}"` } },
+    { tool: '(read)', input: { path: at(/READ:(\S+)/) } },
+    { tool: '(write)', input: { path: `${write}.own`, content: 'kea-own-write' } }
+  ];
 }
 
 /** The tool the stand-in "model" writes: it asks a rate service on HOST and says the answer; its test answers from a mock. */
@@ -126,4 +147,4 @@ function pipelineDesign(name) {
 /** The usage every stand-in reports for one model call. */
 const USAGE = { input: 1234, cached: 1000, output: 56 };
 
-module.exports = { decide, SCENARIO, USAGE };
+module.exports = { decide, ownCalls, SCENARIO, USAGE };

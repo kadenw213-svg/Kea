@@ -33,9 +33,26 @@ ending a program, recording usage).
 
 - An engine without `toolSearch` gets the **lean** list (`openRun({ mode: 'lean' })`): the pinned tools, `find_tools`
   and `use_tool`. Claude Code gets the full list.
-- An engine without `asksThroughKea` has nobody to ask in a headless run: outside a chat's folder its own file and
-  shell tools are refused by the program itself; inside one, its edits run (Gemini `--approval-mode auto_edit`,
-  Antigravity `--mode=accept-edits`) and the rest is refused. Kea's own tools are gated by Kea on every engine.
+- An engine without `asksThroughKea` has nobody to ask in a headless run, and what the program does then is the
+  person's own setting (a Google account's Antigravity runs commands and reads files without asking). So Kea says
+  what each run may use, for that run only, and the program's own tools are never left to its defaults:
+  - **A call with no tools** (`tools: 'none'`: a pack's single calls, whose text can come from a class site) has
+    none: not Kea's, not the program's own, no MCP server. It runs in a new, empty folder in the PC's temporary
+    folder (`kea-engine-scratch/`), removed when the call ends; a folder the call names is not added. Antigravity's
+    folder holds `AGENTS.md` (Kea's instructions for the call: it has no other way to be given them) and nothing else.
+  - **A chat** has Kea's tools only. **In a chat with a folder** the program's own file reading and editing work
+    there (Gemini `--approval-mode auto_edit`, Antigravity `--mode=accept-edits`). Its own shell never runs.
+  - Gemini CLI: a policy file for the run (`geminiEngine.cjs runPolicy`, given with `--policy` and
+    `--admin-policy`) denies every tool (`toolName = "*"`) and allows Kea's server, and in a folder its file tools.
+    A denied tool isn't shown to the model.
+  - Antigravity CLI: `--settings` for the run (`antigravityEngine.cjs runSettings`) with deny rules, which win over
+    every mode and over the person's own allow rules: `command(*)`, `read_url(*)`, `execute_url(*)`, with its
+    terminal sandbox off for the run (so it offers no way round it), and outside a chat's folder `read_file(*)` and `write_file(*)`; a call with no tools also
+    `mcp(*)`, `toolPermission: "strict"` and `--disable-slash-commands`. Antigravity still lists its tools to the
+    model; each call of one is refused. Not covered by any rule it has: its `search_web` (a Google search, nothing
+    on the PC), and its own file tools also reach the PC's temporary folder in a chat with a folder.
+  Kea's own tools are gated by Kea on every engine. (Checked with the real programs against the stand-in model
+  server: `SCENARIO:own` in the conformance suite.)
 - An engine without `vision` is sent the message's text only (the pictures are left out).
 
 ### How each one gets Kea's tool server, for the run only
@@ -48,7 +65,7 @@ Nothing is written to the person's own settings for any engine, and the token is
   folder, when it has one, is added with `--include-directories`.
 - **Antigravity CLI:** `.agents/mcp_config.json` in Kea's own folder for the chat, holding the run's one-time token
   (Antigravity expands no variables there); the file is removed when the run ends, and the token dies with the run.
-  The run's permission to call Kea's tools is `--settings={"permissions":{"allow":["mcp(kea/*)"]}}`, for that run.
+  The run's permission to call Kea's tools is `permissions.allow: ["mcp(kea/*)"]` in the run's `--settings`.
 
 Kea's instructions (`spec.system`): Codex `developerInstructions`; Gemini a file named by `GEMINI_SYSTEM_MD`
 (it replaces Gemini's own); Antigravity `AGENTS.md` in the run folder.

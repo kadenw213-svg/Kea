@@ -3,7 +3,14 @@
 // account) in the background, from the main process: print mode with stream-json in and out, the message on its
 // input. Checked with Antigravity CLI 1.6.3 (Kea Suite research/kea-core-packs/engine-spikes.md).
 //
-// Kea runs it in a folder of its own for the chat (in Kea's profile). That folder's `.agents/mcp_config.json` names
+// Antigravity has tools of its own (a shell, file reading and writing, web pages) and, on a Google account, runs
+// them without asking. Kea's runs are given settings for the run only that deny them (runSettings):
+// - a call with no tools (a pack's single calls: a lesson, a guide; their text can come from a class site) has none
+//   at all, and runs in a new, empty folder in the PC's temporary folder that holds only Kea's instructions for the
+//   call and is removed after it;
+// - a chat has Kea's tools only; in a chat with a folder, also Antigravity's own file reading and editing there.
+//
+// A chat runs in a folder of its own (in Kea's profile). That folder's `.agents/mcp_config.json` names
 // Kea's tool server for this run (Antigravity doesn't fill a token in from the environment, so the run's one-time
 // token is in that file, which is removed when the run ends) and its `AGENTS.md` holds Kea's instructions. The
 // permission to call Kea's tools is given for the run only (`--settings`, never saved). Nothing is written to the
@@ -39,6 +46,32 @@ async function find() {
   return null;
 }
 
+// Antigravity's own tools, as its permission rules name them (antigravity.google/docs/permissions, the CLI tab).
+// A deny rule wins over an allow rule and over every mode, the person's own settings included.
+const OWN_SHELL = ['command(*)'];
+const OWN_FILES = ['read_file(*)', 'write_file(*)'];
+const OWN_WEB = ['read_url(*)', 'execute_url(*)'];
+/**
+ * The settings for one run only (`--settings`: never saved; pure, for tests). Without them the person's own apply,
+ * and a Google account's default is the "auto" mode, where Antigravity runs commands and reads and writes files
+ * without asking: an allow list with nothing in it refuses nothing.
+ *   - A call with no tools: every tool of its own and every MCP server is denied, and anything else would ask
+ *     ("strict"), which in print mode is a refusal.
+ *   - A chat with Kea's tools: only Kea's server is allowed. Its own shell and web tools are denied; its own file
+ *     tools too, except in a chat with a folder, where it may read and edit files there (accept-edits).
+ * Its terminal sandbox is off for the run: no command runs at all, and with it on Antigravity offers the model a way
+ * to ask for a command outside it ("unsandboxed"), which no rule of a personal account can deny: the asking alone
+ * ends a run that has nobody to answer.
+ */
+function runSettings({ cwd = '', tools = true } = {}) {
+  if (!tools) return { agentMode: '', toolPermission: 'strict', enableTerminalSandbox: false, allowNonWorkspaceAccess: false, permissions: { allow: [], ask: [], deny: [...OWN_SHELL, ...OWN_FILES, ...OWN_WEB, 'mcp(*)'] } };
+  return { agentMode: cwd ? 'accept-edits' : '', toolPermission: 'request-review', enableTerminalSandbox: false, allowNonWorkspaceAccess: false, permissions: { allow: ['mcp(kea/*)'], ask: [], deny: [...OWN_SHELL, ...(cwd ? [] : OWN_FILES), ...OWN_WEB] } };
+}
+
+// (Antigravity still lists its own tools to the model in a call with none: the first real calls spent two or three
+// steps each trying them.)
+const NO_TOOLS_NOTE = '\n\nThis call has no tools. Every tool you are shown is switched off and will be refused: call none of them, don’t look at any file or folder, and answer from the message alone. Never mention tools, files or this note in your answer.';
+
 const MODEL = /^[\w.:-]{1,80}$/;
 const EFFORTS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,8 +80,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * take the next flag as its prompt. In a chat with a folder the CLI may edit files there (accept-edits).
  */
 function agyArgs(spec, { cwd = '', tools = true } = {}) {
-  const a = ['--input-format=stream-json', '--output-format=stream-json', '--print=', `--settings=${JSON.stringify({ permissions: { allow: tools ? ['mcp(kea/*)'] : [] } })}`];
-  if (cwd) a.push(`--add-dir=${cwd}`, '--mode=accept-edits');
+  const a = ['--input-format=stream-json', '--output-format=stream-json', '--print=', `--settings=${JSON.stringify(runSettings({ cwd, tools }))}`];
+  if (!tools) a.push('--disable-slash-commands');
+  else if (cwd) a.push(`--add-dir=${cwd}`, '--mode=accept-edits');
   if (spec.model && MODEL.test(String(spec.model))) a.push(`--model=${spec.model}`);
   if (spec.effort && EFFORTS.includes(String(spec.effort))) a.push(`--effort=${spec.effort}`);
   if (spec.resume) {
@@ -144,20 +178,23 @@ async function start(id, spec, emit = () => {}) {
     }
   }
   let folder = '';
+  let scratch = null;
   const mcpFile = () => path.join(folder, '.agents', 'mcp_config.json');
   const close = () => {
     if (conn) conn.close();
     // (The token in it is no use once the connection is closed; the file goes all the same.)
-    if (folder) fs.rmSync(mcpFile(), { force: true });
+    if (conn && folder) fs.rmSync(mcpFile(), { force: true });
+    if (scratch) scratch.remove();
   };
   let args;
   try {
     args = agyArgs(spec, { cwd, tools: !!conn });
-    folder = C.runFolder(ID, chat);
+    // A call with no tools: a new, empty folder outside Kea's profile and any project, gone when the call ends.
+    if (!conn) scratch = C.scratchFolder(ID);
+    folder = scratch ? scratch.dir : C.runFolder(ID, chat);
     if (conn) C.writeIfChanged(mcpFile(), folderMcp(conn));
-    else fs.rmSync(mcpFile(), { force: true });
     // Kea's instructions, as the folder's own (Antigravity has no system-prompt flag).
-    if (spec.system) C.writeIfChanged(path.join(folder, 'AGENTS.md'), String(spec.system) + (conn ? C.runFolderNote(cwd) : ''));
+    if (spec.system || !conn) C.writeIfChanged(path.join(folder, 'AGENTS.md'), String(spec.system || '') + (conn ? C.runFolderNote(cwd) : NO_TOOLS_NOTE));
     else fs.rmSync(path.join(folder, 'AGENTS.md'), { force: true });
   } catch (err) {
     close();
@@ -257,4 +294,4 @@ function register() {
 // (followUps: a program a message, so the adapter starts the next turn of the conversation in the same run.)
 const capabilities = { followUps: true, toolSearch: false, streamsText: true, subAgents: true, ownFileTools: true, usageWindows: false, perRunMcp: true, asksThroughKea: false, vision: false };
 
-module.exports = { id: ID, capabilities, start, stop, usage: () => ({ day: count.read() }), status, models, register, find, agyArgs, folderMcp, inputLine, eventsOf, newState, explain };
+module.exports = { id: ID, capabilities, start, stop, usage: () => ({ day: count.read() }), status, models, register, find, agyArgs, runSettings, folderMcp, inputLine, eventsOf, newState, explain };
