@@ -196,7 +196,7 @@ async function call(scope = {}, name, input, { chat = '', callId = crypto.random
       return gate.approve({ chat, effect: a?.effect === 'spends-money' ? 'spends-money' : 'public', what: a?.what, where: a?.where });
     };
     if (record.host === 'main' || record.host === 'sandbox') {
-      const out = await runGuarded(record, () => record.run(args, { scope, chat, approve, call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s) => find(s || scope, q), list: (s, o) => list(s || scope, o) }));
+      const out = await runGuarded(record, () => record.run(args, { scope, chat, approve, call: (n, i, s) => call(s || scope, n, i, { chat }), find: (q, s, opts) => find(s || scope, q, opts), list: (s, o) => list(s || scope, o) }));
       // (What a call that spends money cost: what the tool said it spent, else the most it says a call costs. Counted
       // against its connection's cap also when the call failed after spending.)
       if (record.effect === 'spends-money' && caps) {

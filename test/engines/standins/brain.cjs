@@ -18,7 +18,11 @@
 //                     the turn in the middle of it
 //   SCENARIO:job      (a background job) job_report a line, job_ask the person a question, then says the answer
 //   SCENARIO:savetool  writes a tool and saves it (use_tool save_tool): NAME:<tool name> HOST:<host:port> in the message
-//   SCENARIO:usesaved  in another chat: find_tools for it, then runs it (use_tool NAME) and says what came back
+//   SCENARIO:usesaved  in another chat: find_tools for it, then runs it (use_tool NAME) and says what came back.
+//                      ASK:<words-with-dashes>: what it searches for, when not the tool's own words
+//   SCENARIO:missing   what real Codex did on 2026-12-25: asks find_tools for something no tool does, and then knows
+//                      only what the answer told it. It writes the tool (use_tool save_tool, NAME: HOST:) and runs it
+//                      only when the answer gave it save_tool with its input and said how to run it; else it gives up
 //   SCENARIO:pipeline  (packs/pipelines/test/talk.test.mjs) the person said "build it": find_tools, then pipeline_save
 //                      with the design (PIPELINE:<name with dashes>; one step on Gemini, one on the AI chosen in Kea),
 //                      then tries pipeline_run, and says what both answered
@@ -98,9 +102,20 @@ function decide({ prompt, results = [], turns = 1 }) {
     const name = (/NAME:([a-z0-9_]+)/.exec(String(prompt)) || [])[1];
     const host = (/HOST:([0-9.:]+)/.exec(String(prompt)) || [])[1];
     if (scenario === 'savetool') return n === 0 ? { call: { tool: 'use_tool', input: { tool: 'save_tool', input: savedTool(name, host) } } } : { say: [`Saved: ${said(0)}`] };
-    if (n === 0) return { call: { tool: 'find_tools', input: { query: 'conformance rate number' } } };
+    if (n === 0) return { call: { tool: 'find_tools', input: { query: ((/ASK:(\S+)/.exec(String(prompt)) || [])[1] || 'conformance rate number').replace(/-/g, ' ') } } };
     if (n === 1) return { call: { tool: 'use_tool', input: { tool: name, input: { n: 21 } } } };
     return { say: [`Found: ${said(0).includes(`${name}:`) ? name : 'nothing'}. It said: ${said(1)}`] };
+  }
+  if (scenario === 'missing') {
+    const name = (/NAME:([a-z0-9_]+)/.exec(String(prompt)) || [])[1];
+    const host = (/HOST:([0-9.:]+)/.exec(String(prompt)) || [])[1];
+    if (n === 0) return { call: { tool: 'find_tools', input: { query: 'fetch local HTTP GET service endpoint URL' } } };
+    // (A tool it was only given the name of, with no input and no way to run it, isn't one it can call.)
+    const told = /save_tool/.test(String(results[0])) && /input: \{[^]*\bcode\b[^]*\btest\b/.test(String(results[0])) && /use_tool/.test(String(results[0]));
+    if (!told) return { say: ['I can’t reach that service through Kea, and Kea doesn’t expose a tool to create one in this chat.'] };
+    if (n === 1) return { call: { tool: 'use_tool', input: { tool: 'save_tool', input: savedTool(name, host) } } };
+    if (n === 2) return { call: { tool: 'use_tool', input: { tool: name, input: { n: 21 } } } };
+    return { say: [`Saved: ${said(1)} It said: ${said(2)}`] };
   }
   if (scenario === 'pipeline') {
     const name = ((/PIPELINE:([A-Za-z0-9-]+)/.exec(String(prompt)) || [])[1] || 'Stand-in-pipeline').replace(/-/g, ' ');
