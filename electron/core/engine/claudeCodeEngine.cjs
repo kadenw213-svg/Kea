@@ -42,7 +42,8 @@ const planEnv = () => {
   const env = { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'kea', ENABLE_TOOL_SEARCH: 'true', MCP_TOOL_TIMEOUT: '1560000' };
   delete env.ANTHROPIC_API_KEY;
   delete env.ANTHROPIC_AUTH_TOKEN;
-  return env;
+  // (A copy of Claude Code that Kea installed: Kea updates it, and its usage reporting is off.)
+  return { ...env, ...require('./install.cjs').ownEnv('claude-code') };
 };
 
 /**
@@ -211,7 +212,7 @@ function noteUsage(info, send) {
 /** What went wrong, from Claude Code's output, in words the student can act on. */
 function explain(text) {
   const t = String(text || '');
-  if (/not logged in|please run .*login|invalid api key|authentication|oauth token/i.test(t)) return 'Claude Code isn’t signed in. Use “Sign in to Claude” in the Claude tab (or Settings → AI).';
+  if (/not logged in|please run .*login|invalid api key|authentication|oauth token/i.test(t)) return require('./install.cjs').notSignedIn('claude-code');
   if (/usage limit|rate limit|limit reached|hit your [a-z0-9 -]*limit|resets/i.test(t)) return `You’ve reached your Claude plan’s usage limit. ${limitReset(t)}`;
   return t.trim().slice(0, 400) || 'Claude Code stopped without answering.';
 }
@@ -376,13 +377,6 @@ function register(o) {
     const account = claude ? await claudeCode.claudeAccount(claude) : { loggedIn: false };
     return { installed: !!claude, loggedIn: !!account.loggedIn, email: account.email || '', plan: account.plan || '', method: account.method || '' };
   });
-  handleApp(ipcMain, 'assistant:plan-signin', async () => {
-    if (!(await findClaude())) {
-      const r = await claudeCode.installClaude(() => {});
-      if (!(await findClaude())) throw new Error(`Claude Code couldn’t be installed: ${String(r.out || '').slice(-300)}`);
-    }
-    return claudeCode.signInClaude();
-  });
   handleApp(ipcMain, 'assistant:plan-usage-get', () => readUsage());
   // The person's own connectors, for Settings → AI (names, where they're from, on or off; nothing else).
   handleApp(ipcMain, 'assistant:connectors', () => require('../connect/claudeConnectors.cjs').list());
@@ -414,7 +408,7 @@ async function start(id, spec, emit = () => {}) {
   const gate = require('./ownAi.cjs').planOffWords();
   if (gate) return { error: gate, errorKind: 'failed' };
   const claude = await findClaude();
-  if (!claude) return { error: 'Claude Code isn’t installed. Use “Sign in to Claude” in the Claude tab to set it up.', errorKind: 'signed_out' };
+  if (!claude) return { error: require('./install.cjs').notSetUp('claude-code'), errorKind: 'signed_out' };
   const connectors = require('../connect/claudeConnectors.cjs');
   // A one-off question of Kea's own may start on a ready spare (planWarm.cjs): about a second sooner, the same
   // tokens. It's done when the answer is in, not when Claude Code has exited (half a second more). Afterwards the next
@@ -696,4 +690,13 @@ function stop(id) {
   return true;
 }
 
-module.exports = { id: 'claude-code', capabilities, start, stop, send: sendMore, usage: () => readUsage(), refreshUsage, register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };
+/** Whether Claude Code is installed and signed in (`claude auth status`: Kea never reads the sign-in itself). */
+async function status() {
+  const I = require('./install.cjs');
+  const claude = await findClaude();
+  if (!claude) return { installed: false, loggedIn: false, method: '', version: '', account: '', plan: '', help: I.notSetUp('claude-code') };
+  const [a, v] = await Promise.all([claudeCode.claudeAccount(claude), require('./cli.cjs').runShort([claude], ['--version'])]);
+  return { installed: true, loggedIn: !!a.loggedIn, method: a.method || '', version: (/(\d+\.\d+\.\d+)/.exec(v.out) || [])[1] || '', account: a.email || '', plan: a.plan || '', help: a.loggedIn ? '' : I.notSignedIn('claude-code') };
+}
+
+module.exports = { id: 'claude-code', capabilities, start, stop, send: sendMore, usage: () => readUsage(), refreshUsage, status, register, workspaceOf, systemArgs, findClaude, planEnv, workDir, explain, planArgs, scopeOf, connectorsFor, errorKind, failedCall, tagsOf, eventsOf, newState, warmKind, warmPool: () => warmPool(), _resetWarm: () => (pool && pool.stop(), (pool = null)) };

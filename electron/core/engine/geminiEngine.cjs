@@ -20,7 +20,7 @@
 // The window is sent the same normalised events as for every engine (adapter.cjs; docs/contracts/stage2.md section 6).
 'use strict';
 const { app } = require('electron');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,19 +33,30 @@ const count = C.dayCount(ID);
 const control = () => require('../tools/server.cjs');
 const claude = () => require('./claudeCodeEngine.cjs');
 
-/** Gemini CLI as a command and the environment it needs, or null: its own script, run by Kea's Node (never npm's .cmd). */
+const install = () => require('./install.cjs');
+/**
+ * Gemini CLI as a command and the environment it needs, or null: its own script, run with Node (never npm's .cmd).
+ * The copy Kea installed runs on Kea's own node.exe, with a settings folder of Kea's (install.cjs geminiHome); a copy
+ * the person installed with npm runs on their Node, with their own settings.
+ */
 async function find() {
   const s = C.standIn('gemini');
   if (s) return { cmd: s, env: {} };
+  const I = install();
+  const mine = I.command('gemini-cli');
+  if (mine) return { cmd: mine.cmd, env: { ...mine.env, ...I.ownEnv('gemini-cli') } };
   const home = os.homedir();
   const pkg = path.join('node_modules', '@google', 'gemini-cli', 'bundle', 'gemini.js');
   const cands = [path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm', pkg), path.join('/usr/local/lib', pkg), path.join('/opt/homebrew/lib', pkg), path.join(home, '.npm-global', 'lib', pkg)];
   const js = cands.find(C.exists);
   if (!js) return null;
-  const node = C.nodeRunner();
-  return { cmd: [...node.cmd, js], env: node.env };
+  // (An installed Kea can't run as Node itself: the person's Node, which npm came with, else Kea's node.exe.)
+  const theirs = (await where(process.platform === 'win32' ? 'node.exe' : 'node')).find(C.exists);
+  const node = theirs ? { cmd: [theirs], env: {} } : I.node();
+  return node ? { cmd: [...node.cmd, js], env: node.env } : null;
 }
 
+const where = (name) => new Promise((resolve) => execFile(process.platform === 'win32' ? 'where.exe' : 'which', [name], { windowsHide: true }, (err, out) => resolve(err ? [] : String(out).split(/\r?\n/).filter(Boolean))));
 const MODEL = /^[\w.:-]{1,80}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
@@ -139,7 +150,7 @@ function eventsOf(st, ev) {
 function explain(text, code) {
   const t = String(text || '').trim();
   const kind = code === 41 || /invalid auth method|please set an auth method/i.test(t) ? 'signed_out' : C.errorKind(t);
-  if (kind === 'signed_out') return { kind, text: 'Gemini CLI isn’t signed in. Open a terminal, run “gemini” and sign in there (a paid Google plan or an API key), then try again. Kea never signs in for you.' };
+  if (kind === 'signed_out') return { kind, text: install().notSignedIn(ID) };
   if (kind === 'limit') return { kind, text: `You’ve reached your Gemini plan’s limit for now. ${t.slice(0, 300)}` };
   return { kind, text: t.slice(0, 400) || 'Gemini CLI stopped without answering.' };
 }
@@ -151,7 +162,7 @@ function explain(text, code) {
 async function start(id, spec, emit = () => {}) {
   runs.begin(id);
   const gemini = await find();
-  if (!gemini) return { error: 'Gemini CLI isn’t installed. Install it with “npm install -g @google/gemini-cli” in a terminal, run “gemini” to sign in, then choose it again.', errorKind: 'signed_out' };
+  if (!gemini) return { error: install().notSetUp(ID), errorKind: 'signed_out' };
   const cwd = claude().workspaceOf(spec);
   const chat = String(spec.chat || '');
   let conn = null;
@@ -252,8 +263,8 @@ const stop = (id) => runs.stop(id);
  */
 async function status() {
   const g = await find();
-  if (!g) return { installed: false, loggedIn: false, method: '', version: '', help: 'Gemini CLI isn’t installed. Install it with “npm install -g @google/gemini-cli” in a terminal.' };
-  const home = path.join(process.env.GEMINI_CLI_HOME || os.homedir(), '.gemini');
+  if (!g) return { installed: false, loggedIn: false, method: '', version: '', help: install().notSetUp(ID) };
+  const home = path.join(g.env.GEMINI_CLI_HOME || process.env.GEMINI_CLI_HOME || os.homedir(), '.gemini');
   let chosen = '';
   try {
     chosen = String(JSON.parse(fs.readFileSync(path.join(home, 'settings.json'), 'utf8'))?.security?.auth?.selectedType || '');
@@ -265,7 +276,7 @@ async function status() {
   try {
     version = String(JSON.parse(fs.readFileSync(path.join(path.dirname(path.dirname(g.cmd[g.cmd.length - 1])), 'package.json'), 'utf8')).version || '');
   } catch {}
-  return { installed: true, loggedIn, method: chosen === 'gemini-api-key' ? 'an API key' : chosen ? 'a Google account' : '', version, help: loggedIn ? '' : 'Gemini CLI isn’t signed in. Open a terminal, run “gemini” and sign in there. Kea never signs in for you.' };
+  return { installed: true, loggedIn, method: chosen === 'gemini-api-key' ? 'an API key' : chosen ? 'a Google account' : '', version, help: loggedIn ? '' : install().notSignedIn(ID) };
 }
 /** The model names Gemini CLI takes (its own short names; it has no effort setting). */
 const models = async () => [{ id: 'auto', name: 'Auto', efforts: [], effort: '', isDefault: true, vision: false }, ...['pro', 'flash', 'flash-lite'].map((m) => ({ id: m, name: `Gemini ${m.replace('-', ' ')}`, efforts: [], effort: '', isDefault: false, vision: false }))];

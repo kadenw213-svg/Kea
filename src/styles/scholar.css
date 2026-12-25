@@ -839,26 +839,6 @@ html .wk-dow.is-today b {
   align-items: center;
   gap: 8px;
 }
-.claude-steps {
-  margin: 6px 0 10px;
-  padding-left: 20px;
-  font-size: 13px;
-  line-height: 1.6;
-}
-.claude-manual {
-  margin-top: 10px;
-}
-.claude-cmd {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  white-space: nowrap;
-  font-size: 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 5px 8px;
-}
 .setup-log {
   max-height: 180px;
   overflow: auto;

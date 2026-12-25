@@ -72,6 +72,9 @@ export const assistant: Section = {
       advanced: true,
       help: 'Off: a chat on Codex has Kea’s tools only. On: the apps and plug-ins you set up in ChatGPT and Codex load beside them. Codex runs a tool of theirs that calls itself read-only without asking, so turn this on only for apps you trust.'
     },
+    // (electron/core/engine/setup.cjs, install.cjs: Kea gets the AI programs itself and signs them in.)
+    { key: 'ai.signInForMe', label: 'Sign in to my AI plan for me', type: 'toggle', default: true, advanced: true, help: 'When you connect Claude or Codex, Kea works the sign-in page itself in a hidden window: your email, the code from your connected mailbox, a saved password. Off: the sign-in page opens in your own browser and you do it there. Google’s sign-in always opens in your own browser.' },
+    { key: 'ai.engineUpdates', label: 'Keep the AI programs Kea installed up to date', type: 'toggle', default: true, advanced: true, help: 'Claude Code, Codex and Gemini CLI copies that Kea installed (in Kea’s own folder, about 0.3 to 0.6 GB each) are checked once a day and updated quietly; a new version that doesn’t start or loses your sign-in is put back. A copy you installed yourself is never touched. To install one by hand instead, see its maker’s page: code.claude.com/docs/en/setup, developers.openai.com/codex/cli, antigravity.google/docs/cli/install.' },
     { key: 'assistant.usageBars', label: 'Show my plan’s 5-hour and weekly usage in the AI tab', type: 'toggle', default: true, when: (v) => v['ai.engine'] === 'claude-code' },
     // (electron/core/connect/claudeConnectors.cjs. On by default; the switch and the list of connectors found are under Advanced.)
     {

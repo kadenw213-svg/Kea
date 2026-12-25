@@ -118,7 +118,6 @@ export interface AiPart {
     capture(rect: { x: number; y: number; width: number; height: number }): Promise<{ dataUrl: string; width: number; height: number }>;
     onEvent(cb: (ev: { id: string; type: 'text' | 'thinking' | 'tool'; text?: string; name?: string }) => void): () => void;
     planStatus(): Promise<{ installed: boolean; loggedIn: boolean; email: string; plan: string; method: string }>;
-    planSignIn(): Promise<{ loggedIn: boolean; email?: string; command?: string }>;
     planUsage(): Promise<PlanUsage | null>;
     planUsageRefresh(): Promise<PlanUsage | null>;
     /** The person's own Claude connectors found on this PC (Settings → AI, Advanced): names only. */

@@ -491,6 +491,21 @@ const FLOWS = {
         check(out?.unavailable === true && !out.opened, `checkout ${JSON.stringify(out).slice(0, 200)}`);
         return { gate: 'open', why: plus.state?.().why ?? null };
       });
+      // The included AI only sets things up (KeaC 0.48, features has setupOnly). A Kea from before it still sends its
+      // chat through the relay: it must get the plain refusal it already shows (403, code own_ai_only), never an
+      // answer paid for by the owner; a set-up call is not turned away by that rule.
+      await r.step('the included AI only sets things up: a chat gets the refusal every Kea shows', async () => {
+        const health = await pc.hub.req('GET', '/v1/health', undefined, { auth: false });
+        if (!health.features.includes('setupOnly')) return { rule: 'this Kea account server is from before it' };
+        const ask = (feature) => call(K.base, 'POST', '/v1/ai/v1/messages', { token: pc.hub._token(), body: { max_tokens: 16, messages: [{ role: 'user', content: 'Hello' }] }, headers: { 'x-kea-kind': 'panel', 'x-kea-feature': feature, 'x-kea-app': 'desktop/compat' } });
+        const chat = await ask('assistant');
+        check(chat.status === 403 && chat.body?.code === 'own_ai_only' && /^Kea needs an AI of your own for this\./.test(String(chat.body?.error || '')), `a chat: ${chat.status} ${JSON.stringify(chat.body).slice(0, 200)}`);
+        const unlabelled = await call(K.base, 'POST', '/v1/ai/v1/messages', { token: pc.hub._token(), body: { max_tokens: 16, messages: [{ role: 'user', content: 'Hello' }] }, headers: { 'x-kea-kind': 'panel' } });
+        check(unlabelled.status === 403 && unlabelled.body?.code === 'own_ai_only', `an older Kea's unlabelled chat: ${unlabelled.status} ${JSON.stringify(unlabelled.body).slice(0, 200)}`);
+        const setup = await ask('setup:engine');
+        check(setup.body?.code !== 'own_ai_only', `a set-up call was turned away: ${setup.status} ${JSON.stringify(setup.body).slice(0, 200)}`);
+        return { chat: chat.body.code, setup: setup.body?.code || setup.status };
+      });
     }
     await r.step('files sync', async () => {
       const root = pc.hub.syncRoot();

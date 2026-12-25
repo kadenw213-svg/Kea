@@ -67,7 +67,7 @@ const LENGTHS = [
 
 /** The needs line on the "Make your own class" card (ScholarScreen.tsx). */
 export function MakeClassNeeds({ className = 'add-needs' }: { className?: string }) {
-  return <div className={className}>Needs: your own AI (your Claude plan, a Claude API key, or another AI you connect). Kea’s included AI doesn’t make whole classes.</div>;
+  return <div className={className}>Needs: your own AI (your Claude plan, a Claude API key, or another AI you connect).</div>;
 }
 
 /** What's needed before a class can be made, in plain words. */

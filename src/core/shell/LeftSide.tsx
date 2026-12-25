@@ -157,7 +157,7 @@ function AccountMenu() {
             </div>
           )}
           {signedOut && (
-            <button className="menu-item" disabled={waits} title={waits ? `${SIGN_IN_WAITS} Kea tries again by itself.` : 'Sign in to use Kea’s AI, your classes, Kea cloud and organizations. Your files stay on this computer either way.'} onClick={() => (close(), void signInWithGoogle())}>
+            <button className="menu-item" disabled={waits} title={waits ? `${SIGN_IN_WAITS} Kea tries again by itself.` : 'Sign in to use your classes, Kea cloud and organizations. Your files stay on this computer either way.'} onClick={() => (close(), void signInWithGoogle())}>
               <LogIn size={16} /> Sign in with Google
             </button>
           )}

@@ -3,9 +3,10 @@
 // the same three choices at the top of Settings → AI. It is the one choice for all of Kea
 // (ai.engine, ai.model, ai.effort): the sidebar, pipeline steps on "Default", and School's own AI on the engines it
 // knows. Everything else about AI is under Advanced in Settings → AI.
-// The order and the notes are the recommendation (owner, 2026-12-24): Claude Code or Codex for someone who has one,
-// Gemini (free with a Google account) for students and most people, and Kea's included AI last: it is a small, capped
-// fallback, used only while no AI of the person's own is ready on this PC (leaveIncluded).
+// The order and the notes are the recommendation (owner, 2026-12-25): a Claude or ChatGPT plan, through Claude Code or
+// Codex, is the main choice; Google's are listed after them. Kea's included AI is not a choice: it only sets the
+// person's own AI up (electron/core/engine/includedAi.cjs), so a Kea with nothing chosen shows the set-up card
+// (AiSetup.tsx). An AI that isn't on this PC yet is set up by Kea when it is chosen: nothing to install by hand.
 import { useEffect, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { Check, ChevronDown, ChevronLeft } from 'lucide-react';
@@ -19,17 +20,21 @@ import { EFFORTS, type EngineId } from '../account/aiChoice';
 import { chooseEngine, useEngineChoice } from '../account/aiChoiceUi';
 import { MODEL_CHOICES } from '../../lib/assistant';
 import { toast } from '../../store';
+import { ConnectRun } from '../connect/ConnectRun';
 
 export const ENGINE_NAMES: Record<EngineId, { name: string; note: string }> = {
-  'claude-code': { name: 'Claude', note: 'Your own Claude plan, through Claude Code. The best choice if you have one' },
-  codex: { name: 'Codex', note: 'Your own ChatGPT plan, through Codex. The best choice if you have one' },
-  'gemini-cli': { name: 'Gemini', note: 'Free with a Google account, through Gemini CLI. The best start for students and most people' },
-  antigravity: { name: 'Antigravity', note: 'Your own Google account, through Antigravity' },
+  'claude-code': { name: 'Claude', note: 'Your own Claude plan (Pro or Max), through Claude Code. The main choice' },
+  codex: { name: 'Codex', note: 'Your own ChatGPT plan, through Codex. The main choice if you use ChatGPT' },
+  'gemini-cli': { name: 'Gemini', note: 'A paid Google plan, through Gemini CLI. Google’s free accounts use Antigravity' },
+  antigravity: { name: 'Antigravity', note: 'Google’s Gemini models, free with a Google account, through Antigravity' },
   api: { name: 'An API key or a model on this PC', note: 'Any AI you connected under Your own AI' },
-  'kea-account': { name: 'Kea’s AI', note: 'Included, small and capped: chats and studying only, until you connect an AI of your own' }
+  'kea-account': { name: 'Not set up', note: 'Kea needs an AI of your own. Choose one and Kea sets it up' }
 };
-/** What Settings → AI says under the choice while Kea is on its included AI. */
-export const RECOMMEND = 'Kea works best on an AI of your own. If you have Claude Code or Codex, choose it. If not, Gemini is free with a Google account and is the best start for students and most people. A model on your own PC (Ollama and others, under Your own AI below) is private and works offline, but is weaker.';
+/** The AIs a person can choose. (Kea's included AI only sets these up; it runs nothing else.) */
+export const CHOICES = (Object.keys(ENGINE_NAMES) as EngineId[]).filter((id) => id !== 'kea-account');
+const PROGRAMS: EngineId[] = ['claude-code', 'codex', 'gemini-cli', 'antigravity'];
+/** What Settings → AI says under the choice while no AI is chosen. */
+export const RECOMMEND = 'Everything in Kea runs on an AI of your own. Claude (a Pro or Max plan) or Codex (a ChatGPT plan) is the main choice: choose one and Kea sets it up for you. Antigravity is free with a Google account, with small limits. A model on your own PC (Ollama and others, under Your own AI below) is private and works offline, but is weaker.';
 
 /** The person's own AI that is ready on this PC, best first, or '' (an engine that can't say counts as ready). */
 export function ownReady(list: EngineInfo[]): EngineId | '' {
@@ -40,8 +45,8 @@ export function ownReady(list: EngineInfo[]): EngineId | '' {
   return list.find((x) => x.id === 'api')?.models?.length ? 'api' : '';
 }
 /**
- * Kea's included AI is only for someone with no AI of their own: with one ready on this PC, Kea moves to it and says
- * so once. (`ai.keepIncluded`, set by hand in the settings file, keeps the included AI: the owner's own tests.)
+ * With nothing chosen and an AI of the person's own ready on this PC, Kea moves to it and says so once.
+ * (`ai.keepIncluded`, set by hand in the settings file, keeps Kea's included AI: the owner's own tests.)
  */
 function leaveIncluded(list: EngineInfo[]) {
   const v = useSettings.getState().values;
@@ -49,7 +54,7 @@ function leaveIncluded(list: EngineInfo[]) {
   const own = ownReady(list);
   if (!own) return;
   pickEngine(own, list);
-  toast(`Kea runs on ${own === 'api' ? 'the AI you connected' : ENGINE_NAMES[own].name} now. Kea’s included AI is only for when you have no AI of your own.`, 'info');
+  toast(`Kea runs on ${own === 'api' ? 'the AI you connected' : ENGINE_NAMES[own].name} now.`, 'info');
 }
 const EFFORT_NAMES: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' };
 
@@ -75,7 +80,17 @@ function modelsFor(engine: EngineId, info?: EngineInfo): { id: string; name: str
   if (engine === 'api') return own;
   return [{ id: '', name: 'Automatic', note: `${ENGINE_NAMES[engine].name}’s own choice` }, ...own];
 }
-const notReady = (i?: EngineInfo) => (!i?.status ? '' : !i.status.installed ? 'Not installed on this PC' : !i.status.loggedIn ? 'Not signed in' : '');
+const notReady = (i?: EngineInfo) => (!i?.status ? '' : !i.status.installed ? 'Not on this PC yet: Kea sets it up' : !i.status.loggedIn ? 'Not signed in: Kea signs it in' : '');
+/** What main says about one engine, in a component (asked when first needed). */
+export function useEngineInfo(id: EngineId): EngineInfo | undefined {
+  useEffect(() => void loadEngines(), []);
+  return useEngines((s) => s.list.find((e) => e.id === id));
+}
+/** Whether the chosen AI still has to be set up: nothing chosen, or a program that isn't on this PC or isn't signed in. */
+export function needsSetUp(engine: EngineId, info: EngineInfo | undefined, keepIncluded: boolean): boolean {
+  if (engine === 'kea-account') return !keepIncluded;
+  return PROGRAMS.includes(engine) && !!info?.status && (!info.status.installed || !info.status.loggedIn);
+}
 
 function useChoices() {
   const c = useEngineChoice();
@@ -118,7 +133,7 @@ export function EnginePicker({ extra, onPlan = false, showBars = true }: { extra
   useEffect(() => void loadEngines(), []);
   useEffect(() => watchGovernor(), []);
   const level = useGovernor((s) => s.state?.engines?.[c.engine]);
-  const label = c.engine === 'kea-account' ? 'Kea’s AI' : model?.id ? model.name.split(' · ')[0] : ENGINE_NAMES[c.engine].name.replace(/^An API key.*/, 'Choose a model');
+  const label = c.engine === 'kea-account' ? 'Choose an AI' : model?.id ? model.name.split(' · ')[0] : ENGINE_NAMES[c.engine].name.replace(/^An API key.*/, 'Choose a model');
   const mark = level?.level === 'hard' ? 'hard' : level?.level === 'soft' ? 'soft' : '';
   const why = mark ? `${level!.why || (mark === 'hard' ? 'This AI’s limit is reached.' : 'This AI is close to its limit.')}${until(level!.resetsAt)}` : '';
   return (
@@ -146,7 +161,7 @@ export function EnginePicker({ extra, onPlan = false, showBars = true }: { extra
           <div className="model-menu" data-testid="engine-menu">
             {why && <div className={`menu-note engine-why ${mark}`}>{why}</div>}
             <div className="menu-title">AI</div>
-            {(Object.keys(ENGINE_NAMES) as EngineId[]).map((id) => {
+            {CHOICES.map((id) => {
               const on = id === c.engine;
               const no = notReady(list.find((e) => e.id === id));
               return (
@@ -214,7 +229,8 @@ export function EngineSettings() {
             <b>AI</b>
           </label>
           <select className="select" value={c.engine} onChange={(e) => pickEngine(e.target.value as EngineId, list)} aria-label="Which AI runs Kea" data-testid="engine-select">
-            {(Object.keys(ENGINE_NAMES) as EngineId[]).map((id) => (
+            {c.engine === 'kea-account' && <option value="kea-account">Choose an AI</option>}
+            {CHOICES.map((id) => (
               <option key={id} value={id}>
                 {ENGINE_NAMES[id].name}
               </option>
@@ -248,11 +264,11 @@ export function EngineSettings() {
           </select>
         </div>
         <p className="pl-sub">
-          {ENGINE_NAMES[c.engine].note}.{why ? ` ${why}${info?.status?.help ? `: ${info.status.help}` : '.'}` : ''}
-          {c.engine === 'api' && !models.length ? ' Connect one under Your own AI, below.' : ''}
+          {ENGINE_NAMES[c.engine].note}.{c.engine === 'api' && !models.length ? ' Connect one under Your own AI, below.' : ''}
           {['codex', 'gemini-cli', 'antigravity'].includes(c.engine) ? ' Chats, pipelines, lessons and study questions run on it. Class scans need a Claude plan of your own; your classes still update without one.' : ''}
           {c.engine === 'kea-account' ? ` ${RECOMMEND}` : ''}
         </p>
+        {why && PROGRAMS.includes(c.engine) && <ConnectRun key={c.engine} input={{ engine: c.engine }} label={ENGINE_NAMES[c.engine].name} onDone={() => void loadEngines(true)} onSwitch={(to) => pickEngine(to as EngineId, list)} />}
       </section>
     </div>
   );

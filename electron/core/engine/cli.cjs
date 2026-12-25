@@ -1,7 +1,7 @@
-// Claude Code and Codex sessions: finding the two command-line tools, whether they're signed in, and the command lines
-// Kea starts them with. Kea never signs in for the person and never reads or keeps a key or token: it only asks each
-// tool "are you signed in?" (claude auth status, codex login status) and runs it as it is, with the person's own
-// account and settings. Pure Node apart from the finder, so tests check the command lines.
+// Claude Code and Codex sessions: finding the two command-line tools (the copy Kea installed, else the person's own),
+// whether they're signed in, and the command lines Kea starts them with. Kea never reads or keeps a key or token: it
+// only asks each tool "are you signed in?" (claude auth status, codex login status) and runs it with the person's own
+// account and settings. Installing and signing in: install.cjs and setup.cjs. Pure Node apart from the finder, so tests check the command lines.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -55,6 +55,8 @@ async function findClaude(packaged = true) {
 async function findCodex(packaged = true) {
   const s = standIn('codex', packaged);
   if (s) return s;
+  const own = require('./install.cjs').own('codex');
+  if (own) return [own.program];
   const home = os.homedir();
   const npm = path.join(process.env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm', 'node_modules', '@openai', 'codex');
   const triples = ['x86_64-pc-windows-msvc', 'aarch64-pc-windows-msvc'];
@@ -131,16 +133,9 @@ async function status(packaged = true) {
     out.codex.version = (/(\d+\.\d+\.\d+)/.exec(v.out) || [])[1] || '';
     Object.assign(out.codex, parseCodexAuth(a.code, a.out));
   }
-  out.claude.help = !claude
-    ? 'Claude Code isn’t installed. Install it from claude.com/code (or run “npm install -g @anthropic-ai/claude-code” in a terminal), then come back here.'
-    : !out.claude.loggedIn
-      ? 'Claude Code isn’t signed in. Open a terminal, run “claude”, and sign in there with /login. Kea never signs in for you.'
-      : '';
-  out.codex.help = !codex
-    ? 'Codex isn’t installed (Kea looks for its command-line program, codex.exe). Install it with “npm install -g @openai/codex” in a terminal. The Codex desktop app alone can’t be run from Kea.'
-    : !out.codex.loggedIn
-      ? 'Codex isn’t signed in. Open a terminal and run “codex login”. Kea never signs in for you.'
-      : '';
+  const I = require('./install.cjs');
+  out.claude.help = !claude ? I.notSetUp('claude-code') : !out.claude.loggedIn ? I.notSignedIn('claude-code') : '';
+  out.codex.help = !codex ? I.notSetUp('codex') : !out.codex.loggedIn ? I.notSignedIn('codex') : '';
   return out;
 }
 

@@ -13,6 +13,7 @@ import { useOwnAi } from '../../lib/ownAi';
 import { useAiProvider } from '../../core/account/aiChoiceUi';
 import { clientLabel, deviceLabel } from '../../core/account/pairing';
 import { credentials } from '../../core/connect/credentials';
+import { ConnectRun } from '../../core/connect/ConnectRun';
 import { Logo } from '../Logo';
 import { DriveLogo } from '../home/DriveLogo';
 import { ConnectDrives } from '../home/ConnectDrives';
@@ -187,43 +188,24 @@ const goTo = (fn: () => void, onLeave?: () => void) => () => {
 /** The own Claude plan: signing in to Claude, then using it for AI features. */
 function PlanDrawer({ facts, refresh }: { facts: ConnFacts; refresh(): void }) {
   const own = useOwnAi();
-  const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<{ loggedIn: boolean; email: string } | null>(facts.plan);
   const using = facts.aiChoice === 'plan';
   useEffect(() => {
     safe(api.assistant.planStatus(), null as any).then((p) => p && setPlan({ loggedIn: !!p.loggedIn, email: p.email || '' }));
   }, []);
-  if (!own.claudePlan) return <p className="conn-note">Using your own Claude plan in Kea is switched off for now, so AI features run on Kea’s AI. You can connect a Claude API key under “Your own AI keys and models” instead.</p>;
-  const signIn = async () => {
-    setBusy(true);
-    try {
-      const r = await api.assistant.planSignIn();
-      if (r.loggedIn) {
-        setPlan({ loggedIn: true, email: r.email || '' });
-        toast('Signed in to Claude.', 'success');
-      } else toast('Claude sign-in didn’t finish. Try again; a sign-in page opens in your browser.', 'error');
-    } catch (e: any) {
-      toast(String(e?.message || e), 'error');
-    }
-    setBusy(false);
-    refresh();
-  };
+  if (!own.claudePlan) return <p className="conn-note">Using your own Claude plan in Kea is switched off for now. You can connect a Claude API key under “Your own AI keys and models” instead.</p>;
   const use = (on: boolean) => {
     chooseRoute(on ? 'plan' : 'kea');
-    toast(on ? 'AI features run on your own Claude plan now.' : 'AI features run on Kea’s AI again.', 'success');
+    toast(on ? 'AI features run on your own Claude plan now.' : 'Your Claude plan is no longer used. Choose another AI in Settings → AI.', 'success');
     refresh();
   };
   return (
     <div className="conn-drawer-body">
       <p className="conn-note">
-        Kea’s AI runs on your Claude Pro or Max plan instead of Kea’s allowance, through Anthropic’s own sign-in. {plan?.loggedIn ? `Signed in${plan.email ? ` as ${plan.email}` : ''}.` : 'A sign-in page opens in your browser; Kea sets up what it needs first.'}
+        Kea runs on your Claude Pro or Max plan, through Anthropic’s own sign-in. {plan?.loggedIn ? `Signed in${plan.email ? ` as ${plan.email}` : ''}.` : 'Kea gets Claude Code and signs you in.'}
       </p>
       <div className="conn-acts">
-        {!plan?.loggedIn && (
-          <button className="btn primary sm" disabled={busy} onClick={signIn}>
-            {busy && <Loader2 size={14} className="spin" />} {busy ? 'Waiting for Claude…' : 'Sign in to Claude'}
-          </button>
-        )}
+        {!plan?.loggedIn && <ConnectRun input={{ engine: 'claude-code' }} label="Claude" onDone={(r) => (setPlan({ loggedIn: true, email: (/ as (\S+@\S+)\.$/.exec(r.words) || [])[1] || '' }), refresh())} />}
         {plan?.loggedIn && !using && (
           <button className="btn primary sm" onClick={() => use(true)}>
             Use it for AI features
@@ -242,7 +224,7 @@ function PlanDrawer({ facts, refresh }: { facts: ConnFacts; refresh(): void }) {
   );
 }
 
-/** Kea's AI: on with the account; the own-AI choices one click away. */
+/** Kea's AI only sets things up: the own-AI choices one click away. */
 function KeaAiDrawer({ facts, refresh, tour }: { facts: ConnFacts; refresh(): void; tour?: boolean }) {
   const [more, setMore] = useState<'' | 'plan' | 'own'>('');
   const signedIn = !!facts.account && facts.account.state !== 'none';
@@ -250,8 +232,8 @@ function KeaAiDrawer({ facts, refresh, tour }: { facts: ConnFacts; refresh(): vo
     <div className="conn-drawer-body">
       <p className="conn-note">
         {signedIn
-          ? 'Kea’s AI is on: press Ctrl+Shift+J in any file, or the ✦ button, to ask about it or have it make changes. It also reads your class sites and makes study questions. Nothing to set up.'
-          : 'Kea’s AI comes with a free Kea account: sign in first (the Kea account step). Your documents and editors work without it.'}
+          ? 'Kea’s AI sets up your own AI and your other connections for you. The chat and everything else run on your own AI: open the chat (Ctrl+Shift+J) and Kea sets one up.'
+          : 'Kea’s AI comes with a free Kea account and sets up your own AI for you: sign in first (the Kea account step). Your documents and editors work without it.'}
       </p>
       <div className="conn-acts">
         {!tour && (

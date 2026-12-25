@@ -798,8 +798,6 @@ function register() {
   // Claude Code then, only Kea's study tools and that AI.)
   handleApp(ipcMain, 'scholar:check', (_e, site) => at(site, async () => ({ ...(await workspace.check()), ai: ownScans() ? { own: true, name: ownAi().label(), ready: !ownAi().problem(), why: ownAi().problem() || null } : { own: false } })));
   handleApp(ipcMain, 'scholar:installUv', (e) => workspace.installUv(lines(e)));
-  handleApp(ipcMain, 'scholar:installClaude', (e) => claudeCode.installClaude(lines(e)));
-  handleApp(ipcMain, 'scholar:signInClaude', () => claudeCode.signInClaude());
   handleApp(ipcMain, 'scholar:setupEngine', (e, site) => at(site, () => workspace.setupEngine(browser.schoolInfo().home, lines(e))));
 
   // Scans.
@@ -1176,11 +1174,12 @@ function register() {
   // are set up on first need); on the person's own key, the key; on their own Claude plan, Claude Code and the engine.
   handleApp(ipcMain, 'scholar:makeRoute', async () => {
     const way = require('./direct.cjs').way();
-    if (way === 'kea') return require('../../../electron/core/packs/api.cjs').hub.signedIn() ? { ok: true, way } : { ok: false, way, why: 'Sign in to your Kea account (Sign in, at the bottom left) to make study sets.' };
+    // (Kea's included AI only sets things up. The questions already here, and their code-made versions, need no AI.)
+    if (way === 'kea') return { ok: false, way, why: 'New questions are written by an AI of your own. Open the chat (Ctrl+Shift+J) and Kea sets one up for you. Your classes, your calendar and the questions you already have work without one.' };
     if (way === 'key') return (await Promise.resolve(require('../../../electron/core/packs/api.cjs').claudeRoute.claudeKey()).catch(() => '')) ? { ok: true, way } : { ok: false, way, why: 'Add your API key in Settings → AI, or set Run AI features on back to Kea.' };
     if (way === 'own') return ownAi().problem() ? { ok: false, way, why: ownAi().problem() } : { ok: true, way, label: ownAi().label() };
     const c = await workspace.check().catch(() => null);
-    return c?.claude && c.account?.loggedIn && c.engineReady ? { ok: true, way: 'plan' } : { ok: false, way: 'plan', why: 'Your own Claude plan isn’t connected here. Sign in to Claude in Classes → Set up, or set Settings → AI → Run AI features on back to Kea.' };
+    return c?.claude && c.account?.loggedIn && c.engineReady ? { ok: true, way: 'plan' } : { ok: false, way: 'plan', why: 'Your own Claude plan isn’t connected here. Open Classes → Set up and press Connect: Kea signs it in.' };
   });
   // Concept maps (Kea 0.171). conceptMap: one chapter's map; `build`: write it now when it is missing or out of date
   // (the student opened the chapter's study). conceptMaps: which chapters of a class have one.

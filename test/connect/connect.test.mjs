@@ -117,7 +117,7 @@ test('the connecting tools are offered to a connecting run’s own chat, alone, 
   const reg = createRegistry({ window: async () => (askedWindow++, [{ id: 'read_document', title: 'Read', description: 'x', input_schema: { type: 'object', properties: {} }, effect: 'read' }]) });
   for (const f of require('../../electron/core/tools/builtin/families.cjs')) reg.add(f.owner, f.records, f.defaults);
   const mine = (await reg.list({ tab: 'connect:abc', only: true }, { mode: 'lean' })).map((r) => r.id);
-  assert.deepEqual(mine, ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_fail']);
+  assert.deepEqual(mine, ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_needs_plan', 'connect_fail']);
   assert.equal(askedWindow, 0, 'the window isn’t asked: a connecting run needs nothing from it');
   for (const scope of [{ tab: 'chat1' }, { tab: 'chat1', only: true }, { outside: true }, { tab: 'chat1', search: true }]) {
     const ids = (await reg.list(scope)).map((r) => r.id);

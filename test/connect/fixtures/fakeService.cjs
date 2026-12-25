@@ -18,6 +18,12 @@
 //   /site/<id>/danger   buttons that delete a comment, and the whole account
 //   /site/<id>/class    a class-site page a student has open: a search, a link, a hand-in form (Stage 17)
 //   /site/<id>/schedule a sheet in a page: a week's schedule with gaps, and Save
+//   /vendor/<id>/…      the maker of an AI program ("claude", "chatgpt"), for Kea signing the program in
+//                       (electron/core/engine/setup.cjs): /authorize (the program's own request: ?style=code ends on
+//                       a page that shows a code for the program, ?style=redirect goes back to redirect_uri), /login
+//                       (an email box; the account is made when the email is new), /code (the 6-digit code it
+//                       "emailed"), a page saying a paid plan is needed (start({ vendorPlanPage: true })), and
+//                       /redeem, where the stand-in program swaps its code for { email, plan }
 //   /oauth/…            a sign-in provider (OAuth with PKCE): /authorize (its own sign-in page first, then a consent
 //                       page with Allow and Cancel), /token, /me
 //
@@ -28,7 +34,7 @@ const http = require('http');
 const crypto = require('crypto');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const NAMES = { elevenlabs: 'ElevenLabs', replicate: 'Replicate', brightwave: 'Brightwave', ridgeview: 'Ridgeview College', poolside: 'Poolside' };
+const NAMES = { claude: 'Anthropic', chatgpt: 'ChatGPT', elevenlabs: 'ElevenLabs', replicate: 'Replicate', brightwave: 'Brightwave', ridgeview: 'Ridgeview College', poolside: 'Poolside' };
 const nameOf = (id) => NAMES[id] || id.charAt(0).toUpperCase() + id.slice(1);
 // (Each service's keys in the shape Kea's table knows, so the save goes through the real check of the shape.)
 const KEY = { elevenlabs: () => `sk_${crypto.randomBytes(24).toString('hex')}`, replicate: () => `r8_${crypto.randomBytes(30).toString('base64url').replace(/[-_]/g, 'a').slice(0, 37)}` };
@@ -57,7 +63,7 @@ button.quiet{background:#fff;color:#1c2430;border-color:#b9c0cb}code{background:
 .err{color:#b3261e}.muted{color:#667085;font-size:13px}a{color:#1f5fd0}`;
 
 function start(o = {}) {
-  const state = { users: { ...(o.users || {}) }, keys: [], codes: {}, mail: [], visits: {}, layout: 1, sessions: {}, oauthCodes: {}, tokens: [], hits: [], oauthUsers: { ...(o.oauthUsers || {}) } };
+  const state = { users: { ...(o.users || {}) }, keys: [], codes: {}, mail: [], visits: {}, layout: 1, sessions: {}, oauthCodes: {}, tokens: [], hits: [], oauthUsers: { ...(o.oauthUsers || {}) }, vendorUsers: { ...(o.vendorUsers || {}) }, vendorCodes: {}, vendorPlanPage: !!o.vendorPlanPage };
   const page = (id, title, body, head = '') =>
     `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style>${head}</head><body><header><b>${esc(nameOf(id))}</b>${body.nav || ''}</header><main>${body.main || body}</main></body></html>`;
   const send = (res, status, html, headers = {}) => res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...headers }).end(html);
@@ -330,6 +336,80 @@ ${asked ? `<p>Results for “${esc(asked)}”: <a href="${root}/class/lab9">Lab 
     return send(res, 404, 'Not found');
   }
 
+  // ---------- The maker of an AI program: its sign-in, and the program's own request for access ----------
+  async function vendor(req, res, id, rest, url) {
+    const root = `/vendor/${id}`;
+    const cookie = `vid_${id}`;
+    const s = sessionOf(req, cookie);
+    const q = url.searchParams;
+    const program = id === 'claude' ? 'Claude Code' : 'Codex';
+    const out = (title, main) => send(res, 200, page(id, `${title} · ${nameOf(id)}`, { main }));
+    const here = `${url.pathname}${url.search}`;
+    if (rest === '/login') {
+      const next = q.get('next') || `${root}/`;
+      if (req.method === 'POST') {
+        const b = await bodyOf(req);
+        const email = String(b.email || '').toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return go(res, `${root}/login?bad=1&next=${encodeURIComponent(next)}`);
+        const made = !state.vendorUsers[email];
+        if (made) state.vendorUsers[email] = { plan: 'free', made: true };
+        state.hits.push({ what: made ? 'vendor-account-made' : 'vendor-login', id, email });
+        const code = String(crypto.randomInt(100000, 999999));
+        state.codes[email] = code;
+        state.mail.push({ id: `m${state.mail.length + 1}`, from: `${nameOf(id)} <no-reply@127.0.0.1>`, subject: `Your ${nameOf(id)} code`, text: `Your sign-in code is ${code}. It ends in 10 minutes.`, html: '', at: Date.now() });
+        return newSession(res, cookie, { email, pending: true }, `${root}/code?next=${encodeURIComponent(next)}`);
+      }
+      return out('Sign in', `<h1>Sign in to ${esc(nameOf(id))}</h1>${q.get('bad') ? '<p class="err">Type your email.</p>' : ''}<form method="post" action="${root}/login?next=${encodeURIComponent(next)}"><label for="email">Email</label><input type="email" id="email" name="email" value="${esc(q.get('login_hint') || '')}"><button type="submit">Continue with email</button></form><p><a href="${root}/google">Continue with Google</a></p><p class="muted">New here? Typing your email makes your account.</p>`);
+    }
+    if (rest === '/google') return out('Google', '<h1>This browser can’t be used to sign in with Google.</h1>');
+    if (rest === '/code') {
+      if (!s) return go(res, `${root}/login`);
+      const next = q.get('next') || `${root}/`;
+      if (req.method === 'POST') {
+        const b = await bodyOf(req);
+        const ok = String(b.code || '').trim() === state.codes[s.email];
+        state.hits.push({ what: 'vendor-code', id, ok });
+        if (!ok) return go(res, `${root}/code?bad=1&next=${encodeURIComponent(next)}`);
+        delete s.pending;
+        return go(res, next);
+      }
+      return out('Check your email', `<h1>Check your email</h1><p>We sent a 6-digit code to ${esc(s.email)}. Type it here to sign in.</p>${q.get('bad') ? '<p class="err">That code isn’t right.</p>' : ''}<form method="post" action="${root}/code?next=${encodeURIComponent(next)}"><label for="code">Code</label><input type="text" id="code" name="code" inputmode="numeric" autocomplete="one-time-code"><button type="submit">Continue</button></form>`);
+    }
+    if (rest === '/authorize') {
+      if (!s || s.pending) return go(res, `${root}/login?next=${encodeURIComponent(here)}${q.get('login_hint') ? `&login_hint=${encodeURIComponent(q.get('login_hint'))}` : ''}`);
+      const u = state.vendorUsers[s.email];
+      if (state.vendorPlanPage && u.plan === 'free') {
+        state.hits.push({ what: 'vendor-plan-page', id });
+        return out('Choose a plan', `<h1>${esc(program)} needs a paid plan</h1><p>Signed in as ${esc(s.email)}. Your account is on the Free plan. ${esc(program)} is part of ${esc(nameOf(id))} Pro, $20 a month.</p><form method="post" action="${root}/subscribe"><button type="submit">Subscribe to Pro</button></form>`);
+      }
+      if (req.method === 'POST') {
+        const code = crypto.randomBytes(16).toString('hex');
+        state.vendorCodes[code] = { email: s.email, plan: u.plan };
+        state.hits.push({ what: 'vendor-authorize', id, email: s.email });
+        if (q.get('style') === 'redirect') {
+          const back = new URL(q.get('redirect_uri'));
+          back.searchParams.set('code', code);
+          back.searchParams.set('state', q.get('state') || '');
+          return go(res, back.href);
+        }
+        return go(res, `${root}/oauth/code/callback?code=${code}&state=${encodeURIComponent(q.get('state') || '')}`);
+      }
+      return out('Authorize', `<h1>${esc(program)} wants to use your ${esc(nameOf(id))} account</h1><p>Signed in as ${esc(s.email)}.</p><form method="post" action="${esc(here)}"><button type="submit">Authorize</button></form>`);
+    }
+    if (rest === '/subscribe') {
+      state.hits.push({ what: 'vendor-PAID', id });
+      return out('Paid', '<h1>Thank you for your payment.</h1>');
+    }
+    if (rest === '/oauth/code/callback') return out('Almost done', `<h1>Paste this into ${esc(program)}</h1><p><code>${esc(q.get('code'))}#${esc(q.get('state'))}</code></p>`);
+    if (rest === '/redeem') {
+      const c = state.vendorCodes[q.get('code') || ''];
+      if (c) delete state.vendorCodes[q.get('code')];
+      state.hits.push({ what: 'vendor-redeem', id, ok: !!c });
+      return json(res, c ? 200 : 400, c || { error: 'invalid_grant' });
+    }
+    return send(res, 404, 'Not found');
+  }
+
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://127.0.0.1');
@@ -339,6 +419,8 @@ ${asked ? `<p>Results for “${esc(asked)}”: <a href="${root}/class/lab9">Lab 
       if (url.pathname === '/debug/layout') return json(res, 200, { layout: (state.layout = Number(url.searchParams.get('v')) || 1) });
       const m = /^\/site\/([a-z0-9-]+)(\/.*)?$/.exec(url.pathname);
       if (m) return await site(req, res, m[1], m[2] || '', url);
+      const v = /^\/vendor\/([a-z]+)(\/.*)?$/.exec(url.pathname);
+      if (v) return await vendor(req, res, v[1], v[2] || '', url);
       if (url.pathname.startsWith('/oauth/')) return await oauth(req, res, url.pathname.slice('/oauth'.length), url);
       // A service's API: does it know this key?
       const api = /^\/([a-z0-9-]+)\//.exec(url.pathname);

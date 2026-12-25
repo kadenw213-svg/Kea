@@ -14,7 +14,6 @@ module.exports = ({ ipcRenderer }) => ({
     },
     // On the student's Claude plan (Claude Code) instead of an API key.
     planStatus: () => ipcRenderer.invoke('assistant:plan-status'),
-    planSignIn: () => ipcRenderer.invoke('assistant:plan-signin'),
     planUsage: () => ipcRenderer.invoke('assistant:plan-usage-get'),
     planUsageRefresh: () => ipcRenderer.invoke('assistant:plan-usage-refresh'),
     connectors: () => ipcRenderer.invoke('assistant:connectors'),

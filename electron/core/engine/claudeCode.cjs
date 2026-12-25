@@ -1,6 +1,6 @@
-// Claude Code on this PC (the person's own Claude account): finding it, installing it, whether it is signed in, the
-// sign-in window, and the environment a program Kea starts for the AI may see.
-const { spawn, execFile } = require('child_process');
+// Claude Code on this PC (the person's own Claude account): finding it, whether it is signed in, and the environment
+// a program Kea starts for the AI may see. Installing it and signing it in are Kea's own work: install.cjs, setup.cjs.
+const { execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,8 +18,13 @@ const exists = (f) => {
 function where(name) {
   return new Promise((resolve) => execFile('where.exe', [name], { windowsHide: true }, (err, out) => resolve(err ? [] : String(out).split(/\r?\n/).filter(Boolean))));
 }
-/** Claude Code's real executable (not npm's .cmd wrapper, which can't be started hidden cleanly). */
+/**
+ * Claude Code's real executable (not npm's .cmd wrapper, which can't be started hidden cleanly): the copy Kea
+ * installed, else one the person installed themselves.
+ */
 async function findClaude() {
+  const own = require('./install.cjs').own('claude-code');
+  if (own) return own.program;
   const home = os.homedir();
   const appdata = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
   const candidates = [path.join(home, '.local', 'bin', 'claude.exe'), path.join(appdata, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'), path.join(home, '.claude', 'local', 'claude.exe')];
@@ -40,47 +45,8 @@ async function claudeAccount(claude) {
   }
 }
 
-// ---------- Installing ----------
-/** A PowerShell command, hidden (the installers below are their makers' own one-line installers). */
+/** A PowerShell command, hidden (School's set-up of uv uses it). */
 const powershell = (command, onLine) => runHidden('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command], { onLine });
-
-/** Claude Code, with Anthropic's official Windows installer (into the user's own folder). */
-const installClaude = (onLine) => powershell('irm https://claude.ai/install.ps1 | iex', onLine);
-
-/** What to type in a terminal to sign in by hand, when the sign-in window doesn't open. */
-const signInCommand = (claude) => `& "${claude}" auth login`;
-
-/**
- * The command line that opens Claude's sign-in in its own visible window and waits until that window closes. Built by
- * hand and passed verbatim: Node's own quoting turns the window title into `"\"…\""`, which cmd reads as a program
- * called `Sign`, so nothing opened before (Kea 0.87 and earlier).
- */
-const signInLine = (claude) => `/d /s /c "start "Sign in to Claude for Kea" /wait "${claude}" auth login"`;
-
-/**
- * Claude's sign-in needs the user: it opens in its own small window (and their browser), and Kea waits until they're
- * signed in, or the window is closed, or 10 minutes pass. { loggedIn, email?, command } (`command`: to type by hand).
- */
-async function signInClaude() {
-  const claude = await findClaude();
-  if (!claude) throw new Error('Claude Code isn’t installed yet.');
-  const command = signInCommand(claude);
-  let closed = false;
-  try {
-    const child = spawn('cmd.exe', [signInLine(claude)], { windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore' });
-    child.on('error', () => (closed = true));
-    child.on('exit', () => (closed = true));
-  } catch {
-    closed = true;
-  }
-  for (let i = 0; i < 300; i++) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const a = await claudeAccount(claude);
-    if (a.loggedIn) return { ...a, command };
-    if (closed) break;
-  }
-  return { ...(await claudeAccount(claude)), command };
-}
 
 // ---------- The environment a run may see ----------
 // What Claude Code, uv and Python need from Kea's own environment to run on Windows (where things are, the network
@@ -104,7 +70,8 @@ const SECRET_ENV = /TOKEN|KEY|SECRET|PASSW|CREDENTIAL|COOKIE|SESSION|^GH_|^GITHU
 function minimalEnv(env = process.env) {
   const out = {};
   for (const [k, v] of Object.entries(env)) if (v != null && PASS_ENV.has(k.toUpperCase()) && !SECRET_ENV.test(k)) out[k] = v;
-  return out;
+  // (A copy of Claude Code that Kea installed: Kea updates it, and its usage reporting is off.)
+  return { ...out, ...require('./install.cjs').ownEnv('claude-code') };
 }
 
-module.exports = { exists, where, powershell, findClaude, claudeAccount, installClaude, signInClaude, signInLine, signInCommand, minimalEnv };
+module.exports = { exists, where, powershell, findClaude, claudeAccount, minimalEnv };

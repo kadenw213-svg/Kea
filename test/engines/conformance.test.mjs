@@ -718,7 +718,7 @@ for (const v of variants) {
         }
       });
 
-      test('Kea account: for anyone but the owner, a background job is refused before anything is sent, naming Gemini', async () => {
+      test('Kea account: for anyone but the owner, a job and a chat are refused before anything is sent (it only sets things up)', async () => {
         const was = hub.cached;
         hub.cached = () => ({ id: 'acct-1', owner: false });
         const n = v.api.requests.length;
@@ -726,11 +726,12 @@ for (const v of variants) {
           const j = jobs.start(jobInput('SCENARIO:plain Hello.', 'Refused'), { chat: 'tab-jobs' });
           await until('the job’s end', () => jobs.get(j.id).state !== 'running');
           assert.equal(jobs.get(j.id).state, 'failed');
-          assert.match(jobs.get(j.id).error, /This runs only on an AI of your own\..*Gemini is free with a Google account\./);
+          assert.match(jobs.get(j.id).error, /^Kea needs an AI of your own for this\. Set one up now\?$/);
           assert.equal(v.api.requests.length, n, 'nothing was sent');
-          // (A chat still answers.)
+          // (A chat too: everything but setting up runs on the person's own AI.)
           const out = await turn(engine, 'SCENARIO:plain Hello.');
-          assert.equal(out.outcome.error, undefined, out.outcome.error);
+          assert.match(String(out.outcome.error), /^Kea needs an AI of your own for this\. Set one up now\?$/);
+          assert.equal(v.api.requests.length, n, 'nothing was sent');
         } finally {
           hub.cached = was;
           jobs.takeNews('tab-jobs');

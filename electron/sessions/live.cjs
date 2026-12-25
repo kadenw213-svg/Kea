@@ -54,7 +54,7 @@ const newId = () => `r${Date.now().toString(36)}${(++seq).toString(36)}`;
 function explain(text, cliName) {
   const t = String(text || '');
   const name = cliName === 'codex' ? 'Codex' : 'Claude Code';
-  if (/not logged in|please run .*login|invalid api key|authentication|oauth token|401/i.test(t)) return `${name} isn’t signed in. Open a terminal and sign in (${cliName === 'codex' ? 'codex login' : 'claude, then /login'}); Kea never signs in for you.`;
+  if (/not logged in|please run .*login|invalid api key|authentication|oauth token|401/i.test(t)) return `${name} isn’t signed in. Choose it in Settings → AI and Kea signs it in for you.`;
   if (/usage limit|rate limit|limit reached/i.test(t)) return `${name} reached its usage limit. ${(t.match(/resets?[^.\n]*/i) || [''])[0]}`.trim();
   if (/No conversation found|session .* not found/i.test(t)) return `${name} couldn’t find that session to continue. It may have been made in another folder, or deleted.`;
   if (/ENOENT/.test(t)) return `${name} couldn’t be started. Is it still installed?`;

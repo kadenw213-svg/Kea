@@ -1,0 +1,115 @@
+// Connecting an AI program (electron/core/engine/setup.cjs), the parts that need no window: which AI works the
+// sign-in page, Google's sign-in always in the person's own browser, the plan Gemini CLI needs, and the daily update
+// (never a copy the person installed; the last good version back when the new one loses the sign-in). Stand-ins for
+// the downloads (standins/downloads.cjs) and for everything else; no real program, no AI.
+//   node --test test/engines/setup.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const S = require('../../electron/core/engine/setup.cjs');
+const I = require('../../electron/core/engine/install.cjs');
+const downloads = require('./standins/downloads.cjs');
+
+const base = (o = {}) => ({
+  status: async () => ({ installed: false, loggedIn: false }),
+  chosen: () => ({ engine: 'kea-account', model: '', effort: 'medium' }),
+  account: () => ({ email: 'sam@example.test', name: 'Sam', signedIn: true }),
+  setting: (_k, d) => d,
+  version: () => '0.0.0',
+  browser: { loginFor: () => null, canReadCodes: () => true },
+  ...o
+});
+
+test('the AI that works the sign-in page: the person’s own when another is ready, else Kea’s included AI, else none', async () => {
+  try {
+    S._test.setDeps(base());
+    assert.deepEqual(await S.driver('claude-code'), { engine: 'kea-account', model: '', effort: 'medium' });
+    // Signed out of Kea, and nothing of their own: nobody to work the page (the person's own browser, then).
+    S._test.setDeps(base({ account: () => ({ email: '', name: '', signedIn: false }) }));
+    assert.equal(await S.driver('claude-code'), null);
+    // Codex is ready: it signs Claude in. Never the program being connected.
+    S._test.setDeps(base({ status: async (id) => ({ installed: true, loggedIn: id === 'codex' || id === 'claude-code' }) }));
+    assert.equal((await S.driver('claude-code')).engine, 'codex');
+    // The chosen one first, when it is ready.
+    S._test.setDeps(base({ chosen: () => ({ engine: 'antigravity', model: 'x', effort: 'high' }), status: async () => ({ installed: true, loggedIn: true }) }));
+    assert.deepEqual(await S.driver('claude-code'), { engine: 'antigravity', model: 'x', effort: 'high' });
+  } finally {
+    S._test.setDeps(null);
+  }
+});
+
+test('Google’s sign-in is always the person’s own browser, with no AI; Gemini CLI on a free account says to use Antigravity', async () => {
+  const began = [];
+  let agents = 0;
+  let signed = false;
+  const deps = (id, done) =>
+    base({
+      install: { ...I, install: async () => assert.fail('nothing to install') },
+      program: async () => ({ cmd: ['x'], env: {} }),
+      status: async () => ({ installed: true, loggedIn: signed, account: signed ? 'sam@example.test' : '' }),
+      signIn: { GOOGLE: ['antigravity', 'gemini-cli'], begin: (i, _p, o) => (began.push([i, o.ownBrowser]), { url: Promise.resolve(''), back: '', onPage: () => false, done: Promise.resolve().then(() => done()), cancel() {} }) },
+      agent: { start: () => (agents++, assert.fail('no agent for a Google sign-in')) }
+    });
+  try {
+    S._test.setDeps(deps('antigravity', () => ((signed = true), { ok: true })));
+    const lines = [];
+    const r = await S.connect('antigravity', { emit: (e) => lines.push(`${e.type}: ${e.text}`) });
+    assert.deepEqual(r, { ok: true, route: 'engine', engine: 'antigravity', connection: 'Antigravity', words: 'Antigravity is connected as sam@example.test.' });
+    assert.deepEqual(lines, ['line: Connecting Antigravity', 'line: Opening Google’s sign-in in your browser', 'waiting: Waiting for you: sign in to Google in your browser (choose your Google account and allow access)', 'line: Checking Antigravity']);
+    signed = false;
+    S._test.setDeps(deps('gemini-cli', () => ({ ok: false, needsPlan: true })));
+    const g = await S.connect('gemini-cli', {});
+    assert.deepEqual([g.ok, g.switchTo, g.needsPurchase.vendor, g.needsPurchase.url], [false, 'antigravity', 'Google', 'https://geminicli.com/plans/']);
+    assert.match(g.error, /Gemini CLI no longer runs on a free Google account\. Antigravity is Google’s free one: choose it instead\./);
+    assert.deepEqual(began, [['antigravity', true], ['gemini-cli', true]]);
+    assert.equal(agents, 0);
+  } finally {
+    S._test.setDeps(null);
+  }
+});
+
+test('a download that fails ends in plain words, with the maker’s own page for doing it by hand', async () => {
+  try {
+    S._test.setDeps(base({ program: async () => null, install: { ...I, install: async () => Promise.reject(new I.InstallError('blocked', 'codex')) } }));
+    const r = await S.connect('codex', {});
+    assert.deepEqual([r.ok, r.kind, r.link], [false, 'blocked', 'https://developers.openai.com/codex/cli']);
+    assert.doesNotMatch(r.error, /npm|terminal|PATH|\.exe/i);
+  } finally {
+    S._test.setDeps(null);
+  }
+});
+
+test('the daily update: Kea’s own copies only, and a new version that loses the sign-in is put back', async () => {
+  const srv = await downloads.start();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kea-setup-update-'));
+  const inst = I.create({ dir, sources: srv.sources, allowLocal: true, fetch: (u, o) => fetch(u, o), run: async (cmd) => ({ code: 0, out: `${(/version=(\S+)/.exec(fs.readFileSync(cmd[0], 'utf8')) || [])[1]}\n` }), tries: 2, wait: 5 });
+  try {
+    await inst.install('claude-code');
+    await inst.install('codex');
+    srv.release('claude-code', '2.0.0');
+    srv.release('codex', '2.0.0');
+    const asked = [];
+    // (Claude Code 2.0.0 comes up signed out; Codex 2.0.0 keeps its sign-in.)
+    const status = async (id) => (asked.push(id), { installed: true, loggedIn: !(id === 'claude-code' && inst.own(id).version === '2.0.0') });
+    S._test.setDeps(base({ install: { ...I, ...inst }, status }));
+    const out = await S.updateAll({ force: true });
+    assert.deepEqual([inst.own('claude-code').version, inst.own('codex').version], ['1.0.0', '2.0.0']);
+    assert.deepEqual(inst.state('claude-code').bad, ['2.0.0']);
+    assert.deepEqual(Object.keys(out).sort(), ['claude-code', 'codex'], 'only what Kea installed');
+    assert.ok(!asked.includes('gemini-cli') && !asked.includes('antigravity'));
+    // Switched off (Advanced): nothing is looked at.
+    srv.release('codex', '3.0.0');
+    S._test.setDeps(base({ install: { ...I, ...inst }, status, setting: (k, d) => (k === 'ai.engineUpdates' ? false : d) }));
+    assert.deepEqual(await S.updateAll({ force: true }), {});
+    assert.equal(inst.own('codex').version, '2.0.0');
+  } finally {
+    S._test.setDeps(null);
+    await srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

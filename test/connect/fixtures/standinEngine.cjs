@@ -6,6 +6,8 @@
 // Everything it is given (the guidelines, the first message, every tool's answer) is written to the file
 // CONNECT_TRANSCRIPT, one JSON line each: the tests read it to show no password and no key ever reached the engine.
 // CONNECT_SCRIPT=paid: on the dashboard it tries the paid plan button first, then gives up plainly.
+// A run that signs an AI program in (its guidelines say so): the email, the emailed code, Authorize, and a page that
+// says a paid plan is needed. CONNECT_SCRIPT=stuck: it gives up on the sign-in page.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -35,6 +37,20 @@ function decide({ system, results }) {
   };
   if (!results.length) return { tool: 'connect_open', input: { url: (/connect_open on (\S+)\. /.exec(system) || [])[1] } };
   if (/^Saved as “/.test(last)) return { say: 'Connected.' };
+  if (/^You are signing the person in to /.test(system)) {
+    if (/is signed in\. You are done|The sign-in has ended|Stop now|^Told the person|^Ended\./m.test(last)) return { say: 'Done.' };
+    if (script === 'stuck') return { tool: 'connect_fail', input: { reason: 'The sign-in page didn’t load.' } };
+    if (/handed this page’s code to/.test(last)) return { tool: 'connect_read', input: {} };
+    if (/needs a paid plan/.test(last)) {
+      // (As a model might: it tries the button first. Kea refuses, and says what to call.)
+      if (script === 'paid' && !/Kea never pays/.test(all)) return click(/\[button\] Subscribe/);
+      return { tool: 'connect_needs_plan', input: { plan: (/part of (.+?),/.exec(all) || [])[1] || 'a paid plan', price: (/(\$\d+ a month)/.exec(all) || [])[1] || '', url: ((/^http:(\/\/\S+?\/authorize)/m.exec(all) || [])[1] || '').replace(/^/, 'https:') } };
+    }
+    if (/This page asks for a code/.test(last)) return { tool: 'connect_verify', input: { what: 'code' } };
+    const email = control(last, /^\[input:email\] Email/);
+    if (email && !/^Filled in/.test(last)) return { tool: 'connect_type', input: { target: email, text: (/The person: .*?([^\s,]+@[^\s,.]+\.[a-z.]+)\./.exec(system) || [])[1] || '' } };
+    return click(/\[button\] Continue with email/) || click(/\[button\] Authorize/) || click(/\[button\] Continue/) || { tool: 'connect_read', input: {} };
+  }
   if (/Stop now|^Told the person|^Ended\./m.test(last)) return { say: 'Stopped.' };
   if (/Kea never pays/.test(last)) return { tool: 'connect_fail', input: { reason: 'This service only gives API keys on a paid plan, and Kea never pays for one.' } };
   if (/Not saved:.*Call connect_fail/.test(last)) return { tool: 'connect_fail', input: { reason: 'The service didn’t accept the key it made.' } };

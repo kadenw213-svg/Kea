@@ -251,7 +251,7 @@ export function OwnAiPanel() {
           Connect as many AI as you like, all at once: Claude, OpenAI, Gemini, Grok, Mistral, DeepSeek, OpenRouter, Groq, any OpenAI-compatible service, or a model on your own PC (Ollama, LM Studio, llama.cpp), which is private and works offline but is weaker. Every AI step in a pipeline then has them under “Which AI”, so each step can use a different one; the default is in Settings → Pipelines. To run all of Kea on one, choose “An API key or a model on this PC” under Which AI runs Kea, above.
         </p>
         <p className="pl-sub">Keys are saved on this PC with Windows’ protection, sent only to that provider, and never shown again. Requests go straight from this PC to the provider, on your own account; they never use Kea’s AI credits.</p>
-        {provider === 'kea' && choice.engine === 'claude-code' && !own.claudePlan && <p className="pl-sub bad">Using your own Claude plan in Kea is switched off for now, so AI features run on Kea’s AI. Choose another AI above.</p>}
+        {provider === 'kea' && choice.engine === 'claude-code' && !own.claudePlan && <p className="pl-sub bad">Using your own Claude plan in Kea is switched off for now. Choose another AI above.</p>}
         {own.problem && <p className="pl-sub bad">{own.problem}</p>}
         {!own.available && <p className="pl-sub bad">Windows’ protection for saved passwords isn’t available on this PC, so Kea can’t save AI connections here.</p>}
         <div className="pl-list" data-testid="ownai-list">

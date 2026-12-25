@@ -1,5 +1,6 @@
-// The Kea account engine: Kea's included AI, a last resort for someone with a Kea account and no AI of their own
-// connected (includedAi.cjs: chats and essential School tasks only, capped by the Kea account server). The same loop as an
+// The Kea account engine: Kea's included AI, which only sets things up (includedAi.cjs: the agent that connects the
+// person's own AI plan and other services, inside a small one-time allowance on the Kea account server; everything
+// else is refused before it is sent). The same loop as an
 // API key (apiLoop.cjs: the lean tool list through the registry and the gate, the conversation kept in the main
 // process, streaming, usage per feature); what answers a model call is the Kea account server's AI relay (KeaC
 // POST /v1/ai/v1/messages, feature aiRelay), which speaks Anthropic's Messages API, runs the call on Kea's API credits
@@ -34,12 +35,12 @@ function tagHeaders(tags) {
  * `tags`: { feature, reason, conv }.
  */
 async function relay(kind = 'panel', tags = null) {
-  // (Nothing Kea does behind the screen runs on the included AI: said here, before anything is sent.)
+  // (Only setting things up runs on the included AI: said here, before anything is sent.)
   let owner = false;
   try {
     owner = !!hub().cached()?.owner;
   } catch {}
-  const no = require('./includedAi.cjs').refuse(kind, tags?.feature, { owner });
+  const no = require('./includedAi.cjs').refuse(kind, tags?.feature, { owner, reason: tags?.reason });
   if (no) return no;
   if (!hub().signedIn()) return { error: 'Sign in to your Kea account to use Kea’s AI (Sign in, at the bottom left).', code: 'signin' };
   const org = hub();

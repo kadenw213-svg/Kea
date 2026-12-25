@@ -1,4 +1,5 @@
 // The window: the shell (core/shell), the dialogs that sit over it, and the app-wide shortcuts and file drops.
+import { watchNeedsSetup } from './core/chat/AiSetup';
 import { useEffect, useState } from 'react';
 import { Shell } from './core/shell/Shell';
 import { goPlace, goWorkspace, placeForKey } from './core/shell/nav';
@@ -40,6 +41,8 @@ export function App() {
   useEffect(() => watchCloudChanges(), []);
   // Voice (core/voice, docs/contracts/stage19.md): its keys are read in the main process, in every window Kea has open.
   useEffect(() => initVoice(), []);
+  // Kea's included AI only sets things up: what else is asked of it gets the offer to set an AI of one's own up.
+  useEffect(() => watchNeedsSetup(), []);
   useEffect(() => {
     initAutosave();
     api.getPendingOpen().then(async (p) => {

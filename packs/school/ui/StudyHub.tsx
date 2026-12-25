@@ -622,7 +622,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
             <p className="muted">Kea is writing them now, each with a worked walkthrough. They show here as each chapter finishes (a few minutes a chapter).</p>
           ) : canMake ? (
             <>
-              <p className="muted">Kea’s AI can write 25 for {whole ? 'this class' : groups.length === 1 ? short(groups[0]) : `each of its ${groups.length} ${/^Unit/.test(groups[0] || '') ? 'units' : 'chapters'}`}, each with a worked walkthrough. A chapter takes a few minutes.</p>
+              <p className="muted">Your AI can write 25 for {whole ? 'this class' : groups.length === 1 ? short(groups[0]) : `each of its ${groups.length} ${/^Unit/.test(groups[0] || '') ? 'units' : 'chapters'}`}, each with a worked walkthrough. A chapter takes a few minutes.</p>
               <div className="hub-empty-acts">
                 <button className="btn primary" disabled={!!busy || !groups.length} onClick={writeAll}>
                   {busy === 'write' ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />} Write practice questions
@@ -636,8 +636,8 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
             <>
               <p className="muted">
                 {hub && !hub.signedIn
-                  ? 'Kea’s AI writes them, 25 a chapter with a worked walkthrough each. It needs your free Kea account: sign in, then come back here and choose Write practice questions.'
-                  : `Kea’s AI writes them, 25 a chapter with a worked walkthrough each. ${cantMakeWhy()}`}{' '}
+                  ? 'Your AI writes them, 25 a chapter with a worked walkthrough each. Sign in to your free Kea account first, then come back here and choose Write practice questions.'
+                  : `Your AI writes them, 25 a chapter with a worked walkthrough each. ${cantMakeWhy()}`}{' '}
                 Or make your own flashcards for this class now.
               </p>
               <div className="hub-empty-acts">
@@ -758,7 +758,7 @@ export function StudyHub({ scope }: { scope: StudyScope }) {
       {!scope.itemId && !empty && !onDemand && mode !== null && (
         <details className="hub-write-more">
           <summary>Need more questions?</summary>
-          <p className="muted">Kea’s AI can write 25 new questions for each ticked chapter, each with a worked walkthrough. A chapter takes a few minutes; the new questions join that chapter here.</p>
+          <p className="muted">Your AI can write 25 new questions for each ticked chapter, each with a worked walkthrough. A chapter takes a few minutes; the new questions join that chapter here.</p>
           {canMake === false ? (
             <p className="muted hub-write-why">{cantMakeWhy()}</p>
           ) : (

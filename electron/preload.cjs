@@ -141,7 +141,6 @@ module.exports = ({ ipcRenderer }) => ({
     },
     // On the student's Claude plan (Claude Code) instead of an API key.
     planStatus: () => ipcRenderer.invoke('assistant:plan-status'),
-    planSignIn: () => ipcRenderer.invoke('assistant:plan-signin'),
     planUsage: () => ipcRenderer.invoke('assistant:plan-usage-get'),
     planUsageRefresh: () => ipcRenderer.invoke('assistant:plan-usage-refresh'),
     connectors: () => ipcRenderer.invoke('assistant:connectors'),
@@ -959,7 +958,9 @@ module.exports = ({ ipcRenderer }) => {
       run: (runId, spec) => ipcRenderer.invoke('aiEngine:run', runId, spec),
       stop: (runId) => ipcRenderer.invoke('aiEngine:stop', runId),
       send: (runId, content) => ipcRenderer.invoke('aiEngine:send', runId, content),
-      onEvent: on('aiEngine:event')
+      onEvent: on('aiEngine:event'),
+      // Kea's included AI refused something the person asked for: the offer to set an AI of their own up.
+      onNeedsSetup: on('aiEngine:needs-setup')
     }
   };
 };
@@ -1385,8 +1386,6 @@ module.exports = ({ ipcRenderer }) => ({
     siteStatus: (site) => ipcRenderer.invoke('scholar:siteStatus', site),
     check: (site) => ipcRenderer.invoke('scholar:check', site),
     installUv: () => ipcRenderer.invoke('scholar:installUv'),
-    installClaude: () => ipcRenderer.invoke('scholar:installClaude'),
-    signInClaude: () => ipcRenderer.invoke('scholar:signInClaude'),
     setupEngine: (site) => ipcRenderer.invoke('scholar:setupEngine', site),
     run: (task, arg, site) => ipcRenderer.invoke('scholar:run', task, arg, site),
     devices: () => ipcRenderer.invoke('scholar:devices'),

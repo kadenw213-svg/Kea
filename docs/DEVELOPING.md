@@ -101,10 +101,12 @@ src/core/voice/      voice: the switch and the hold-to-talk key, the microphone 
 src/components/      settings, connections, the Files browser
 src/core/account/    the Kea account in the window: sign-in, the profile, which AI runs Kea, Kea cloud's state.
                      Kea is free (since 2026-12-24): every AI of the person's own runs with nothing to
-                     pay, and Kea's included AI (the Kea account engine) is a last resort. Its rules are in
-                     electron/core/engine/includedAi.cjs (chats and essential School tasks only, nothing behind the
-                     screen; the Kea account server holds the same list and the caps). The window leaves it for an
-                     AI of the person's own as soon as one is ready (EnginePicker.tsx leaveIncluded); a test profile
+                     pay, and Kea's included AI (the Kea account engine) only sets things up: the agent that
+                     connects the person's own AI plan and other services (electron/core/engine/includedAi.cjs,
+                     setup.cjs; the Kea account server holds the same rule and a one-time allowance per account).
+                     Kea installs the AI programs itself (engine/install.cjs). With nothing chosen the chat's
+                     first card sets an AI up (src/core/chat/AiSetup.tsx); the window moves to an AI of the
+                     person's own as soon as one is ready (EnginePicker.tsx leaveIncluded); a test profile
                      that must stay on it sets "ai.keepIncluded": true in settings.json, as the harness walk does
 src/core/connect/    connections: saved keys and sign-ins, MCP servers, saved APIs, services and their prices
 src/core/settings/   settings: the registry, the values, the look, and one schema file per section (sections/, listed

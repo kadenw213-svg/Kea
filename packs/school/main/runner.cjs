@@ -1518,7 +1518,7 @@ async function begin(job) {
         } catch {}
         // (Without the shared Claude, say how to fix it: Scans shows the steps to sign in again.)
         const signedOut = (also = '') => {
-          if (Notification.isSupported()) new Notification({ title: 'Your Claude is signed out', body: 'Kea couldn’t run a scan. Open Kea → Scans and click “Sign in to Claude again”.' }).show();
+          if (Notification.isSupported()) new Notification({ title: 'Your Claude is signed out', body: 'Kea couldn’t run a scan. Open Kea → Scans and press Connect: Kea signs it in again.' }).show();
           finish(false, `Your Claude is signed out (its sign-in expires about once a month). Sign in again at the top of Scans.${also ? ` ${also}` : ''}`);
         };
         sharedInstead(job, 'signedOut').then((fb) => (fb.ok ? fellBack(fb.note) : signedOut(fb.error)), () => signedOut());

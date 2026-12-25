@@ -19,9 +19,10 @@ import { PackSlot } from '../packs/PackSlot';
 import { openBar } from '../vault/bar';
 import { under, useSpaces, useWorkspace, workspaceOf } from '../../lib/spaces';
 import { useAssistant, emptyChat, draftOf, setDraft, setFocus, patchChat } from './store';
-import { EnginePicker } from './EnginePicker';
+import { EnginePicker, needsSetUp, useEngineInfo } from './EnginePicker';
 import { RateAnswer } from './RateAnswer';
-import { Item, KeySetup, PlanSetup, Steps, UsageBars, fmt, group, starters } from './parts';
+import { Item, KeySetup, Steps, UsageBars, fmt, group, starters } from './parts';
+import { AiSetup } from './AiSetup';
 import '../../styles/ai.css';
 import '../../styles/assistant.css';
 import '../../styles/selection.css';
@@ -55,7 +56,8 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
   // Kea's own AI (the default): no key or plan to set up, no maker's name on anything.
   const onKea = provider !== 'plan' && provider !== 'api';
   const showBars = useSettings((s) => s.values['assistant.usageBars']) !== false;
-  const [plan, setPlan] = useState<{ installed: boolean; loggedIn: boolean; email: string; plan: string } | null>(null);
+  const keepIncluded = useSettings((s) => s.values['ai.keepIncluded']) === true;
+  const engineInfo = useEngineInfo(choice.engine);
   const [usage, setUsage] = useState<PlanUsage | null>(null);
   // Files waiting to go with the next message (a flier to recreate, concept images, a PDF brief).
   const [pending, setPending] = useState<Attachment[]>([]);
@@ -79,10 +81,9 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
   useEffect(() => {
     if (!key) api.assistant.status().then((k) => useAssistant.getState().set({ key: k }));
   }, [key]);
-  // On the Claude plan: is Claude Code there and signed in, and the plan's latest usage.
+  // On the Claude plan: the plan's latest usage.
   useEffect(() => {
     if (!onPlan) return;
-    api.assistant.planStatus().then(setPlan);
     api.assistant.planUsage().then((u) => u && setUsage(u));
     return api.assistant.onPlanUsage(setUsage);
   }, [onPlan]);
@@ -177,7 +178,9 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
   }, [dropHere]);
 
   const noun = hooks?.noun && hooks.noun !== 'chat' ? hooks.noun : '';
-  const setup = onPlan && plan && (!plan.installed || !plan.loggedIn) ? 'plan' : provider === 'api' && key && !key.hasKey ? 'key' : '';
+  // No AI of the person's own ready yet (nothing chosen, or the chosen program isn't on this PC or signed in): the
+  // chat's first card sets one up.
+  const setup = needsSetUp(choice.engine, engineInfo, keepIncluded) ? 'ai' : provider === 'api' && key && !key.hasKey ? 'key' : '';
   const used = chat.usage.input + chat.usage.output > 0 && setting('assistant.showUsage') !== false;
   return (
     <section
@@ -204,8 +207,8 @@ export function Chat({ tabId, variant, empty }: { tabId: string; variant: 'page'
       }}
     >
       {dropHere && <div className="as-drop">Drop to add to your message</div>}
-      {setup === 'plan' ? (
-        <PlanSetup installed={plan!.installed} onDone={() => api.assistant.planStatus().then(setPlan)} />
+      {setup === 'ai' ? (
+        <AiSetup key={choice.engine} engine={choice.engine === 'kea-account' ? undefined : choice.engine} />
       ) : setup === 'key' ? (
         <KeySetup />
       ) : (

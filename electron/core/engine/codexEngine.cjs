@@ -23,6 +23,7 @@ const ID = 'codex';
 const runs = C.createRuns();
 const control = () => require('../tools/server.cjs');
 const claude = () => require('./claudeCodeEngine.cjs');
+const install = () => require('./install.cjs');
 
 /** Codex's program as a command ([file] or a stand-in), or null. (Not the Sessions stand-in, which speaks `exec`.) */
 const find = async () => C.standIn(ID) || cli.findCodex(true);
@@ -35,11 +36,13 @@ const find = async () => C.standIn(ID) || cli.findCodex(true);
  * Kea's gate would not see it, and on the owner's PC they were 198 more tools sent with every model call.
  * (Their ChatGPT apps and plug-ins go here; the servers in their config.toml are turned off per thread: theirsOff.)
  */
-function serverArgs(conn, own = false) {
+function serverArgs(conn, own = false, noAnalytics = false) {
   return [
     'app-server',
     ...(conn ? ['-c', `mcp_servers.kea={url=${JSON.stringify(conn.url)},bearer_token_env_var="KEA_MCP_TOKEN",default_tools_approval_mode="approve",tool_timeout_sec=1560}`] : []),
-    ...(own ? [] : ['-c', 'features.apps=false', '-c', 'features.plugins=false'])
+    ...(own ? [] : ['-c', 'features.apps=false', '-c', 'features.plugins=false']),
+    // (A copy Kea installed: its usage reporting is off. The person's own copy runs as they set it up.)
+    ...(noAnalytics ? ['-c', 'analytics.enabled=false'] : [])
   ];
 }
 /** The thread settings that turn off each MCP server in the person's own Codex settings (never Kea's). */
@@ -183,7 +186,7 @@ function explain(err) {
   const info = err && err.codexErrorInfo;
   const text = String((err && err.message) || err || '').trim();
   const kind = info === 'usageLimitExceeded' || info === 'rateLimitExceeded' || /usage limit|rate limit/i.test(text) ? 'limit' : info === 'unauthorized' || /not logged in|sign in|unauthorized|authentication required|\b401\b/i.test(text) ? 'signed_out' : 'failed';
-  if (kind === 'signed_out') return { kind, text: 'Codex isn’t signed in. Open a terminal and run “codex login”, then try again. Kea never signs in for you.' };
+  if (kind === 'signed_out') return { kind, text: install().notSignedIn(ID) };
   if (kind === 'limit') return { kind, text: `You’ve reached your ChatGPT plan’s usage limit for Codex. ${text.slice(0, 300)}` };
   return { kind, text: text.slice(0, 400) || 'Codex stopped without answering.' };
 }
@@ -313,7 +316,7 @@ function ownConnectorsOn() {
 async function start(id, spec, emit = () => {}) {
   runs.begin(id);
   const codex = await find();
-  if (!codex) return { error: 'Codex isn’t installed. Install it with “npm install -g @openai/codex” in a terminal, run “codex login”, then choose it again.', errorKind: 'signed_out' };
+  if (!codex) return { error: install().notSetUp(ID), errorKind: 'signed_out' };
   const cwd = claude().workspaceOf(spec);
   const chat = String(spec.chat || '');
   // (The person's own ChatGPT apps and plug-ins: when the run asks, or, for a chat with all of Kea's tools, when
@@ -335,7 +338,7 @@ async function start(id, spec, emit = () => {}) {
   const started = Date.now();
   let peer;
   try {
-    peer = connect(codex, serverArgs(conn, own), { cwd: cwd || C.runFolder(ID, chat), env: { ...process.env, ...(conn ? { KEA_MCP_TOKEN: conn.token } : {}) } });
+    peer = connect(codex, serverArgs(conn, own, !!install().own(ID) && install().own(ID).program === codex[0]), { cwd: cwd || C.runFolder(ID, chat), env: { ...process.env, ...(conn ? { KEA_MCP_TOKEN: conn.token } : {}) } });
   } catch (err) {
     close();
     return { error: `Codex couldn’t start: ${err.message}`, errorKind: 'failed' };
@@ -457,10 +460,10 @@ const send = (id, content) => {
 /** Whether Codex is installed and signed in (`codex login status`: Kea never reads the sign-in itself). */
 async function status() {
   const codex = await find();
-  if (!codex) return { installed: false, loggedIn: false, method: '', version: '', help: 'Codex isn’t installed. Install it with “npm install -g @openai/codex” in a terminal.' };
+  if (!codex) return { installed: false, loggedIn: false, method: '', version: '', help: install().notSetUp(ID) };
   const [v, a] = await Promise.all([cli.runShort(codex, ['--version']), cli.runShort(codex, ['login', 'status'])]);
   const auth = cli.parseCodexAuth(a.code, a.out);
-  return { installed: true, ...auth, version: (/(\d+\.\d+\.\d+)/.exec(v.out) || [])[1] || '', help: auth.loggedIn ? '' : 'Codex isn’t signed in. Open a terminal and run “codex login”. Kea never signs in for you.' };
+  return { installed: true, ...auth, version: (/(\d+\.\d+\.\d+)/.exec(v.out) || [])[1] || '', help: auth.loggedIn ? '' : install().notSignedIn(ID) };
 }
 /** The models the person's plan has, with the effort levels each takes: [{ id, name, efforts, effort, isDefault, vision }]. No AI request. */
 async function models() {

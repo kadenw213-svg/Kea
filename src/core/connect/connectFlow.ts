@@ -6,8 +6,12 @@ import { api } from '../../lib/api';
 import { uid } from '../../lib/util';
 import { useMcpServers } from './mcpServers';
 
-/** What to connect: a service Kea knows (its id or name), an MCP server, a built-in sign-in, or any site's API. */
+/**
+ * What to connect: a service Kea knows (its id or name), an MCP server, a built-in sign-in, any site's API, or an AI
+ * program Kea runs on (`engine`: Kea installs it and signs it in).
+ */
 export interface ConnectInput {
+  engine?: string;
   service?: string;
   mcpUrl?: string;
   oauth?: string;
@@ -25,8 +29,18 @@ export interface ConnectInput {
 }
 export type ConnectEvent = { type: 'line' | 'waiting'; text: string } | { type: 'ask'; ask: string; question: string };
 export type ConnectResult =
-  | { ok: true; route: 'already' | 'oauth' | 'mcp' | 'agent'; connection: string; words: string; mcp?: { url: string; name: string; tools: any[]; connection: string } }
-  | { ok: false; error: string; stopped?: boolean; needsKey?: boolean };
+  | { ok: true; route: 'already' | 'oauth' | 'mcp' | 'agent' | 'pack' | 'engine'; connection: string; words: string; engine?: string; mcp?: { url: string; name: string; tools: any[]; connection: string } }
+  | { ok: false; error: string; stopped?: boolean; needsKey?: boolean; needsPurchase?: NeedsPurchase; link?: string; switchTo?: string };
+/**
+ * A paid plan the person needs before what they connected can be used (an AI program's plan). Kea never pays: the
+ * card says so and opens the maker's plan page. (Kea's payment approval, when it is built, takes this same value.)
+ */
+export interface NeedsPurchase {
+  vendor: string;
+  plan: string;
+  price?: string;
+  url?: string;
+}
 
 interface Bridge {
   run(id: string, input: ConnectInput): Promise<ConnectResult>;

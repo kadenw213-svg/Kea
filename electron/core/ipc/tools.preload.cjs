@@ -33,7 +33,9 @@ module.exports = ({ ipcRenderer }) => {
       run: (runId, spec) => ipcRenderer.invoke('aiEngine:run', runId, spec),
       stop: (runId) => ipcRenderer.invoke('aiEngine:stop', runId),
       send: (runId, content) => ipcRenderer.invoke('aiEngine:send', runId, content),
-      onEvent: on('aiEngine:event')
+      onEvent: on('aiEngine:event'),
+      // Kea's included AI refused something the person asked for: the offer to set an AI of their own up.
+      onNeedsSetup: on('aiEngine:needs-setup')
     }
   };
 };

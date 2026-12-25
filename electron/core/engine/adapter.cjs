@@ -201,6 +201,19 @@ function register({ getWindow }) {
   const { ipcMain } = require('electron');
   const { handleApp } = require('../ipc/ipcGuard.cjs');
   for (const make of Object.values(ENGINES)) make().register?.({ getWindow });
+  // (Kea's own copies of the engines' programs are kept up to date in the background: setup.cjs.)
+  require('./setup.cjs').register();
+  // Something the person asked for was refused by Kea's included AI (it only sets things up): the window offers to
+  // set an AI of their own up. Once in a while at most, and never for what Kea does behind the screen.
+  let offered = 0;
+  const I = require('./includedAi.cjs');
+  I.onOffer((kind, feature, reason) => {
+    if (!I.personAsked(kind, feature, reason) || Date.now() - offered < 10 * 60_000) return;
+    const w = getWindow && getWindow();
+    if (!w || w.isDestroyed()) return;
+    offered = Date.now();
+    w.webContents.send('aiEngine:needs-setup', { words: I.OWN_AI_WORDS });
+  });
   handleApp(ipcMain, 'aiEngine:capabilities', () => Object.fromEntries(Object.keys(ENGINES).map((id) => [id, capabilities(id)])));
   handleApp(ipcMain, 'aiEngine:run', (e, runId, spec) => {
     const run = start(spec && typeof spec === 'object' ? spec : {}, String(runId || ''));

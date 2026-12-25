@@ -3,7 +3,7 @@
 // every op refuses while the feature is off. Events to the window: 'sessions:run' (a running session changed),
 // 'sessions:removed', 'sessions:prompt' (a permission prompt, also a Windows notification when Kea isn't in front).
 // Transcripts are read here, on this PC, and never sent anywhere; Kea's notes on them stay in the profile
-// (sessions\meta.json). Kea never reads or keeps the tools' keys or tokens and never signs in for the person.
+// (sessions\meta.json). Kea never reads or keeps the tools' keys or tokens.
 const { app, ipcMain, Notification, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');

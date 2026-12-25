@@ -35,10 +35,16 @@ const control = () => require('../tools/server.cjs');
 const claude = () => require('./claudeCodeEngine.cjs');
 
 const where = (name) => new Promise((resolve) => execFile(process.platform === 'win32' ? 'where.exe' : 'which', [name], { windowsHide: true }, (err, out) => resolve(err ? [] : String(out).split(/\r?\n/).filter(Boolean))));
-/** Antigravity CLI's program as a command ([file] or a stand-in), or null. Its installer puts it in %LOCALAPPDATA%\agy\bin. */
+const install = () => require('./install.cjs');
+/**
+ * Antigravity CLI's program as a command ([file] or a stand-in), or null: the copy Kea installed, else the person's
+ * own (Google's installer puts it in %LOCALAPPDATA%\agy\bin).
+ */
 async function find() {
   const s = C.standIn(ID);
   if (s) return s;
+  const own = install().own(ID);
+  if (own) return [own.program];
   const home = os.homedir();
   const cands = [path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'agy', 'bin', 'agy.exe'), path.join(home, '.local', 'bin', 'agy'), '/usr/local/bin/agy', '/opt/homebrew/bin/agy'];
   for (const c of cands) if (C.exists(c)) return [c];
@@ -154,7 +160,7 @@ function eventsOf(st, ev) {
 function explain(text) {
   const t = String(text || '').trim();
   const kind = C.errorKind(t);
-  if (kind === 'signed_out') return { kind, text: 'Antigravity CLI isn’t signed in. Open a terminal and run “agy login”, then try again. Kea never signs in for you.' };
+  if (kind === 'signed_out') return { kind, text: install().notSignedIn(ID) };
   if (kind === 'limit') return { kind, text: `You’ve reached your Google plan’s limit for now. ${t.slice(0, 300)}` };
   return { kind, text: t.slice(0, 400) || 'Antigravity CLI stopped without answering.' };
 }
@@ -166,7 +172,7 @@ function explain(text) {
 async function start(id, spec, emit = () => {}) {
   runs.begin(id);
   const agy = await find();
-  if (!agy) return { error: 'Antigravity CLI isn’t installed. Install it from antigravity.google (its command-line app, “agy”), run “agy login”, then choose it again.', errorKind: 'signed_out' };
+  if (!agy) return { error: install().notSetUp(ID), errorKind: 'signed_out' };
   const cwd = claude().workspaceOf(spec);
   const chat = String(spec.chat || '');
   let conn = null;
@@ -268,10 +274,10 @@ const stop = (id) => runs.stop(id);
 /** Whether Antigravity CLI is installed and signed in (`agy login --status`: Kea never reads the sign-in itself). */
 async function status() {
   const agy = await find();
-  if (!agy) return { installed: false, loggedIn: false, method: '', version: '', help: 'Antigravity CLI isn’t installed. Install it from antigravity.google (its command-line app, “agy”).' };
+  if (!agy) return { installed: false, loggedIn: false, method: '', version: '', help: install().notSetUp(ID) };
   const [v, a] = await Promise.all([cli.runShort(agy, ['--version']), cli.runShort(agy, ['login', '--status'])]);
   const loggedIn = a.code === 0 && !/not signed in/i.test(a.out);
-  return { installed: true, loggedIn, method: loggedIn ? (/signed in (?:via|as|with) ([^\n(]+)/i.exec(a.out) || [])[1]?.trim().replace(/[.\s]+$/, '') || '' : '', version: (/(\d+\.\d+\.\d+)/.exec(v.out) || [])[1] || '', help: loggedIn ? '' : 'Antigravity CLI isn’t signed in. Open a terminal and run “agy login”. Kea never signs in for you.' };
+  return { installed: true, loggedIn, method: loggedIn ? (/signed in (?:via|as|with) ([^\n(]+)/i.exec(a.out) || [])[1]?.trim().replace(/[.\s]+$/, '') || '' : '', version: (/(\d+\.\d+\.\d+)/.exec(v.out) || [])[1] || '', help: loggedIn ? '' : install().notSignedIn(ID) };
 }
 /** The models the person's account has (`agy models`: one "id<tab>name" a line). No AI request. */
 async function models() {

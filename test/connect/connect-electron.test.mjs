@@ -73,7 +73,7 @@ test('no account: Kea makes one and enters the emailed code itself, the person o
   assert.equal(r.engineSawKey, false);
   assert.equal(r.engineSawCode, false);
   // How it ran: its own tools only, no web tools, and its AI use under "connect:agent".
-  assert.deepEqual(r.spec, { tools: 'own', web: false, feature: 'connect:agent', callFeature: 'connect:agent', offered: ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_fail'], chat: true });
+  assert.deepEqual(r.spec, { tools: 'own', web: false, feature: 'connect:agent', callFeature: 'connect:agent', offered: ['connect_open', 'connect_read', 'connect_click', 'connect_type', 'connect_sign_in', 'connect_sign_up', 'connect_verify', 'connect_hand_over', 'connect_save_key', 'connect_remember', 'connect_needs_plan', 'connect_fail'], chat: true });
   assert.equal(r.calls.includes('connect_save_key'), true);
   // What worked is in the site's memory, without the key.
   assert.match(r.memory.body, /## What worked\n- Kea made the key saved as “ElevenLabs key” here on \d{4}-\d\d-\d\d\./);

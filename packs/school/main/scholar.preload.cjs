@@ -60,8 +60,6 @@ module.exports = ({ ipcRenderer }) => ({
     siteStatus: (site) => ipcRenderer.invoke('scholar:siteStatus', site),
     check: (site) => ipcRenderer.invoke('scholar:check', site),
     installUv: () => ipcRenderer.invoke('scholar:installUv'),
-    installClaude: () => ipcRenderer.invoke('scholar:installClaude'),
-    signInClaude: () => ipcRenderer.invoke('scholar:signInClaude'),
     setupEngine: (site) => ipcRenderer.invoke('scholar:setupEngine', site),
     run: (task, arg, site) => ipcRenderer.invoke('scholar:run', task, arg, site),
     devices: () => ipcRenderer.invoke('scholar:devices'),

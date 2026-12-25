@@ -2,7 +2,7 @@
 // line for the work in between, the answer, a question, a draft, what was saved or added, a background job), the
 // suggestions an empty chat about a file offers, and the two first-run cards (sign in to a Claude plan, paste a key).
 import { useEffect, useMemo, useState } from 'react';
-import { Check, AlertCircle, ChevronRight, KeyRound, ExternalLink, Wrench, FileText, RefreshCw, LogIn, Undo2 } from 'lucide-react';
+import { Check, AlertCircle, ChevronRight, KeyRound, ExternalLink, Wrench, FileText, RefreshCw, Undo2 } from 'lucide-react';
 import MarkdownIt from 'markdown-it';
 import { chooseRoute } from '../account/aiChoiceUi';
 import { setting } from '../settings';
@@ -292,48 +292,6 @@ export function UsageBars({ usage, onRefresh }: { usage: PlanUsage | null; onRef
       >
         <RefreshCw size={13} className={busy ? 'spin' : ''} />
       </button>
-    </div>
-  );
-}
-
-/** First run on the plan: install Claude Code if needed and sign in with the student's Claude account. */
-export function PlanSetup({ installed, onDone }: { installed: boolean; onDone: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  return (
-    <div className="as-setup">
-      <LogIn size={28} />
-      <div className="as-setup-title">Use your Claude plan</div>
-      <div className="muted">
-        Kea runs Claude through Claude Code, Anthropic’s official app, signed in with your Claude account, so it uses your Pro or Max plan instead of an API key. {installed ? '' : 'Kea installs it for you first (into your own user folder). '}A sign-in window opens in your browser; come back here when it says you’re signed in.
-      </div>
-      {err && <div className="as-err">{err}</div>}
-      <div className="as-setup-actions">
-        <button
-          className="btn primary sm"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setErr('');
-            try {
-              const r = await api.assistant.planSignIn();
-              if (!r.loggedIn)
-                setErr(
-                  `Sign-in didn’t finish. Try again. If no window opened, open Terminal (Windows key, type Terminal), paste ${r.command || 'claude auth login'} and press Enter, sign in in your browser, then come back.`
-                );
-            } catch (e: any) {
-              setErr(e?.message || String(e));
-            }
-            setBusy(false);
-            onDone();
-          }}
-        >
-          {busy ? (installed ? 'Waiting for sign-in…' : 'Installing and signing in…') : 'Sign in to Claude'}
-        </button>
-        <button className="btn sm text" onClick={() => chooseRoute('api')}>
-          Use an API key instead
-        </button>
-      </div>
     </div>
   );
 }

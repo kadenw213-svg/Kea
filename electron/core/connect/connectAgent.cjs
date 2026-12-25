@@ -15,6 +15,12 @@
 // What worked is noted in the site's memory (the vault's _sites note), so the next time goes straight there.
 // The run's AI use is recorded under the feature "connect:agent".
 //
+// The same run signs an AI program in (Claude Code, Codex: engine/setup.cjs): its service is { kind: 'signin' } and
+// `o.signIn` says when the program is signed in. There is no key to save: the engine gets the person through the
+// maker's sign-in page (their email, a code from their mailbox, a new account when they have none) and approves the
+// program's own request; Kea ends the run when the program says it is signed in. A page that says a paid plan is
+// needed ends it with connect_needs_plan (Kea never pays). Recorded under "setup:engine".
+//
 // The engine's tools are one family, `connect-agent`, offered only to a run's own chat ("connect:<run>"). Every tool
 // here answers with text; nothing in this file returns a password or a key to a caller outside the main process.
 'use strict';
@@ -115,6 +121,29 @@ const D = () => (deps ||= defaults());
 function promptFor(run) {
   const s = run.service;
   const g = s.guide;
+  if (s.kind === 'signin') {
+    const prog = s.program || s.name;
+    const lines = [
+      `You are signing the person in to ${s.name} so that ${prog} (the AI program Kea runs on) can use their ${s.name} account, in a browser window of Kea’s. The person asked Kea to do all of this for them. The goal: get through ${s.name}’s sign-in, and approve ${prog}’s request for access when the site asks (Authorize, Allow, Continue). Kea sees by itself when ${prog} is signed in and ends this run; you never see a password, a code or a token.`,
+      '',
+      'How to work:',
+      `- Start with connect_open on ${s.start}. Read pages with connect_read, click with connect_click, type with connect_type. Work by the numbered controls.`,
+      `- The email: type the person’s email (below) into the email box and continue. Choose signing in by email (a code or a link sent to the mailbox) when the site offers it. Don’t choose “Continue with Google”, Apple or Microsoft: those refuse a browser inside an app. If there is no other way in, call connect_fail and say so.`,
+      '- A code the site asks for, or a link it emailed: call connect_verify (what "code" or "link"). Kea reads the person’s email itself and enters the code or opens the link.',
+      '- A page with a password box: call connect_sign_in. Kea fills in the saved password itself. Never type into a password box and never ask for a password.',
+      `- If the person has no ${s.name} account yet, make one with their email: that is part of what they asked for. On a sign-up form call connect_sign_up when it has a password box, fill what else is required (their name, a birthday is not known: if it is required, call connect_hand_over), tick the terms box, and press the form’s own button. A site that makes the account just by confirming the email needs nothing more.`,
+      `- ${prog}’s own request for access (Authorize, Allow): click it yourself. The person asked for this.`,
+      '- A “prove you’re human” check: call connect_hand_over with what "captcha". Don’t hand over anything you can do yourself.',
+      '- A wait for the person can come back as “hasn’t done it yet”: make the same call again. That is not a failure.',
+      `- If the site says the account needs a paid plan or subscription before ${prog} can be used, call connect_needs_plan with the plan’s name, its price as the page shows it, and the page’s address. Never pay, subscribe, start a trial that needs a card, or add a payment method.`,
+      `- After approving, read the page once more (connect_read). When a tool answers that ${prog} is signed in, you are done: answer with one short line.`,
+      '- If it can’t be done, call connect_fail with one plain sentence the person can read. Don’t keep trying the same thing.',
+      RULE
+    ];
+    if (run.person.email || run.person.name) lines.push('', `The person: ${[run.person.name, run.person.email].filter(Boolean).join(', ')}.`);
+    if (run.memory) lines.push('', 'Kea’s notes about this site from before:', run.memory);
+    return { system: lines.join('\n'), first: `Sign ${prog} in to ${s.name}.` };
+  }
   const lines = [
     `You are connecting the service “${s.name}” to Kea for the person, in a browser window they can see. The goal: ${s.kind === 'address' ? `get the secret web address (a webhook) ${s.name} gives` : `get an API key (or token) for ${s.name}`} and hand it to Kea with connect_save_key. Kea then keeps it encrypted; you never see it.`,
     '',
@@ -179,7 +208,9 @@ function start(o) {
     result: null,
     failed: '',
     stopped: false,
-    engineRun: null
+    engineRun: null,
+    signIn: o.signIn || null,
+    purchase: null
   };
   run.line = (text) => run.emit({ type: 'line', text });
   runs.set(id, run);
@@ -189,17 +220,32 @@ function start(o) {
     run.memory = [m.urls.length ? `Pages:\n${m.urls.map((u) => `- ${u.title}: ${u.url}`).join('\n')}` : '', String(m.body || '').trim().slice(0, 4000)].filter(Boolean).join('\n');
   } catch {}
 
+  let unblock = () => {};
+  if (run.signIn && run.signIn.back) unblock = d.browser.allowBack(run.signIn.back);
   const end = (out) => {
     runs.delete(id);
+    unblock();
     try {
       if (run.tab != null) d.browser.close(run.tab);
     } catch {}
     return out;
   };
   const done = (async () => {
-    const choice = d.engine();
+    const choice = o.driver || d.engine();
     const { system, first } = promptFor(run);
-    run.line(`Opening ${o.service.name}`);
+    const feature = run.signIn ? 'setup:engine' : 'connect:agent';
+    if (!run.signIn) run.line(`Opening ${o.service.name}`);
+    // (A program's sign-in: the program itself says when it is done, whatever the engine is doing then.)
+    if (run.signIn && run.signIn.until)
+      Promise.resolve(run.signIn.until).then((r) => {
+        if (!runs.has(id)) return;
+        if (r && r.ok) run.result = { signedIn: true };
+        else if (!run.failed && !run.purchase) run.failed = (r && r.error) || `${o.service.name}’s sign-in didn’t finish.`;
+        run.over = true;
+        try {
+          run.engineRun && run.engineRun.stop();
+        } catch {}
+      });
     run.engineRun = d.adapter.start({
       engine: choice.engine,
       ...(choice.model ? { model: choice.model } : {}),
@@ -209,10 +255,16 @@ function start(o) {
       system,
       tools: 'own',
       web: false,
-      tags: { feature: 'connect:agent', call: { feature: 'connect:agent', reason: `connect ${o.service.id || 'a site'}`, conv: id, kind: 'other' } }
+      tags: { feature, call: { feature, reason: `connect ${o.service.id || 'a site'}`, conv: id, kind: 'other' } }
     });
     const out = (await run.engineRun.done) || {};
     if (run.result) return { ok: true, ...run.result };
+    if (run.purchase) return { ok: false, needsPurchase: run.purchase, error: run.failed };
+    // (The engine stopped first: the program may be a moment from saying it is signed in.)
+    if (run.signIn && run.signIn.until && !run.stopped && !run.failed) {
+      const r = await Promise.race([Promise.resolve(run.signIn.until), new Promise((res) => setTimeout(() => res(null), 8000))]);
+      if (r && r.ok) return { ok: true, signedIn: true };
+    }
     if (run.stopped || out.stopped) return { ok: false, stopped: true, error: run.failed || 'Stopped.' };
     if (run.failed) return { ok: false, error: run.failed };
     if (out.error) return { ok: false, error: out.errorKind === 'signed_out' ? `Kea’s AI isn’t signed in, so it couldn’t set ${o.service.name} up. ${out.error}` : out.errorKind === 'limit' ? `Your AI is at its limit, so Kea couldn’t finish setting ${o.service.name} up. ${out.error}` : `Kea couldn’t finish setting ${o.service.name} up: ${out.error}` };
@@ -235,6 +287,9 @@ function start(o) {
 async function ready(ctx, { needsTab = true } = {}) {
   const run = runOf(ctx.scope);
   if (!run) throw new Error('This connecting run has ended.');
+  // (The program has its code: it says in a moment whether it is signed in. Waited for here, not asked about again.)
+  if (run.codeGiven && !run.over && run.signIn && run.signIn.until) await Promise.race([Promise.resolve(run.signIn.until), new Promise((r) => setTimeout(r, 20_000))]);
+  if (run.over) throw new Error(run.result ? `${run.service.program || run.service.name} is signed in. You are done: answer with one short line.` : 'The sign-in has ended. Stop now.');
   if (run.stopped) throw new Error('The person stopped this. Stop now and say so.');
   run.steps++;
   if (run.steps > MAX_STEPS) {
@@ -255,7 +310,18 @@ async function ready(ctx, { needsTab = true } = {}) {
   }
   return run;
 }
-const say = (run, p) => pageText(p, run.secrets);
+const say = (run, p) => {
+  // (A program's sign-in: the page that ends it is shown to the program's own sign-in first; setup.cjs. What it took
+  // from the page, a code for the program, is hidden from the engine like any other secret.)
+  let took = false;
+  try {
+    took = !!(p && run.signIn && run.signIn.onPage && run.signIn.onPage({ url: p.url, text: p.text }));
+  } catch {}
+  // (The code is the program's, not the engine's: the page that showed it is not passed on.)
+  if (took) run.codeGiven = true;
+  if (took) return `Kea handed this page’s code to ${run.service.program || run.service.name} itself. Call connect_read once more.`;
+  return pageText(p, run.secrets);
+};
 /** Waiting for the person (or, `quiet`, for an email to arrive) isn't the run's own time. */
 async function waiting(run, words, fn, { quiet = false } = {}) {
   const t0 = Date.now();
@@ -292,9 +358,10 @@ const records = [
       const first = run.tab == null || !b.windowOf(run.tab);
       const p = await b.open(String(url || ''), first ? undefined : run.tab);
       run.tab = p.tab;
-      if (first) b.show(run.tab);
+      // (A program's sign-in stays out of sight until something needs the person: a hand-over brings the window up.)
+      if (first && !(run.signIn && run.signIn.quiet)) b.show(run.tab);
       strip(run, `on ${host || 'the site'}`);
-      run.line(`Looking at ${host || 'the site'}`);
+      if (!run.signIn) run.line(`Looking at ${host || 'the site'}`);
       return say(run, p);
     }
   },
@@ -319,7 +386,7 @@ const records = [
       const run = await ready(ctx);
       const b = D().browser;
       const r = await b.click(run.tab, target);
-      if (r.refused === 'pay') return { ok: false, text: 'Kea never pays, buys or subscribes while connecting a service. If there is no free way to get a key, call connect_fail and say the service needs a paid plan.' };
+      if (r.refused === 'pay') return { ok: false, text: run.signIn ? 'Kea never pays, buys or subscribes. If the account needs a paid plan, call connect_needs_plan with the plan’s name, its price and this page’s address.' : 'Kea never pays, buys or subscribes while connecting a service. If there is no free way to get a key, call connect_fail and say the service needs a paid plan.' };
       // (Connecting a service never deletes an account or anything else that can't be brought back.)
       if (r.ask) return { ok: false, text: 'Not clicked: that would delete something for good, which connecting a service never does.' };
       if (r.error) return { ok: false, text: r.error };
@@ -469,6 +536,7 @@ const records = [
     async run({ secret }, ctx) {
       const run = await ready(ctx);
       const d = D();
+      if (run.signIn) return { ok: false, text: 'This run signs a program in: there is no key to save.' };
       const value = run.secrets.values[Number(secret) - 1];
       if (!value) return { ok: false, text: `There’s no [secret ${secret}] on the pages read so far. Read the page that shows the key (connect_read) and use its number.` };
       const s = run.service;
@@ -516,6 +584,22 @@ const records = [
       } catch (e) {
         return { ok: false, text: String((e && e.message) || e) };
       }
+    }
+  },
+  {
+    id: 'connect_needs_plan',
+    title: 'A paid plan is needed',
+    effect: 'read',
+    description: 'While signing an AI program in: the site says the account needs a paid plan or subscription before the program can be used. Give the plan’s name, its price as the page shows it, and the page’s address. Kea tells the person and never pays. This ends the run.',
+    input_schema: { type: 'object', properties: { plan: { type: 'string' }, price: { type: 'string' }, url: { type: 'string' } }, required: ['plan'] },
+    async run({ plan, price, url }, ctx) {
+      const run = runOf(ctx.scope);
+      if (!run) return 'Ended.';
+      if (!run.signIn) return { ok: false, text: 'Only while signing an AI program in. For a service that needs a paid plan, call connect_fail.' };
+      const st = run.secrets;
+      run.purchase = { vendor: run.service.name, plan: mask(String(plan || '').trim().slice(0, 80), st), price: mask(String(price || '').trim().slice(0, 60), st), url: /^https:\/\//.test(String(url || '')) ? String(url).replace(/[?#].*$/, '').slice(0, 300) : '' };
+      run.failed = `${run.service.program || run.service.name} needs a paid ${run.service.name} plan.`;
+      return 'Told the person. Stop now.';
     }
   },
   {

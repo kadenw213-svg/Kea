@@ -125,4 +125,6 @@ export interface EngineApi {
   /** Another message into a run that is still working (spec.followUps). False: it can't take it; start a new run. */
   send(runId: string, content: any[]): Promise<boolean>;
   onEvent(cb: (e: { run: string; ev: EngineEvent }) => void): () => void;
+  /** Kea's included AI refused something the person asked for (it only sets things up): offer to set an AI up. */
+  onNeedsSetup(cb: (e: { words: string }) => void): () => void;
 }

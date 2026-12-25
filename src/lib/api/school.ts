@@ -1035,8 +1035,6 @@ export interface SchoolPart {
     siteStatus(site?: string): Promise<{ setUp: boolean; signedIn: boolean; home?: string }>;
     check(site?: string): Promise<ScholarSetup>;
     installUv(): Promise<{ code: number; out: string }>;
-    installClaude(): Promise<{ code: number; out: string }>;
-    signInClaude(): Promise<ClaudeAccount>;
     setupEngine(site?: string): Promise<boolean>;
     /** On a device that isn't the primary, the primary is asked instead: `relayed` names it. Without `site`, a check of everything runs on every class site. */
     run(task: 'daily' | 'import' | 'sync' | 'probe' | 'curriculum' | 'steps', arg?: string, site?: string): Promise<boolean | { relayed: string; online: boolean }>;

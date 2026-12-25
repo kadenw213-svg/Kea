@@ -102,7 +102,8 @@ adapter.usage(id)      → codex: { windows: [{ minutes, used, resetsAt }], five
 ```
 - `status` runs the program's own "who is signed in" command (Codex `login status`, Antigravity `login --status`);
   Gemini CLI has none, so Kea reads which sign-in is chosen in its settings and whether a sign-in file or
-  `GEMINI_API_KEY` exists (never their contents). `help` says what the person does next; Kea never signs in for them.
+  `GEMINI_API_KEY` exists (never their contents). Claude Code's is `claude auth status` (`claudeCodeEngine.status()`,
+  with `account` and `plan`). `help` is one plain line: Kea installs the program and signs it in itself (below).
 - `models('codex')` and `codexEngine.refreshUsage()` ask the app server (`model/list`, `account/rateLimits/read`):
   no model call. `models('antigravity')` runs `agy models`. Gemini's list is fixed (auto, pro, flash, flash-lite).
 - No IPC channel was added. The picker's channels are B's; `aiEngine:capabilities` already lists all four.
@@ -180,7 +181,70 @@ API key Kea kept by itself (`assistant-key.bin`) becomes a connection at the nex
 Advanced: `ai.geminiPerMinute`, and `ai.codexConnectors` ("Let Codex chats use my own ChatGPT apps and plug-ins",
 off): `spec.connectors` for a Codex chat with all of Kea's tools when the run doesn't say.
 
+## 3C. Kea installs the programs and signs them in
+
+The person never installs anything or opens a terminal. Choosing an AI that isn't ready shows one Connect
+(`ConnectRun` with `{ engine }`, the chat's first card `src/core/chat/AiSetup.tsx`, Settings → AI, School's setup),
+which runs `electron/core/engine/setup.cjs` as route `engine` of the one connect flow.
+
+| Part | File |
+|---|---|
+| Getting each program from its maker, checking it, keeping it up to date | `electron/core/engine/install.cjs` |
+| Each program's own sign-in, started in the background | `electron/core/engine/signIn.cjs` |
+| The whole connect (install, sign in, check, plan), the daily update | `electron/core/engine/setup.cjs` |
+| The agent that works the maker's sign-in page | `electron/core/connect/connectAgent.cjs` (`service.kind: 'signin'`) |
+
+**Where they are.** `%LOCALAPPDATA%\Kea\engines\<id>\<version>\` (`KEA_ENGINES_DIR` in a development copy only),
+with `<id>\state.json` (`current`, `previous`, `bad`, `checkedAt`, `source`, `hash`). Every engine's `find()` takes
+Kea's copy first, then a copy the person installed; Kea never installs over a working copy and never updates,
+configures or removes the person's own.
+
+| Program | From (official, HTTPS only) | Checked against |
+|---|---|---|
+| Claude Code | `downloads.claude.ai/claude-code-releases/<v>/win32-x64/claude.exe` (what `claude.ai/install.ps1` uses) | SHA-256 in that release's `manifest.json` |
+| Codex | `github.com/openai/codex` latest release, `codex-package-x86_64-pc-windows-msvc.tar.gz` | SHA-256 in `codex-package_SHA256SUMS` |
+| Gemini CLI | `registry.npmjs.org/@google/gemini-cli` tarball | the registry's SHA-512 `integrity` |
+| Antigravity CLI | Google's release list (what `antigravity.google/cli/install.ps1` reads), `storage.googleapis.com` | SHA-512 in the list |
+| Node (for Gemini CLI: an installed Kea can't run as Node) | `nodejs.org/dist/latest-v24.x/` `node.exe` | SHA-256 in `SHASUMS256.txt` |
+
+No installer script is run, nothing is added to PATH, no admin right is asked for. A download resumes from its
+`.part` file, is retried, and is refused when its checksum doesn't match or its address leaves the maker's hosts.
+A program that doesn't start (`--version`) is not kept. `InstallError.kind`: `offline`, `blocked` (a firewall or
+filter), `changed` (the maker moved it), `checksum`, `disk`, `broken`, `unsupported`; each with a plain message and
+the maker's own install page as `link` (shown as "Set it up yourself" with Advanced on).
+
+**Settings.** Kea's own copies run with their updater and usage reporting off where the maker has a switch
+(`install.ownEnv`: Claude Code `DISABLE_AUTOUPDATER`, `DISABLE_TELEMETRY`; Codex `-c analytics.enabled=false`; Gemini
+CLI a settings folder of Kea's, `GEMINI_CLI_HOME`). The person's own copies and their global settings are never
+changed. Antigravity updates itself and has no switch for that or for usage reporting.
+
+**Updates.** `setup.updateAll()`: once a day at most per program (`ai.engineUpdates`, Advanced), the new version
+beside the old, then the engine's `status()`; a version that doesn't start or loses the sign-in is put back and
+never tried again (`bad`).
+
+**Sign-in.** `signIn.begin(id, program, o)` → `{ url, back, onPage, done, cancel }`.
+- Claude and ChatGPT: the page opens in a hidden Kea browser tab and an agent run works it (the email, the code or
+  link from the person's mailbox, a saved password, a new account when there is none, the program's own "Authorize").
+  The AI is the person's own when another is ready, else Kea's included AI. Claude Code's page ends on a code, which
+  Kea takes from the page and hands to the program; the engine never sees it. Codex's comes back to the program's
+  own address on this PC (`keaBrowser.allowBack`).
+- No mailbox Kea can read and no saved sign-in, `ai.signInForMe` off, no AI to work the page, or a run that got
+  stuck or ran out of allowance: the page opens in the person's own browser and the program hears the answer.
+- Google's (Antigravity, Gemini CLI): always the person's own browser. Google refuses a sign-in inside an app.
+- A paid plan the account doesn't have: `{ ok: false, needsPurchase: { vendor, plan, price, url } }` (the tool
+  `connect_needs_plan`, or `claude auth status` saying the plan is free). Kea never pays; the card links the
+  maker's plan page. Kea's payment approval, when it is built, takes the same value.
+
+**Kea's included AI only sets things up** (`includedAi.cjs`): features `connect:*` and `setup:*`. Any other call is
+refused before it is sent: `{ error: 'Kea needs an AI of your own for this. Set one up now?', code: 'own_ai_only',
+connect, setup: true }`, and for what a person asked for the window offers to set one up (`aiEngine:needs-setup`,
+`AiSetup.tsx watchNeedsSetup`). `kea-account` is no longer a choice in the picker: with nothing chosen the chat's
+first card is the set-up.
+
 ## 4. Testing
+- Installing: `test/engines/install.test.mjs` (a stand-in download server: `standins/downloads.cjs`). Connecting a
+  program end to end, in Electron, with stand-in programs, maker's pages and mailbox: `test/engines/setup-electron.test.mjs`.
+  `KEA_SETUP_STANDIN=test/engines/fixtures/setupStandin.cjs` walks it in the real app with nothing real.
 - `test/engines/conformance.test.mjs`: the same checks on every engine (start and stream, a tool call, `find_tools`
   then `use_tool`, a refused public action and the asking, stop, a message sent while the run works, resume, usage,
   capabilities), against Kea's real

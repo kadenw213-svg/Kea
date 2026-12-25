@@ -59,7 +59,7 @@ test('command lines: stream-json both ways, permission prompts to Kea, resume, l
   assert.equal(cli.parseCodexAuth(1, 'Not logged in').loggedIn, false);
 });
 
-test('status from the stand-ins: installed and signed in; signed out says how to sign in (Kea never does)', async () => {
+test('status from the stand-ins: installed and signed in; signed out says Kea signs it in', async () => {
   process.env.KEA_SESSIONS_CLAUDE = JSON.stringify([process.execPath, FAKE]);
   process.env.KEA_SESSIONS_CODEX = JSON.stringify([process.execPath, FAKE, '--as-codex']);
   try {
@@ -73,8 +73,9 @@ test('status from the stand-ins: installed and signed in; signed out says how to
     process.env.FAKE_SIGNED_OUT = '1';
     st = await cli.status(false);
     assert.equal(st.claude.loggedIn, false);
-    assert.match(st.claude.help, /\/login/);
-    assert.match(st.codex.help, /codex login/);
+    // (Kea signs a program in itself: nothing to type in a terminal.)
+    assert.equal(st.claude.help, 'Claude Code isn’t signed in. Open a chat and Kea signs it in for you.');
+    assert.equal(st.codex.help, 'Codex isn’t signed in. Open a chat and Kea signs it in for you.');
     // (An installed Kea never uses a stand-in.)
     assert.equal(JSON.stringify(await cli.findClaude(true)).includes('fakeCli'), false);
   } finally {

@@ -34,12 +34,6 @@ function standIn(name) {
   }
 }
 
-/**
- * Node, to run an engine that is a script (Gemini CLI): Kea's own program in Node mode, so the PC needs no Node of
- * its own. → { cmd: [program], env: {…} }.
- */
-const nodeRunner = () => ({ cmd: [process.execPath], env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {} });
-
 /** The runs of one engine: which are going, and stopping one (also one that hasn't started yet). */
 function createRuns() {
   const running = new Map(); // run id -> { stop(), stopped }
@@ -273,4 +267,4 @@ const runFolderNote = (cwd) =>
   `\n\nThe folder you start in holds only Kea’s set-up for this chat. Nothing of the person’s is in it: don’t list, search or read it. ${cwd ? `The person’s files for this chat are in ${cwd}: use your own file tools there. The file open beside the chat is read and changed` : 'The person’s documents and files are read and changed'} with Kea’s tools (the kea tools: find_tools says which, use_tool runs one).`;
 
 module.exports = {
-  runFolderNote, log, standIn, nodeRunner, createRuns, lines, end, exited, messageOf, runFolder, scratchFolder, contentFile, systemFile, writeIfChanged, recordRun, dayCount, errorKind, short, exists };
+  runFolderNote, log, standIn, createRuns, lines, end, exited, messageOf, runFolder, scratchFolder, contentFile, systemFile, writeIfChanged, recordRun, dayCount, errorKind, short, exists };
