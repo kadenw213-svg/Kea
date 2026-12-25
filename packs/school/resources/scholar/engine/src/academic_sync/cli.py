@@ -4219,5 +4219,128 @@ def doc_text_cmd(
     print(json.dumps({"text_file": str(out), "pages": pages, "chars": len(text), "pages_without_text": images}))
 
 
+# --------------------------------------------------------------------------
+# Class reading where the AI points and code checks (reading.py, extraction/pointed.py)
+# --------------------------------------------------------------------------
+# Kea fetches a class's documents and pages itself. For each changed one: `read-prepare` gives the numbered lines the
+# person's AI is sent, the AI answers with pointers (a kind, a title, line numbers; never a date), and `read-pointed`
+# checks every pointer, reads each date itself and saves what passes. `reading-audit` needs no AI and runs on every
+# sync. The files are JSON Kea writes inside the data folder.
+
+def _read_json_file(path: Path, what: str) -> dict:
+    p = _data_path(path, what)
+    if not p.is_file():
+        console.print("[red]No such file.[/red]")
+        raise typer.Exit(code=1)
+    try:
+        value = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        console.print(f"[red]{what} isn't JSON.[/red]")
+        raise typer.Exit(code=1) from None
+    if not isinstance(value, dict):
+        console.print(f"[red]{what} isn't a JSON object.[/red]")
+        raise typer.Exit(code=1)
+    return value
+
+
+@app.command("read-prepare")
+def read_prepare_cmd(
+    course: Annotated[str, typer.Option("--course")],
+    file: Annotated[Path, typer.Option("--file", help="JSON inside data/: { key?, title, url?, source_type, text }.")],
+) -> None:
+    """A document as numbered lines for the pointing call, the lines code itself reads as dated work, and whether
+    this exact text was read before. Prints JSON."""
+    from academic_sync import reading
+
+    doc = _read_json_file(file, "The document file")
+    with session_scope() as session:
+        c = _resolve_course_or_exit(session, course)
+        print(json.dumps(reading.prepare(session, c, doc)))
+
+
+@app.command("read-pointed")
+def read_pointed_cmd(
+    course: Annotated[str, typer.Option("--course")],
+    file: Annotated[Path, typer.Option("--file", help="JSON inside data/: { document: {...}, answer: { items, dismissed } | null, pointed_by? }.")],
+    check_only: Annotated[bool, typer.Option("--check-only", help="Check and report; save nothing.")] = False,
+) -> None:
+    """Check an AI's pointers for one document and save what passes. With `answer: null` (no AI connected), code's own
+    reading is kept as suggestions to confirm and nothing goes on the calendar. Prints JSON."""
+    from academic_sync import reading
+
+    body = _read_json_file(file, "The reading file")
+    doc = body.get("document") if isinstance(body.get("document"), dict) else {}
+    answer = body.get("answer") if isinstance(body.get("answer"), dict) else None
+    with session_scope() as session:
+        c = _resolve_course_or_exit(session, course)
+        print(json.dumps(reading.save_reading(session, c, doc, answer, pointed_by=str(body.get("pointed_by") or ""), save=not check_only)))
+
+
+@app.command("read-recipe")
+def read_recipe_cmd(
+    course: Annotated[str, typer.Option("--course")],
+    file: Annotated[Path, typer.Option("--file", help="JSON inside data/: { document, recipe | answer, last_count?, last_fingerprint? }.")],
+    check_only: Annotated[bool, typer.Option("--check-only")] = False,
+) -> None:
+    """Run a site recipe (data: which table, which column is the title and which the date) on one page. A broken
+    recipe saves nothing. With `answer` in place of `recipe`, the recipe is first built from an AI's pointer at the
+    table's header line. Prints JSON."""
+    from academic_sync import reading
+    from academic_sync.extraction import pointed
+    from academic_sync.extraction import recipe as recipe_mod
+
+    body = _read_json_file(file, "The recipe file")
+    doc = body.get("document") if isinstance(body.get("document"), dict) else {}
+    recipe = body.get("recipe")
+    if recipe is None and isinstance(body.get("answer"), dict):
+        recipe, why = recipe_mod.from_pointer(pointed.number_lines(str(doc.get("text") or "")), body["answer"])
+        if recipe is None:
+            print(json.dumps({"ok": False, "broken": [why], "items": [], "saved": False}))
+            return
+    last = body.get("last_count")
+    with session_scope() as session:
+        c = _resolve_course_or_exit(session, course)
+        out = reading.run_recipe(session, c, doc, recipe, last_count=last if isinstance(last, int) else None, last_fingerprint=body.get("last_fingerprint") or None, save=not check_only)
+        print(json.dumps({**out, "recipe": recipe}))
+
+
+@app.command("reading-audit")
+def reading_audit_cmd(course: Annotated[str, typer.Option("--course")]) -> None:
+    """The coverage audit of everything read by pointing, with no AI: dated lines about work nothing accounts for,
+    the syllabus's stated counts, and how many flags are open. Prints JSON."""
+    from academic_sync import reading
+
+    with session_scope() as session:
+        c = _resolve_course_or_exit(session, course)
+        print(json.dumps(reading.audit_course(session, c)))
+
+
+@app.command("reading-flags")
+def reading_flags_cmd(course: Annotated[str, typer.Option("--course")]) -> None:
+    """What needs a look in a class, as JSON: a list of { id, code, why, wording, title, dates, document, confirm }."""
+    from academic_sync import reading
+
+    with session_scope() as session:
+        c = _resolve_course_or_exit(session, course)
+        print(json.dumps({"course": c.course_code, "flags": reading.list_flags(session, c)}))
+
+
+@app.command("reading-settle")
+def reading_settle_cmd(
+    course: Annotated[str, typer.Option("--course")],
+    flag: Annotated[str, typer.Option("--flag")],
+    action: Annotated[str, typer.Option("--action", help="confirm or dismiss")],
+    pick: Annotated[str | None, typer.Option("--pick", help="For two dates: which of the page's own (YYYY-MM-DD).")] = None,
+    note: Annotated[str, typer.Option("--note")] = "",
+) -> None:
+    """The person's answer to one flag. Prints JSON."""
+    from academic_sync import reading
+
+    _set_event_context(f"The student {'confirmed' if action == 'confirm' else 'dismissed'} a date that needed a look")
+    with session_scope() as session:
+        c = _resolve_course_or_exit(session, course)
+        print(json.dumps(reading.settle(session, c, flag, action, pick=pick, note=note)))
+
+
 if __name__ == "__main__":
     app()

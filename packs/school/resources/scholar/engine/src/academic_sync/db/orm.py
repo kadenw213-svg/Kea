@@ -397,3 +397,47 @@ class StudyPdfRow(Base):
     page_count: Mapped[int | None] = mapped_column(default=None)
     skipped_reason: Mapped[str | None] = mapped_column(default=None)
     built_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class ItemOriginRow(Base):
+    """Where an item's date comes from, for class reading where the AI points and code checks (extraction/pointed.py).
+    One row per item: `record` (the class site's own data), `lines` (lines of a document, by number), `rule` (worked
+    out by a rule code computes) or `change` (an announcement or the student's own extension)."""
+
+    __tablename__ = "item_origins"
+
+    item_id: Mapped[str] = mapped_column(primary_key=True)
+    course_id: Mapped[str] = mapped_column(index=True)
+    origin_type: Mapped[str]
+    source_id: Mapped[str | None] = mapped_column(default=None)
+    document_key: Mapped[str | None] = mapped_column(default=None)
+    lines_json: Mapped[list[int]] = mapped_column(JSON, default=list)
+    wording: Mapped[str | None] = mapped_column(default=None)
+    how: Mapped[str | None] = mapped_column(default=None)
+    rule: Mapped[str | None] = mapped_column(default=None)
+    reason: Mapped[str | None] = mapped_column(default=None)
+    verified: Mapped[bool] = mapped_column(Boolean, default=True)
+    # When the class site says the change was posted (announcements): the later of two stands.
+    stated_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class ReadingDocumentRow(Base):
+    """A document read by pointing: which of its lines items came from, which were dismissed and why, and what was
+    flagged. The coverage audit runs from this with no AI, and a changed page is known by its hash."""
+
+    __tablename__ = "reading_documents"
+
+    id: Mapped[str] = mapped_column(primary_key=True, default=_uuid)
+    course_id: Mapped[str] = mapped_column(index=True)
+    document_key: Mapped[str] = mapped_column(index=True)
+    source_id: Mapped[str | None] = mapped_column(default=None)
+    content_hash: Mapped[str]
+    source_type: Mapped[str]
+    title: Mapped[str | None] = mapped_column(default=None)
+    state: Mapped[str] = mapped_column(default="pointed")
+    pointed_by: Mapped[str | None] = mapped_column(default=None)
+    version: Mapped[str | None] = mapped_column(default=None)
+    result_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    current: Mapped[bool] = mapped_column(Boolean, default=True)
+    read_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
