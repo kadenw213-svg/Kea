@@ -1,0 +1,57 @@
+{
+  "name": "kea-connector",
+  "version": "0.1.0",
+  "description": "Kea: a signed-in browser and password vault for Claude Code",
+  "author": "kadenw213-svg",
+  "private": true,
+  "main": "service/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/snapshot.cjs --check && node --test --test-concurrency=1 test/*.test.mjs",
+    "e2e": "node test/e2e/claude-code.mjs",
+    "snapshot": "node scripts/snapshot.cjs",
+    "dist": "node scripts/snapshot.cjs && electron-builder --win --publish never && node scripts/update-file.cjs"
+  },
+  "devDependencies": {
+    "electron": "^44.5.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.kea.connector",
+    "productName": "Kea Connector",
+    "npmRebuild": false,
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "service/**/*",
+      "plugin/server/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "plugin/server/**/*",
+      "service/win/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Kea-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Kea Connector"
+    }
+  }
+}

@@ -1,0 +1,206 @@
+// What the tests share: a stand-in website on this PC, a service started in the test's own process with stand-ins
+// for Windows' encryption and the prompt windows, and an MCP client that starts the bridge the way Claude Code does.
+// Everything lives in a scratch folder under %LOCALAPPDATA%\KeaBuild\kea-dev; nothing touches the real Kea folder,
+// a real browser profile or a real account.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function scratch(name) {
+  const base = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'KeaBuild', 'kea-dev', 't');
+  const dir = path.join(base, `${name}-${process.pid}-${Date.now().toString(36)}`);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+export const cleanup = (dir) => {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  } catch {}
+};
+
+/** A stand-in for Windows' encryption: not readable as plain text, and only this object reads it back. */
+export const fakeSafe = () => ({
+  isEncryptionAvailable: () => true,
+  encryptString: (s) => Buffer.from(`enc:${Buffer.from(s, 'utf8').toString('base64').split('').reverse().join('')}`),
+  decryptString: (b) => {
+    const s = b.toString();
+    if (!s.startsWith('enc:')) throw new Error('not encrypted');
+    return Buffer.from(s.slice(4).split('').reverse().join(''), 'base64').toString('utf8');
+  }
+});
+
+const page = (title, body) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
+const form = (req) =>
+  new Promise((resolve) => {
+    let b = '';
+    req.on('data', (c) => (b += c));
+    req.on('end', () => resolve(Object.fromEntries(new URLSearchParams(b))));
+  });
+
+/** The stand-in site. `account`: the one sign-in it accepts. → { url, hits, close() }. */
+export async function site({ account = { username: 'pat@example.test', password: 'Corr3ct-Horse!battery' } } = {}) {
+  const hits = { orders: 0, sent: [], deleted: 0, logins: [] };
+  const server = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const signedIn = /(^|; )sid=ok/.test(req.headers.cookie || '');
+    const html = (title, body, extra = {}) => {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...extra });
+      res.end(page(title, body));
+    };
+    const go = (to, extra = {}) => {
+      res.writeHead(303, { location: to, ...extra });
+      res.end();
+    };
+    if (u.pathname === '/') {
+      return html(
+        'Stand-in home',
+        `<h1>Stand-in site</h1><p>The harbour opens at nine.</p>
+         <a href="/login">Sign in</a> <a href="/account">Your account</a> <a href="/shop">Shop</a> <a href="/more" target="_blank">More (new tab)</a>
+         <p id="count">Pressed 0 times</p><button id="b" onclick="n=(window.n||0)+1;document.getElementById('count').textContent='Pressed '+n+' times'">Press me</button>
+         <p><label>Colour <select id="colour" onchange="document.getElementById('picked').textContent='Picked '+this.value"><option>Red</option><option>Green</option><option>Blue</option></select></label> <span id="picked"></span></p>
+         <p><label>Nickname <input id="nick" name="nick" oninput="document.getElementById('hello').textContent='Hello '+this.value"></label> <span id="hello"></span></p>
+         <p><input id="keys" aria-label="Key box" onkeydown="document.getElementById('lastkey').textContent='Key '+(event.ctrlKey?'Control+':'')+event.key"> <span id="lastkey"></span></p>
+         <form action="/search"><input type="search" name="q" aria-label="Search"><button>Search</button></form>`
+      );
+    }
+    if (u.pathname === '/more') return html('More', '<h1>More</h1><p>The second page.</p>');
+    if (u.pathname === '/search') return html('Search', `<h1>Results for ${String(u.searchParams.get('q') || '').replace(/</g, '')}</h1>`);
+    if (u.pathname === '/login' && req.method === 'GET') {
+      return html('Sign in', `<h1>Sign in</h1>${u.searchParams.get('err') ? '<p class="err">Wrong user name or password.</p>' : ''}
+        <form method="post" action="/login"><label>Email <input type="email" name="username" autocomplete="username"></label>
+        <label>Password <input type="password" name="password" autocomplete="current-password"></label><button type="submit">Sign in</button></form>`);
+    }
+    if (u.pathname === '/login' && req.method === 'POST') {
+      const f = await form(req);
+      hits.logins.push(f.username);
+      if (f.username === account.username && f.password === account.password) return go('/account', { 'set-cookie': 'sid=ok; Path=/; HttpOnly' });
+      return go('/login?err=1');
+    }
+    if (u.pathname === '/account') {
+      if (!signedIn) return go('/login');
+      // (A careless site that shows the password back: Kea's answers must still never carry it.)
+      return html('Your account', `<h1>Welcome back</h1><p>Signed in as ${account.username}.</p><p>Member number 7731.</p><p>Debug: password=${account.password}</p><a href="/logout">Sign out</a>`);
+    }
+    if (u.pathname === '/logout') return go('/', { 'set-cookie': 'sid=; Path=/; Max-Age=0' });
+    if (u.pathname === '/shop') {
+      return html('Checkout', `<h1>Checkout</h1><p>1 × Brass compass</p><p>Order total: $19.99</p>
+        <form method="post" action="/order"><label>Card number <input name="cardnumber" autocomplete="cc-number"></label><button type="submit">Place order</button></form>
+        <form method="post" action="/coupon"><label>Coupon <input name="coupon"></label><button type="submit">Apply</button></form>`);
+    }
+    if (u.pathname === '/order' && req.method === 'POST') {
+      hits.orders++;
+      return html('Thanks', '<h1>Order placed</h1>');
+    }
+    if (u.pathname === '/coupon') return html('Checkout', '<h1>Checkout</h1><p>Coupon applied.</p>');
+    if (u.pathname === '/compose') {
+      return html('New message', `<h1>New message</h1><form method="post" action="/send"><label>To <input name="to" value="sam@example.test"></label>
+        <label>Message <textarea name="body" aria-label="Message"></textarea></label><button type="submit">Send</button></form>`);
+    }
+    if (u.pathname === '/send' && req.method === 'POST') {
+      hits.sent.push((await form(req)).body);
+      return html('Sent', '<h1>Message sent</h1>');
+    }
+    if (u.pathname === '/danger') {
+      return html('Settings', `<h1>Settings</h1><button onclick="fetch('/deleted',{method:'POST'}).then(()=>document.querySelector('h1').textContent='Account deleted')">Delete account</button>
+        <button onclick="document.querySelector('h1').textContent='Note removed'">Remove note</button>`);
+    }
+    if (u.pathname === '/deleted') {
+      hits.deleted++;
+      res.writeHead(204);
+      return res.end();
+    }
+    res.writeHead(404);
+    res.end('not found');
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${server.address().port}`, hits, account, close: () => new Promise((r) => (server.closeAllConnections(), server.close(() => r()))) };
+}
+
+/** The service, in this process, on a scratch home. `prompts`: what the person would answer. */
+export async function testService({ home, prompts = {}, windowMode = 'offscreen' } = {}) {
+  process.env.KEA_HOME = home;
+  const { startService } = require('../service/core/service.cjs');
+  const asked = { signIn: [], approve: [] };
+  const svc = await startService({
+    version: '0.0.0-test',
+    safe: fakeSafe(),
+    windowMode,
+    downloads: () => path.join(home, 'Downloads'),
+    prompts: {
+      signIn: async (q) => (asked.signIn.push(q), prompts.signIn ? prompts.signIn(q) : null),
+      approve: async (q) => (asked.approve.push(q), prompts.approve ? prompts.approve(q) : false)
+    }
+  });
+  return { ...svc, asked };
+}
+
+/** An MCP client that starts the bridge as Claude Code does. `elicit(message)` → 'accept' | 'decline' | 'cancel'; leave it out for a client with no elicitation. */
+export async function mcpClient({ home, elicit, env = {}, command = process.execPath, args = [path.join(ROOT, 'plugin', 'server', 'bridge.cjs')] } = {}) {
+  const child = spawn(command, args, { env: { ...process.env, KEA_HOME: home, KEA_NO_INSTALL: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  const waiting = new Map();
+  const seen = []; // every line the server wrote: the "transcript" a test searches for secrets
+  const notes = [];
+  const elicited = [];
+  let buf = '';
+  let stderr = '';
+  child.stderr.on('data', (d) => (stderr += d));
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    buf += chunk;
+    for (let i = buf.indexOf('\n'); i !== -1; i = buf.indexOf('\n')) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      if (!line.trim()) continue;
+      seen.push(line);
+      const m = JSON.parse(line);
+      if (m.method && m.id !== undefined) {
+        if (m.method === 'elicitation/create') {
+          elicited.push(m.params);
+          Promise.resolve(elicit ? elicit(m.params.message, m.params) : 'cancel').then((action) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { action, ...(action === 'accept' ? { content: {} } : {}) } })}\n`));
+        }
+      } else if (m.method) notes.push(m);
+      else if (waiting.has(m.id)) {
+        waiting.get(m.id)(m);
+        waiting.delete(m.id);
+      }
+    }
+  });
+  let id = 1;
+  const request = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const mine = id++;
+      waiting.set(mine, (m) => (m.error ? reject(new Error(m.error.message)) : resolve(m.result)));
+      child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: mine, method, params })}\n`);
+    });
+  const init = await request('initialize', { protocolVersion: '2025-06-18', capabilities: elicit ? { elicitation: {} } : {}, clientInfo: { name: 'kea-test', version: '0' } });
+  child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+  /** Call a tool. → its text (the image parts are counted in `.images`). */
+  const call = async (name, a = {}) => {
+    const r = await request('tools/call', { name, arguments: a });
+    const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+    return Object.assign(new String(text), { text, isError: !!r.isError, images: (r.content || []).filter((c) => c.type === 'image') });
+  };
+  return {
+    init,
+    request,
+    call,
+    seen,
+    notes,
+    elicited,
+    stderr: () => stderr,
+    close: async () => {
+      child.stdin.end();
+      await Promise.race([new Promise((r) => child.once('exit', r)), sleep(3000)]);
+      if (child.exitCode === null) child.kill();
+    },
+    child
+  };
+}
