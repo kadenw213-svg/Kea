@@ -1,8 +1,12 @@
+<p align="center"><img src="build/icon.png" width="96" alt=""></p>
+
 # Kea
 
-Kea gives Claude Code a real browser window on your PC that stays signed in, and a password vault Claude never sees
-into. Claude does the work; Kea opens the pages, types your sign-ins itself and asks you before anything is bought,
-sent or deleted.
+Kea connects Claude Code to the web the way you use it: a real Chrome or Edge window on your PC that stays signed
+in, and a password vault Claude never sees into. Claude does the work; Kea opens the pages, types your sign-ins
+itself and asks you before anything is bought, sent or deleted.
+
+It is an independent project. It is not made by Anthropic.
 
 ## Install
 
@@ -20,7 +24,7 @@ the service and adds the plugin to Claude Code for you. Both ways end in the sam
 
 Kea needs Windows 10 or 11 and Chrome or Edge.
 
-## What Claude can do with it
+## What Claude can do
 
 | Tool | What it does |
 |---|---|
@@ -43,7 +47,9 @@ own browser. Kea never opens your own profile and never reads your own browser's
 
 While Claude works, the window sits behind your other windows. It comes to the front only when you are needed.
 
-## Sign-ins
+## You stay in charge
+
+### Sign-ins
 
 - When a page asks for a sign-in, Kea types the one it has saved for that exact site.
 - When it has none, a small Kea window asks you once, and Kea keeps it for next time.
@@ -54,7 +60,7 @@ While Claude works, the window sits behind your other windows. It comes to the f
 - Google turns away a sign-in typed by a program. For Google, Kea opens a plain window where you sign in once
   yourself and close it. After that Kea's window is signed in to Google.
 
-## What you approve
+### What you approve
 
 Kea asks you, every time, before it presses a button that:
 
@@ -77,6 +83,13 @@ buttons so that you are asked, but that is an instruction, not a lock. Messages 
 
 When Claude Code runs with nobody there to answer (a scheduled or `-p` run), an approval gets no answer and nothing
 is pressed.
+
+### What Kea never does
+
+- It never disguises the browser. The browser tells sites what it is, and that a program is driving it.
+- It never solves or gets round a "prove you're human" check. The window comes to you.
+- It never copies cookies or sessions out of your own browser.
+- It uses your own PC and your own connection. There is no proxy pool.
 
 ## Comments and replies
 
@@ -101,7 +114,7 @@ Kea reads the site's own page by default. If you connect a YouTube Data API key 
 (`connect_api`), comments are read through the API, and Instagram replies are posted through it. Kea says which way
 it used. The plugin's `social` skill tells Claude where each site keeps its comments and messages.
 
-## Uploading, and drafts
+## Uploading and drafts
 
 `upload` hands a page a file. It posts nothing. Saving a draft needs no approval; Post, Share, Publish and Schedule
 ask you first, like every message to other people.
@@ -111,13 +124,6 @@ Business Suite for a business or creator account, which saves a real draft; on I
 account, Kea stops at the Share screen and brings the window to you) and TikTok Studio as a draft you review.
 
 Kea never gives a page a file from its own folder, a key folder (`.ssh`, `.aws`) or a browser's profile.
-
-## What Kea never does
-
-- It never disguises the browser. The browser tells sites what it is, and that a program is driving it.
-- It never solves or gets round a "prove you're human" check. The window comes to you.
-- It never copies cookies or sessions out of your own browser.
-- It uses your own PC and your own connection. There is no proxy pool.
 
 ## Where things are
 
