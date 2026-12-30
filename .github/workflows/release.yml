@@ -27,7 +27,6 @@ jobs:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
-      KEA_BUILD_DIR: ${{ runner.temp }}\kea-build
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,6 +39,7 @@ jobs:
           base=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
           echo "KEA_VERSION=$base.${{ github.run_number }}" >> "$GITHUB_ENV"
           echo "Building $base.${{ github.run_number }}"
+          echo "KEA_BUILD_DIR=$RUNNER_TEMP/kea-build" >> "$GITHUB_ENV"
       - name: Test
         run: npm test
       - name: Build Kea-Setup.exe and kea-update.json
