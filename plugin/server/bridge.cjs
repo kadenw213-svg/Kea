@@ -220,6 +220,16 @@ function service(ms = 100_000) {
       let s = await tryConnect(caps, (m, p) => onServiceAsk(m, p));
       if (!s) {
         setUpError = '';
+        // (The service is installing an update of itself and comes back on its own: wait for it, don't start the
+        // program while the installer is replacing it.)
+        const up = readJson(path.join(home(), 'updating.json'));
+        for (let i = 0; !s && up && Date.now() - Number(up.at || 0) < 3 * 60_000 && i < 450; i++) {
+          await sleep(400);
+          if (!fs.existsSync(path.join(home(), 'updating.json'))) i = Math.max(i, 440);
+          s = await tryConnect(caps, (m, p) => onServiceAsk(m, p));
+        }
+      }
+      if (!s) {
         try {
           await startService();
         } catch (e) {

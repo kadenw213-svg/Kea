@@ -1,0 +1,71 @@
+# Every push to main becomes a release: tested, built and published with nobody clicking anything.
+# - The version is package.json's major.minor and this run's number as the patch (0.1.7 is the seventh run), so
+#   nothing is committed back and each release is newer than the last. To start a new minor, change package.json.
+# - A release is Kea-Setup.exe and kea-update.json. Installed Kea services read kea-update.json and update
+#   themselves. A file named latest.yml must never be on a release here: the Kea desktop app from before looks for it.
+# - Made as a draft first, published only once both files are on it.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'plugin/skills/**'
+      - 'LICENSE'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KEA_BUILD_DIR: ${{ runner.temp }}\kea-build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Version
+        run: |
+          base=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")
+          echo "KEA_VERSION=$base.${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "Building $base.${{ github.run_number }}"
+      - name: Test
+        run: npm test
+      - name: Build Kea-Setup.exe and kea-update.json
+        run: npm run dist
+      - name: Publish
+        run: |
+          cd "$KEA_BUILD_DIR"
+          test -f Kea-Setup.exe && test -f kea-update.json
+          if ls | grep -qi '^latest.*\.yml$'; then echo "a latest.yml was built: not releasing"; exit 1; fi
+          node -e "const m=JSON.parse(require('fs').readFileSync('kea-update.json','utf8'));if(m.version!==process.env.KEA_VERSION)throw new Error('kea-update.json says '+m.version)"
+          tag="v$KEA_VERSION"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "Kea $KEA_VERSION" --generate-notes Kea-Setup.exe kea-update.json
+          assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          echo "$assets" | grep -qx 'Kea-Setup.exe'
+          echo "$assets" | grep -qx 'kea-update.json'
+          if echo "$assets" | grep -qi 'latest.*\.yml'; then echo "latest.yml is on the draft: not publishing"; exit 1; fi
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      - name: Check what installed copies will see
+        run: |
+          for i in 1 2 3 4 5 6; do
+            seen=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/kea-update.json" | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version" || true)
+            [ "$seen" = "$KEA_VERSION" ] && break
+            sleep 10
+          done
+          echo "kea-update.json says $seen"
+          [ "$seen" = "$KEA_VERSION" ]
+          code=$(curl -sL -o /dev/null -w '%{http_code}' "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.yml")
+          echo "latest.yml answers $code"
+          [ "$code" = "404" ]

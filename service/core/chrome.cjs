@@ -133,7 +133,10 @@ function makeBrowser(deps) {
       t.url = String(params.url || t.url);
     } else if (method === 'Page.frameStartedLoading' && (!t.mainFrame || params.frameId === t.mainFrame)) t.loading = true;
     else if (method === 'Page.frameStoppedLoading' && (!t.mainFrame || params.frameId === t.mainFrame)) t.loading = false;
-    else if (method === 'Page.javascriptDialogOpening') {
+    else if (method === 'Page.fileChooserOpened') {
+      // (Only while upload.cjs is waiting for it: Kea answers the chooser with the files.)
+      if (t.chooser) t.chooser(params);
+    } else if (method === 'Page.javascriptDialogOpening') {
       // (A box the page put up stops every script in it. Kea presses OK and tells Claude what it said.)
       t.notes.push(`The page showed a box: “${String(params.message || '').slice(0, 300)}”. Kea pressed OK.`);
       run.c.send('Page.handleJavaScriptDialog', { accept: true }, t.sessionId).catch(() => {});
@@ -288,6 +291,16 @@ function makeBrowser(deps) {
     tabs.delete(t.id);
   }
 
+  /**
+   * Make this tab the one showing in Kea's window, with the window left where it is (behind, unless it is in front
+   * for the person). A tab that isn't showing opens no file chooser.
+   */
+  async function showTab(t) {
+    const r = await start();
+    if ((await evaluate(t, 'document.visibilityState', 4000).catch(() => '')) !== 'hidden') return;
+    await r.c.send('Target.activateTarget', { targetId: t.targetId }).catch(() => {});
+    if (!front) await place('-ProcId', String(r.child.pid), '-Left', String(ON_SCREEN.left), '-Top', String(ON_SCREEN.top), '-Leave');
+  }
   /** In front of the person, on this tab. */
   async function forward(t) {
     const r = await start();
@@ -373,6 +386,7 @@ function makeBrowser(deps) {
     settle,
     send,
     forward,
+    showTab,
     behind,
     signInPlain,
     forget,

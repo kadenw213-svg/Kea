@@ -100,4 +100,29 @@ async function register(opts) {
   return { state: 'failed', detail: String(direct.out).trim().slice(0, 300) };
 }
 
-module.exports = { register, findClaude, runClaude, MARKETPLACE };
+/**
+ * Bring the installed kea plugin up to this repository's newest commit: refresh the marketplace, then update the
+ * plugin from it. Claude Code loads the new copy the next time it starts (or on /reload-plugins).
+ * opts: { claude?, run?, log? } → 'updated' | 'current' | 'no-claude' | 'failed'
+ */
+async function refreshPlugin(opts = {}) {
+  const log = opts.log || (() => {});
+  const claude = opts.claude !== undefined ? opts.claude : findClaude();
+  if (!claude) return 'no-claude';
+  const run = opts.run || ((args) => runClaude(claude, args));
+  const m = await run(['plugin', 'marketplace', 'update', 'kea']);
+  if (m.code !== 0) {
+    log(`plugin marketplace update failed: ${String(m.out).trim().slice(0, 200)}`);
+    return 'failed';
+  }
+  const u = await run(['plugin', 'update', 'kea@kea']);
+  if (u.code !== 0) {
+    log(`plugin update failed: ${String(u.out).trim().slice(0, 200)}`);
+    return 'failed';
+  }
+  if (/already at the latest/i.test(u.out)) return 'current';
+  log(`plugin updated in Claude Code: ${String(u.out).trim().split('\n').pop().slice(0, 200)}`);
+  return 'updated';
+}
+
+module.exports = { register, refreshPlugin, findClaude, runClaude, MARKETPLACE };

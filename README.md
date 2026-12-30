@@ -30,6 +30,7 @@ Kea needs Windows 10 or 11 and Chrome or Edge.
 | `tabs`, `close_tab`, `wait` | Several tabs at once; wait for a page or for you |
 | `sign_in`, `vault_list` | Sign in with a saved sign-in; list which sites have one (names only) |
 | `show_window` | Bring the window to you when only you can do the next step |
+| `upload` | Give a page files from your PC (a video, a picture): through its file box, or the button that opens the file chooser |
 | `page_markdown` | A page as clean markdown |
 | `crawl` | A whole site into a folder of markdown files: links, sitemap, depth, include and exclude |
 
@@ -74,6 +75,17 @@ buttons so that you are asked, but that is an instruction, not a lock. Messages 
 When Claude Code runs with nobody there to answer (a scheduled or `-p` run), an approval gets no answer and nothing
 is pressed.
 
+## Uploading, and drafts
+
+`upload` hands a page a file. It posts nothing. Saving a draft needs no approval; Post, Share, Publish and Schedule
+ask you first, like every message to other people.
+
+The plugin's `upload-draft` skill has the steps for getting a video onto YouTube Studio, Instagram (through Meta
+Business Suite, which needs a professional account; on Instagram's own site Kea stops at the Share screen and brings
+the window to you) and TikTok Studio as a draft you review.
+
+Kea never gives a page a file from its own folder, a key folder (`.ssh`, `.aws`) or a browser's profile.
+
 ## What Kea never does
 
 - It never disguises the browser. The browser tells sites what it is, and that a program is driving it.
@@ -89,8 +101,21 @@ is pressed.
 | Downloads and saved pages | `Downloads\Kea` |
 | The service | **Kea Connector** in Windows' installed apps; the Kea icon in the tray; starts with Windows |
 
-The service updates itself from this repository's releases. The plugin updates through Claude Code
-(`/plugin marketplace update kea`).
+## Updates
+
+Nothing to click, and no setting.
+
+- **The service** looks at this repository's newest release when it starts and every three hours. A newer
+  `Kea-Setup.exe` is downloaded, checked against the release's checksum and installed quietly once Claude hasn't
+  used Kea for five minutes. The service starts again by itself, and the next thing Claude asks of Kea reaches the
+  new version.
+- **The plugin** (the tool list, the skills) follows this repository's newest commit. The service refreshes it in
+  Claude Code when it starts and every three hours; Claude Code loads the new copy the next time it starts, or at
+  once with `/reload-plugins`. Without the service, turn on auto-update for `kea` under `/plugin`, Marketplaces,
+  or run `/plugin marketplace update kea`.
+- **Releases** are made by GitHub Actions on every push to `main` (`.github/workflows/release.yml`): the tests run,
+  the installer is built, and the release is published. The version is `package.json`'s first two numbers and the
+  run's number (0.1.7 is the seventh run).
 
 To remove Kea: `/plugin uninstall kea@kea` in Claude Code, and uninstall **Kea Connector** in Windows settings.
 Delete `%LOCALAPPDATA%\KeaConnector` to remove the saved sign-ins and the browser profile too.
@@ -107,4 +132,8 @@ npm run dist      # Kea-Setup.exe and kea-update.json, into %LOCALAPPDATA%\KeaBu
 - `plugin/` is the Claude Code plugin: the MCP server (`server/bridge.cjs`, no dependencies) and a skill.
 - `service/` is the background service (Electron): `core/` holds the vault, the browser window, the tools, the
   approvals, the updater.
-- A release is `Kea-Setup.exe` and `kea-update.json` attached to a GitHub release.
+- A release is `Kea-Setup.exe` and `kea-update.json` attached to a GitHub release, made by the workflow on every
+  push to `main`. Never a file named `latest.yml`.
+- `node test/e2e/update.mjs` installs one version, serves a newer one from a stand-in release and watches the
+  service install it and start again by itself (it installs and removes the real program; data stays in scratch
+  folders).

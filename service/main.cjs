@@ -138,20 +138,29 @@ if (!app.requestSingleInstanceLock()) {
 
   // ---------- Updates ----------
   function watchUpdates() {
-    const { makeUpdater } = require('./core/update.cjs');
+    const { makeUpdater, makeAutoUpdate, installCommand } = require('./core/update.cjs');
     const updater = makeUpdater({ version, dir: () => path.join(home, 'updates'), log });
-    const IDLE_MS = 10 * 60_000;
-    const tick = async () => {
-      const ready = await updater.check();
-      if (!ready) return;
-      // (Not under Claude's hands: only when Kea's browser window is closed or hasn't been used for a while.)
-      if (svc.browser.running() && Date.now() - svc.browser.lastUsed() < IDLE_MS) return;
-      log(`installing update ${ready.version}`);
-      require('child_process').spawn(ready.file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-      app.quit();
-    };
-    setTimeout(tick, 30_000);
-    setInterval(tick, 30 * 60_000);
+    makeAutoUpdate({
+      updater,
+      activity: () => svc.activity(),
+      triedFile: path.join(home, 'updates', 'tried.json'),
+      log,
+      install: async (ready) => {
+        // (The plugin's server waits for the service to come back instead of starting the program mid-install.)
+        fs.writeFileSync(path.join(home, 'updating.json'), JSON.stringify({ version: ready.version, at: Date.now() }));
+        const run = installCommand(ready.file, process.execPath);
+        require('child_process').spawn(run.command, run.args, run.options).unref();
+        app.quit();
+      }
+    }).watch();
+  }
+  /** The plugin in Claude Code follows this repository: looked at when the service starts and every three hours. */
+  function watchPlugin() {
+    const { refreshPlugin } = require('./core/register.cjs');
+    const { CHECK_EVERY_MS } = require('./core/update.cjs');
+    const go = () => refreshPlugin({ log }).catch((e) => log(`plugin update: ${e.message}`));
+    go();
+    setInterval(go, CHECK_EVERY_MS).unref();
   }
 
   app.on('window-all-closed', () => {});
@@ -196,6 +205,7 @@ if (!app.requestSingleInstanceLock()) {
       const { register } = require('./core/register.cjs');
       register({ exe: process.execPath, bridge: unpacked('plugin', 'server', 'bridge.cjs'), stateFile: path.join(home, 'claude-code.json'), log })
         .then((r) => {
+          if (r.state === 'plugin') watchPlugin();
           status = r.state === 'no-claude' ? 'Claude Code isn’t installed on this PC' : r.state === 'failed' ? 'Couldn’t add Kea to Claude Code' : 'Ready in Claude Code';
           drawTray();
         })

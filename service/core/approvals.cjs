@@ -23,6 +23,7 @@ const TOTAL = /\b(order total|grand total|total due|amount due|total today|due t
 const SENDS = /^(send|post|publish|reply|tweet|repost|comment|respond|share (now|post|to feed)|submit (comment|reply|post|review|message|feedback)|add (a )?comment|invite|email|message|dm|forward|reply all|leave (a )?(review|comment)|go live)\b/i;
 // (Sending that isn't to a person: a code to yourself, a form's test, feedback about a search.)
 const NOT_SENDS = /\b(code|verification|test|to (me|myself)|again|later|settings|options|preferences|template|draft|as draft)\b/i;
+const POSTS_FROM_BOX = /^(share|schedule|schedule (post|video|reel|tweet|pin))$/i;
 const COMPOSER = /\b(message|reply|comment|tweet|post|chat|say something|write|what.s (on your mind|happening)|compose|respond)\b/i;
 
 // ---------- Large deletes ----------
@@ -65,6 +66,9 @@ function judge(d, { enter = false } = {}) {
   if (d.dialog && DELETES.test(name) && DELETE_WORD.test(`${name} ${d.dialog}`) && (CANT_UNDO.test(d.dialog) || BIG_DELETE.test(d.dialog))) return out('delete', d.dialog.slice(0, 200));
   // A message to other people: a button that sends, posts or publishes; Enter in a box that is for writing one.
   if (!link && SENDS.test(name) && !NOT_SENDS.test(name)) return out('message');
+  // ("Share" and "Schedule" as the last button of a post being made: in the box the post is made in, or its form.
+  // On their own elsewhere they open a menu or a calendar.)
+  if (!link && POSTS_FROM_BOX.test(name) && (d.dialog || d.submits)) return out('message');
   if (enter && !d.inForm && COMPOSER.test(d.sig || '') && (d.tag === 'textarea' || d.role === 'textbox' || d.tag === 'div')) return out('message');
   return null;
 }

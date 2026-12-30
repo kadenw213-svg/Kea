@@ -34,7 +34,10 @@ const ALLOWED = new Set([
   'Page.handleJavaScriptDialog',
   'Input.dispatchKeyEvent',
   'Input.insertText',
-  'Input.dispatchMouseEvent'
+  'Input.dispatchMouseEvent',
+  // (Giving a page files the person's AI chose, upload.cjs: the page's file box, and the chooser a button opens.)
+  'DOM.setFileInputFiles',
+  'Page.setInterceptFileChooserDialog'
 ]);
 
 /**

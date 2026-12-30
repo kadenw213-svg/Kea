@@ -47,7 +47,7 @@ const form = (req) =>
 
 /** The stand-in site. `account`: the one sign-in it accepts. → { url, hits, close() }. */
 export async function site({ account = { username: 'pat@example.test', password: 'Corr3ct-Horse!battery' } } = {}) {
-  const hits = { orders: 0, sent: [], deleted: 0, logins: [] };
+  const hits = { orders: 0, sent: [], deleted: 0, logins: [], uploads: [], drafts: [], published: 0, shared: 0 };
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
     const signedIn = /(^|; )sid=ok/.test(req.headers.cookie || '');
@@ -133,6 +133,63 @@ export async function site({ account = { username: 'pat@example.test', password:
     }
     if (u.pathname === '/deleted') {
       hits.deleted++;
+      res.writeHead(204);
+      return res.end();
+    }
+    // (Pages that take files: a file box that shows, a button that opens the chooser, and a stand-in video studio
+    // where a draft is saved and a publish button waits.)
+    const picked = `const say = (el, id) => { document.getElementById(id).textContent = 'Picked: ' + [...el.files].map((f) => f.name + ' (' + f.size + ' bytes)').join(', '); };`;
+    if (u.pathname === '/files') {
+      return html('Files', `<h1>Files</h1><script>${picked}</script>
+        <p><label>Attachment <input type="file" id="one" onchange="say(this,'p1')"></label> <span id="p1"></span></p>
+        <p><input type="file" multiple aria-label="Photos" accept="image/*" onchange="say(this,'p2')"> <span id="p2"></span></p>`);
+    }
+    if (u.pathname === '/chooser') {
+      return html('Chooser', `<h1>Chooser</h1><script>${picked}</script>
+        <input type="file" id="hidden" style="display:none" onchange="say(this,'p')">
+        <button onclick="document.getElementById('hidden').click()">Select files</button> <button onclick="document.getElementById('p').textContent='Nothing opened'">Help</button> <span id="p"></span>`);
+    }
+    if (u.pathname === '/studio') {
+      return html('Stand-in Studio', `<h1>Upload video</h1>
+        <input type="file" id="video" accept="video/*" style="display:none">
+        <button id="pick" onclick="document.getElementById('video').click()">Select files</button>
+        <p id="state">No video yet</p>
+        <p><label>Title <input id="title" name="title"></label></p>
+        <p><label>Visibility <select id="vis"><option>Public</option><option>Unlisted</option><option>Private</option></select></label></p>
+        <button id="draft">Save draft</button> <button id="publish">Publish</button>
+        <div role="dialog" aria-label="Create new post"><h2>Create new post</h2><button id="share">Share</button></div>
+        <script>
+          let name = '';
+          document.getElementById('video').onchange = async (e) => {
+            const f = e.target.files[0];
+            document.getElementById('state').textContent = 'Uploading ' + f.name;
+            await fetch('/studio/upload', { method: 'PUT', headers: { 'x-name': f.name }, body: f });
+            name = f.name;
+            document.getElementById('state').textContent = 'Upload complete: ' + f.name;
+          };
+          const send = (to, after) => fetch(to, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ file: name, title: document.getElementById('title').value, visibility: document.getElementById('vis').value }) }).then(() => (document.querySelector('h1').textContent = after));
+          document.getElementById('draft').onclick = () => send('/studio/draft', 'Draft saved');
+          document.getElementById('publish').onclick = () => send('/studio/publish', 'Published');
+          document.getElementById('share').onclick = () => send('/studio/share', 'Shared');
+        </script>`);
+    }
+    if (u.pathname === '/studio/upload' && req.method === 'PUT') {
+      const parts = [];
+      for await (const c of req) parts.push(c);
+      const body = Buffer.concat(parts);
+      hits.uploads.push({ name: String(req.headers['x-name'] || ''), size: body.length, sha: (await import('node:crypto')).createHash('sha256').update(body).digest('hex') });
+      res.writeHead(204);
+      return res.end();
+    }
+    if (u.pathname === '/studio/draft' && req.method === 'POST') {
+      hits.drafts.push(await form(req));
+      res.writeHead(204);
+      return res.end();
+    }
+    if ((u.pathname === '/studio/publish' || u.pathname === '/studio/share') && req.method === 'POST') {
+      await form(req);
+      if (u.pathname.endsWith('publish')) hits.published++;
+      else hits.shared++;
       res.writeHead(204);
       return res.end();
     }

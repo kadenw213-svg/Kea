@@ -51,6 +51,8 @@ async function startService(opts) {
   const tools = makeTools({ browser, vault, prompts: opts.prompts, files: opts.downloads, log });
   const pipe = paths.pipeName(home);
   const token = secret(home);
+  // (What Claude is doing with Kea now: the updater installs only when it is nothing.)
+  const use = { active: 0, lastCall: 0 };
   const server = await channel.serve({
     pipe,
     token,
@@ -59,11 +61,21 @@ async function startService(opts) {
       return { version: opts.version, tools: tools.TOOLS, instructions: tools.INSTRUCTIONS };
     },
     handle: async (method, params, conn) => {
-      if (method === 'tools/call') return tools.call(String(params.name || ''), params.arguments || {}, conn);
+      if (method === 'tools/call') {
+        use.active++;
+        use.lastCall = Date.now();
+        try {
+          return await tools.call(String(params.name || ''), params.arguments || {}, conn);
+        } finally {
+          use.active--;
+          use.lastCall = Date.now();
+        }
+      }
       if (method === 'status') return { version: opts.version, browser: browser.running(), tabs: browser.tabs().length, sites: vault.sites().length };
       throw new Error(`Kea’s service doesn’t know “${method}”.`);
     }
   });
+  fs.rmSync(path.join(home, 'updating.json'), { force: true });
   fs.writeFileSync(path.join(home, 'service.json'), JSON.stringify({ pipe, token, pid: process.pid, version: opts.version, started: new Date().toISOString() }));
   if (opts.exe) fs.writeFileSync(path.join(home, 'install.json'), JSON.stringify({ exe: opts.exe, version: opts.version }));
   log(`service ${opts.version} listening on ${pipe}`);
@@ -74,6 +86,8 @@ async function startService(opts) {
     browser,
     tools,
     connections: () => server.conns.size,
+    /** → { active: tool calls running, lastCall: when the last one started or ended, person: a window is open for the person } */
+    activity: () => ({ active: use.active, lastCall: use.lastCall, person: browser.running() === 'plain' || browser.isFront() }),
     async stop() {
       await browser.stop().catch(() => {});
       await server.close();

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { scratch, cleanup, site, testService, mcpClient, sleep } from './helpers.mjs';
 
@@ -31,7 +32,7 @@ test('Kea’s browser window through the MCP server', { skip: !has && 'no Chrome
     assert.equal(mcp.init.serverInfo.name, 'kea');
     assert.match(mcp.init.instructions, /sign_in/);
     const { tools } = await mcp.request('tools/list');
-    for (const n of ['open', 'read', 'click', 'type', 'press', 'select', 'script', 'screenshot', 'tabs', 'close_tab', 'wait', 'sign_in', 'vault_list', 'show_window']) assert.ok(tools.find((x) => x.name === n), n);
+    for (const n of ['open', 'read', 'click', 'type', 'press', 'select', 'script', 'screenshot', 'tabs', 'close_tab', 'wait', 'sign_in', 'vault_list', 'show_window', 'upload']) assert.ok(tools.find((x) => x.name === n), n);
   });
 
   await t.test('open and read: text, controls, marked as the page’s', async () => {
@@ -263,6 +264,86 @@ test('Kea’s browser window through the MCP server', { skip: !has && 'no Chrome
     assert.deepEqual(paths, ['/docs', '/docs/orphan', '/docs/setup', '/docs/setup/advanced', '/docs/usage'], 'the sitemap’s page is in; too deep, excluded, off the include list and files are out');
     assert.equal(new Set(web.hits.crawled).size, web.hits.crawled.length, 'no page was read twice');
     assert.ok(!web.hits.crawled.includes('/docs/private/secret'));
+  });
+
+  // ---------- Uploading ----------
+  // (Beside Kea's folder, not in it: Kea gives a page nothing from its own folder.)
+  const media = scratch('media');
+  t.after(() => cleanup(media));
+  const clip = path.join(media, 'clip.mp4');
+  const pic = path.join(media, 'cover.png');
+  fs.writeFileSync(clip, crypto.randomBytes(300_000));
+  fs.writeFileSync(pic, crypto.randomBytes(2048));
+
+  await t.test('upload: a file box by its name; several boxes are listed; one file at a time where the box says so', async () => {
+    await mcp.call('open', { url: `${web.url}/files` });
+    let r = await mcp.call('upload', { files: [clip], target: 'Attachment' });
+    assert.ok(!r.isError, r.text);
+    assert.match(r.text, /Gave the page “clip\.mp4” \(300 KB\) through “Attachment”/);
+    assert.match(r.text, /Picked: clip\.mp4 \(300000 bytes\)/);
+    r = await mcp.call('upload', { files: [pic] });
+    assert.ok(r.isError);
+    assert.match(r.text, /2 file boxes[\s\S]*2 “Photos” takes image\/\* \(several files\)/);
+    r = await mcp.call('upload', { files: [pic, clip], input: 2 });
+    assert.match(r.text, /Picked: cover\.png \(2048 bytes\), clip\.mp4 \(300000 bytes\)/);
+    r = await mcp.call('upload', { files: [pic, clip], input: 1 });
+    assert.ok(r.isError);
+    assert.match(r.text, /one file at a time/);
+  });
+
+  await t.test('upload: a button that opens the file chooser, and the page’s hidden file box', async () => {
+    await mcp.call('open', { url: `${web.url}/chooser` });
+    let r = await mcp.call('upload', { files: [pic], target: 'Select files' });
+    assert.ok(!r.isError, r.text);
+    assert.match(r.text, /through “Select files”/);
+    assert.match(r.text, /Picked: cover\.png \(2048 bytes\)/);
+    r = await mcp.call('upload', { files: [clip] });
+    assert.match(r.text, /through its file box/);
+    assert.match(r.text, /Picked: clip\.mp4/);
+    r = await mcp.call('upload', { files: [clip], target: 'Help' });
+    assert.ok(r.isError);
+    assert.match(r.text, /opened no file chooser/);
+    // (The chooser is only taken during the call: afterwards a person's own click gets Windows' chooser again.)
+    assert.equal(svc.browser.tabs().some((x) => x.chooser), false);
+  });
+
+  await t.test('upload: what is never given to a page', async () => {
+    fs.writeFileSync(path.join(home, 'secret-copy.txt'), 'x');
+    let r = await mcp.call('upload', { files: [path.join(home, 'secret-copy.txt')] });
+    assert.ok(r.isError);
+    assert.match(r.text, /doesn’t give a website a file from its own folder/);
+    r = await mcp.call('upload', { files: ['clip.mp4'] });
+    assert.match(r.text, /isn’t a full path/);
+    r = await mcp.call('upload', { files: [path.join(media, 'nothing.mp4')] });
+    assert.match(r.text, /There is no file at/);
+  });
+
+  await t.test('a studio: the video goes up and a draft is saved with nobody asked; Publish and Share wait for the person', async () => {
+    await mcp.call('open', { url: `${web.url}/studio` });
+    const asked = mcp.elicited.length;
+    let r = await mcp.call('upload', { files: [clip], target: 'Select files' });
+    assert.ok(!r.isError, r.text);
+    r = await mcp.call('wait', { for_text: 'Upload complete', seconds: 20 });
+    assert.match(r.text, /Upload complete: clip\.mp4/);
+    assert.deepEqual(web.hits.uploads, [{ name: 'clip.mp4', size: 300000, sha: crypto.createHash('sha256').update(fs.readFileSync(clip)).digest('hex') }], 'the site received the file’s own bytes');
+    await mcp.call('type', { target: 'Title', text: 'Harbour at nine' });
+    await mcp.call('select', { target: 'Visibility', option: 'Private' });
+    r = await mcp.call('click', { target: 'Save draft' });
+    assert.match(r.text, /Draft saved/);
+    assert.deepEqual(web.hits.drafts, [{ file: 'clip.mp4', title: 'Harbour at nine', visibility: 'Private' }]);
+    assert.equal(mcp.elicited.length, asked, 'uploading and saving a draft asked the person nothing');
+    elicitAnswer = 'decline';
+    r = await mcp.call('click', { target: 'Publish' });
+    assert.ok(r.isError);
+    assert.match(r.text, /did not approve/);
+    assert.match(mcp.elicited.at(-1).message, /press “Publish”[\s\S]*other people will see/);
+    r = await mcp.call('click', { target: 'Share' });
+    assert.ok(r.isError, 'Share in the box a post is made in');
+    r = await mcp.call('upload', { files: [clip], target: 'Publish' });
+    assert.ok(r.isError);
+    assert.match(r.text, /Press it with click/);
+    assert.equal(web.hits.published + web.hits.shared, 0, 'nothing was published');
+    assert.equal(mcp.elicited.length, asked + 2);
   });
 
   await t.test('show_window brings the window forward and sends it back', async () => {

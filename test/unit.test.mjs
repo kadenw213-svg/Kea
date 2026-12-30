@@ -17,8 +17,9 @@ const { parseKeys, TOOLS, INSTRUCTIONS } = require('../service/core/tools.cjs');
 const chrome = require('../service/core/chrome.cjs');
 const cdp = require('../service/core/cdpPipe.cjs');
 const channel = require('../service/core/channel.cjs');
-const { makeUpdater, newer } = require('../service/core/update.cjs');
-const { register } = require('../service/core/register.cjs');
+const { makeUpdater, makeAutoUpdate, quiet, intact, installCommand, newer, CHECK_EVERY_MS, IDLE_MS } = require('../service/core/update.cjs');
+const { register, refreshPlugin } = require('../service/core/register.cjs');
+const uploads = require('../service/core/upload.cjs');
 
 test('vault: saved encrypted, read back, listed without passwords', () => {
   const dir = scratch('vault');
@@ -83,7 +84,11 @@ test('approvals: what the person is asked about', () => {
   assert.equal(kind({ name: 'Buy now', tag: 'a', type: '', href: 'https://example.com/buy' }), 'purchase');
   // Messages
   for (const name of ['Send', 'Post', 'Publish', 'Reply', 'Send message', 'Post comment', 'Tweet', 'Send invite']) assert.equal(kind({ name }), 'message', name);
-  for (const name of ['Send code', 'Save as draft', 'Search', 'Share', 'Submit']) assert.equal(kind({ name }), '', name);
+  for (const name of ['Send code', 'Save as draft', 'Save draft', 'Save', 'Search', 'Share', 'Schedule', 'Submit', 'Upload', 'Select files', 'Next']) assert.equal(kind({ name }), '', name);
+  // (The last button of a post being made, in the box it is made in.)
+  for (const name of ['Share', 'Schedule']) assert.equal(kind({ name, dialog: 'Create new reel Write a caption…' }), 'message', `${name} in the box a post is made in`);
+  assert.equal(kind({ name: 'Share', submits: true, inForm: true }), 'message');
+  assert.equal(kind({ name: 'Save draft', dialog: 'Create new reel' }), '', 'saving a draft shows nobody anything');
   assert.equal(kind({ tag: 'textarea', type: 'textarea', takesText: true, inForm: true, sends: 'Send' }, { enter: true }), 'message', 'Enter in a box whose form sends');
   assert.equal(kind({ tag: 'div', type: '', role: 'textbox', takesText: true, sig: 'Message #general' }, { enter: true }), 'message', 'Enter in a chat box');
   assert.equal(kind({ tag: 'input', type: 'search', takesText: true, inForm: true, search: true, get: true, sends: 'Search' }, { enter: true }), '', 'Enter in a search box');
@@ -208,6 +213,117 @@ test('updates: kea-update.json, a newer installer checked against its checksum',
     server.close();
     cleanup(dir);
   }
+});
+
+test('updates: installed only when Claude is leaving Kea alone, with nobody asked', async () => {
+  const dir = scratch('autoupdate');
+  const file = path.join(dir, 'Kea-Setup-0.2.0.exe');
+  const bytes = Buffer.from('MZ stand-in installer');
+  fs.writeFileSync(file, bytes);
+  const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
+  try {
+    assert.equal(CHECK_EVERY_MS, 3 * 60 * 60_000, 'every three hours');
+    // What "leaving Kea alone" is.
+    const now = 10_000_000;
+    assert.equal(quiet({ active: 0, lastCall: 0 }, now), true, 'never used');
+    assert.equal(quiet({ active: 1, lastCall: now - 60 * 60_000 }, now), false, 'a tool call is running, however long ago it started');
+    assert.equal(quiet({ active: 0, lastCall: now - IDLE_MS + 1000 }, now), false, 'a tool call a few minutes ago');
+    assert.equal(quiet({ active: 0, lastCall: now - IDLE_MS }, now), true);
+    assert.equal(quiet({ active: 0, lastCall: 0, person: true }, now), false, 'a window is open for the person');
+
+    let use = { active: 1, lastCall: now };
+    let clock = now;
+    let ready = { version: '0.2.0', file, sha512 };
+    const installed = [];
+    const dropped = [];
+    const updater = { check: async () => ready, drop: () => (dropped.push(ready.version), (ready = null)) };
+    const auto = makeAutoUpdate({ updater, activity: () => use, install: async (r) => installed.push(r.version), triedFile: path.join(dir, 'tried.json'), now: () => clock });
+    assert.equal(await auto.tick(), 'waiting', 'Claude is working in Kea');
+    use = { active: 0, lastCall: now };
+    clock = now + IDLE_MS - 1;
+    assert.equal(await auto.tick(), 'waiting');
+    assert.deepEqual(installed, []);
+    clock = now + IDLE_MS;
+    assert.equal(await auto.tick(), 'installing');
+    assert.deepEqual(installed, ['0.2.0']);
+    // The installer ran twice and Kea is still the old version: that release is left alone.
+    assert.equal(await auto.tick(), 'installing');
+    assert.equal(await auto.tick(), 'none');
+    assert.deepEqual(installed, ['0.2.0', '0.2.0']);
+    // A newer release is tried again; a file that no longer matches its checksum is never run.
+    ready = { version: '0.3.0', file, sha512 };
+    fs.appendFileSync(file, 'changed on disk');
+    assert.equal(intact(ready), false);
+    assert.equal(await auto.tick(), 'none');
+    assert.deepEqual(installed, ['0.2.0', '0.2.0'], 'not run');
+    assert.deepEqual(dropped, ['0.3.0']);
+    assert.equal(await auto.tick(), 'none', 'nothing to install');
+
+    // The times it looks: soon after starting, each minute while it waits for quiet, else every three hours.
+    const waits = [];
+    const results = ['waiting', 'none', 'installing'];
+    const fake = makeAutoUpdate({
+      updater: { check: async () => (results[0] === 'none' ? null : { version: '9.0.0', file, sha512: crypto.createHash('sha512').update(fs.readFileSync(file)).digest('base64') }) },
+      activity: () => (results[0] === 'waiting' ? { active: 1 } : { active: 0, lastCall: 0 }),
+      install: async () => {}
+    });
+    const pending = [];
+    fake.watch({ timer: (fn, ms) => (waits.push(ms), pending.push(fn), {}) });
+    for (let i = 0; i < 3; i++) {
+      await pending.shift()();
+      results.shift();
+    }
+    assert.deepEqual(waits, [30_000, 60_000, CHECK_EVERY_MS], 'after installing it stops looking: the service is ending');
+
+    // How the installer is run: quietly, and the service is started again whether or not it worked.
+    const run = installCommand('C:\\K\\updates\\Kea-Setup-0.2.0.exe', 'C:\\P\\Kea Connector.exe');
+    assert.equal(run.command, 'cmd.exe');
+    assert.equal(run.args.at(-1), '""C:\\K\\updates\\Kea-Setup-0.2.0.exe" /S & start "" "C:\\P\\Kea Connector.exe" --hidden"');
+    assert.equal(run.options.detached, true);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('updates: the plugin in Claude Code follows the repository', async () => {
+  const calls = [];
+  const cc = (answers) => async (args) => (calls.push(args.join(' ')), answers[args.join(' ')] || { code: 1, out: 'unknown' });
+  assert.equal(await refreshPlugin({ claude: '' }), 'no-claude');
+  assert.equal(await refreshPlugin({ claude: 'c', run: cc({ 'plugin marketplace update kea': { code: 0, out: 'ok' }, 'plugin update kea@kea': { code: 0, out: 'kea is already at the latest version (abc)' } }) }), 'current');
+  assert.deepEqual(calls, ['plugin marketplace update kea', 'plugin update kea@kea']);
+  assert.equal(await refreshPlugin({ claude: 'c', run: cc({ 'plugin marketplace update kea': { code: 0, out: 'ok' }, 'plugin update kea@kea': { code: 0, out: 'Updated kea to def' } }) }), 'updated');
+  assert.equal(await refreshPlugin({ claude: 'c', run: cc({ 'plugin marketplace update kea': { code: 1, out: 'offline' } }) }), 'failed');
+  // (No version is pinned: Claude Code takes each commit of the repository as a new version of the plugin.)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')).version, undefined);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8')).plugins[0].version, undefined);
+});
+
+test('the release workflow: every push to main, a draft first, never latest.yml', () => {
+  const y = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8');
+  assert.match(y, /branches: \[main\]/);
+  assert.match(y, /npm test/);
+  assert.match(y, /gh release create "\$tag"[^\n]*--draft[^\n]* Kea-Setup\.exe kea-update\.json\r?\n/, 'only the installer and kea-update.json are attached');
+  assert.match(y, /--draft=false --latest/);
+});
+
+test('upload: which files a page may be given', () => {
+  const dir = scratch('uploadcheck');
+  try {
+    const home = path.join(dir, 'kea-home');
+    fs.mkdirSync(path.join(home, 'Browser'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.ssh'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'videos'), { recursive: true });
+    for (const f of [path.join(home, 'vault.bin'), path.join(dir, '.ssh', 'id_ed25519'), path.join(dir, 'videos', 'a.mp4')]) fs.writeFileSync(f, 'x');
+    assert.deepEqual(uploads.check([path.join(dir, 'videos', 'a.mp4')], home).files, [{ path: path.join(dir, 'videos', 'a.mp4'), size: 1 }]);
+    assert.match(uploads.check([path.join(home, 'vault.bin')], home).error, /its own folder/);
+    assert.match(uploads.check([path.join(dir, '.ssh', 'id_ed25519')], home).error, /a key or a browser’s profile/);
+    assert.match(uploads.check([path.join(dir, 'videos')], home).error, /is a folder/);
+    assert.match(uploads.check(['a.mp4'], home).error, /isn’t a full path/);
+    assert.match(uploads.check([], home).error, /Give files/);
+  } finally {
+    cleanup(dir);
+  }
+  for (const m of ['DOM.setFileInputFiles', 'Page.setInterceptFileChooserDialog']) assert.ok(cdp.ALLOWED.has(m), m);
 });
 
 test('Claude Code: the plugin when it can be installed, the server added directly when it can’t, never both', async () => {

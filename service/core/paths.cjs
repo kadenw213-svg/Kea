@@ -5,6 +5,7 @@
 //     vault.bin      the saved sign-ins, encrypted by Windows for this user
 //     Browser\       the profile folders of Kea's own Chrome or Edge window
 //     updates\       a downloaded update, before it is installed
+//     updating.json  written just before an update is installed: the plugin waits for the service to come back
 // It is not %APPDATA%\Kea: that folder belongs to the Kea desktop app from before, and Kea never touches it.
 // (plugin/server/bridge.cjs finds the same folder and pipe with its own copy of `home` and `pipeName`.)
 'use strict';

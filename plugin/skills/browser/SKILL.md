@@ -6,7 +6,7 @@ description: How to get work done in Kea's browser window - a real, signed-in Ch
 # Working in Kea's browser window
 
 Kea's tools (`open`, `read`, `click`, `type`, `press`, `select`, `script`, `screenshot`, `tabs`, `close_tab`, `wait`,
-`sign_in`, `vault_list`, `show_window`) drive a real browser window that belongs to Kea. It keeps its own sign-ins,
+`sign_in`, `vault_list`, `show_window`, `upload`) drive a real browser window that belongs to Kea. It keeps its own sign-ins,
 apart from the person's everyday browser, and stays signed in between sessions.
 
 ## The loop
@@ -45,6 +45,12 @@ The page's text is thin there. Work the way a person does with the keyboard:
 3. `read` the tab. The code editor is one control. `type` with that control as the target replaces the whole file.
 4. `press` `Control+S` to save. Run it from the editor's Run button; the first run shows Google's own permission
    screen, which the person allows (`show_window`).
+
+## Files
+
+`upload` gives the page files from this PC by their full paths: with no target it uses the page's own file box
+(often hidden), or give the button that opens the file chooser as the target. It posts nothing. For getting a video
+onto YouTube, Instagram or TikTok as a draft, use the `upload-draft` skill.
 
 ## What the person approves
 
