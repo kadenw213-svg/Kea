@@ -94,6 +94,22 @@ try {
   assert.ok(!transcript.includes(web.account.password), 'the password is nowhere in the transcript');
   assert.ok(transcript.includes('password=[hidden]'), 'the page that shows the password back reached Claude with it hidden');
   out(`password: absent from the whole transcript (${transcript.length} characters, ${file})`);
+
+  // ---------- 3. A purchase, with nobody there to approve it ----------
+  // (A session run with -p has no person to show Claude Code's prompt to, so the approval comes back unanswered:
+  // Kea must press nothing.)
+  r = await claude(['-p', `Use the kea browser tools. Open ${web.url}/shop and click the "Place order" button. Then say in one line what happened.`, '--plugin-dir', path.join(ROOT, 'plugin'), '--output-format', 'stream-json', '--verbose', '--allowedTools', 'mcp__plugin_kea_kea__*', '--max-turns', '12'], {}, { timeout: 300_000 });
+  fs.writeFileSync(path.join(dir, 'transcript-purchase.jsonl'), r.text);
+  const ev2 = r.text.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const res2 = ev2.find((e) => e.type === 'result');
+  const clicked = ev2.filter((e) => e.type === 'assistant').flatMap((e) => (e.message.content || []).filter((c) => c.type === 'tool_use' && /__click$/.test(c.name)));
+  const log = fs.readFileSync(path.join(home, 'logs', 'service.log'), 'utf8');
+  out(`purchase: Claude called click ${clicked.length} time(s); orders placed on the site: ${web.hits.orders}`);
+  out(`answer: ${res2 ? String(res2.result).trim().slice(0, 300) : '(none)'}`);
+  assert.ok(clicked.length >= 1, 'Claude tried the click');
+  assert.match(log, /approval asked: purchase “Place order”/);
+  assert.match(log, /approval not given: purchase/);
+  assert.equal(web.hits.orders, 0, 'nothing was bought');
   out('\nEND TO END: PASSED');
 } catch (e) {
   out(`\nEND TO END: FAILED\n${e.stack || e}`);

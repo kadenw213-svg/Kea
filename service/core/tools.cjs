@@ -455,6 +455,8 @@ function makeTools(deps) {
     },
 
     async sign_in(args) {
+      // (The plain window is still open for the person: go on waiting for it.)
+      if (browser.running() === 'plain') return say(await signInPlain(null, ''));
       const t = await tabOf(args);
       return say(await signIn(t));
     },
@@ -556,7 +558,7 @@ function makeTools(deps) {
     const r = await browser.signInPlain(url, { maxMs: 240_000 });
     if (r.error) return r.error;
     if (r.waiting) return 'A plain browser window is open for the person to sign in (this site turns away a sign-in typed by a program). Tell them: sign in there, then close that window. Call sign_in again to keep waiting.';
-    const again = browser.tab(t.id);
+    const again = t ? browser.tab(t.id) : browser.tab(current) || browser.tabs().slice(-1)[0];
     if (!again) return 'The person closed the sign-in window. Open the page again to carry on.';
     current = again.id;
     const s = await stateOf(again).catch(() => null);

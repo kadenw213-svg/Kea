@@ -100,7 +100,7 @@ export async function site({ account = { username: 'pat@example.test', password:
     if (u.pathname === '/login' && req.method === 'POST') {
       const f = await form(req);
       hits.logins.push(f.username);
-      if (f.username === account.username && f.password === account.password) return go('/account', { 'set-cookie': 'sid=ok; Path=/; HttpOnly' });
+      if (f.username === account.username && f.password === account.password) return go('/account', { 'set-cookie': 'sid=ok; Path=/; HttpOnly; Max-Age=86400' });
       return go('/login?err=1');
     }
     if (u.pathname === '/account') {
