@@ -54,7 +54,10 @@ async function startService(opts) {
   const server = await channel.serve({
     pipe,
     token,
-    hello: () => ({ version: opts.version, tools: tools.TOOLS, instructions: tools.INSTRUCTIONS }),
+    hello: (params) => {
+      log(`connected: ${String(params.client || '')}${params.caps && params.caps.elicitation ? ' (asks through Claude Code)' : ' (asks in Kea’s own window)'}`);
+      return { version: opts.version, tools: tools.TOOLS, instructions: tools.INSTRUCTIONS };
+    },
     handle: async (method, params, conn) => {
       if (method === 'tools/call') return tools.call(String(params.name || ''), params.arguments || {}, conn);
       if (method === 'status') return { version: opts.version, browser: browser.running(), tabs: browser.tabs().length, sites: vault.sites().length };

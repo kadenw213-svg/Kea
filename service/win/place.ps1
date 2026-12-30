@@ -19,6 +19,7 @@ public class KeaWin {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr h);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   public static List<IntPtr> Of(uint pid) {
     var list = new List<IntPtr>();
@@ -52,8 +53,14 @@ foreach ($h in [KeaWin]::Of([uint32]$ProcId)) {
     continue
   }
   if ($Leave -and [KeaWin]::GetForegroundWindow() -eq $h) {
-    [void][KeaWin]::ShowWindow($h, 6)   # minimize: the next window becomes the active one
-    [void][KeaWin]::ShowWindow($h, 4)   # back to its size, not active
+    # (It is the active window: the next window down takes the keyboard, then this one goes to the bottom.)
+    $next = [KeaWin]::GetWindow($h, 2)
+    while ($next -ne [IntPtr]::Zero -and (-not [KeaWin]::IsWindowVisible($next) -or [KeaWin]::IsIconic($next) -or [KeaWin]::GetWindowTextLength($next) -eq 0)) { $next = [KeaWin]::GetWindow($next, 2) }
+    if ($next -ne [IntPtr]::Zero) {
+      [KeaWin]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+      [KeaWin]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+      [void][KeaWin]::SetForegroundWindow($next)
+    }
   }
   # HWND_BOTTOM, SWP_NOSIZE | SWP_NOACTIVATE
   [void][KeaWin]::SetWindowPos($h, [IntPtr]1, $Left, $Top, 0, 0, 0x0011)

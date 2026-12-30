@@ -149,7 +149,7 @@ async function download(url, to) {
   await new Promise((r) => file.end(r));
   return hash.digest('base64');
 }
-/** Download Kea's installer, check it against the release's checksum and run it quietly. It starts the service. */
+/** Download Kea's installer, check it against the release's checksum and run it quietly. */
 async function install() {
   if (!takeLock()) return 'waiting';
   try {
@@ -166,7 +166,7 @@ async function install() {
     }
     log('Installing Kea’s service.');
     await new Promise((resolve, reject) => {
-      const p = spawn(exe, ['/S', '--force-run'], { stdio: 'ignore', windowsHide: true });
+      const p = spawn(exe, ['/S'], { stdio: 'ignore', windowsHide: true });
       p.once('error', reject);
       p.once('exit', (code) => (code ? reject(new Error(`the installer ended with code ${code}`)) : resolve()));
     });
@@ -183,16 +183,26 @@ async function startService() {
     spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     return 'started';
   }
-  const inst = readJson(path.join(home(), 'install.json'));
-  if (inst && inst.exe && fs.existsSync(inst.exe)) {
+  const run = () => {
+    const exe = installedExe();
+    if (!exe) return false;
     // (ELECTRON_RUN_AS_NODE may be set for this bridge itself; the service must start as the app.)
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
-    spawn(inst.exe, ['--hidden'], { detached: true, stdio: 'ignore', windowsHide: true, env }).unref();
-    return 'started';
-  }
+    spawn(exe, ['--hidden'], { detached: true, stdio: 'ignore', windowsHide: true, env }).unref();
+    return true;
+  };
+  if (run()) return 'started';
   if (process.env.KEA_NO_INSTALL === '1') throw new Error('Kea’s service isn’t installed.');
-  return install();
+  const r = await install();
+  if (r === 'installed' && !run()) throw new Error('the installer ran, but Kea’s service isn’t where it installs');
+  return r;
+}
+/** The installed service's program: where the service last said it is, or where the installer puts it. */
+function installedExe() {
+  const inst = readJson(path.join(home(), 'install.json'));
+  const programs = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Programs');
+  return [inst && inst.exe, path.join(programs, 'kea-connector', 'Kea Connector.exe'), path.join(programs, 'Kea Connector', 'Kea Connector.exe')].find((f) => f && fs.existsSync(f)) || '';
 }
 
 let svc = null;
@@ -319,4 +329,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { tryConnect, wire, home, pipeName, install, BRIDGE_VERSION };
+module.exports = { tryConnect, wire, home, pipeName, install, installedExe, BRIDGE_VERSION };

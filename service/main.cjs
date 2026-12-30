@@ -188,7 +188,8 @@ if (!app.requestSingleInstanceLock()) {
     drawTray();
 
     if (app.isPackaged) {
-      app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+      // (Starts with Windows. KEA_NO_AUTOSTART: an installer test that must leave nothing behind.)
+      if (process.env.KEA_NO_AUTOSTART !== '1') app.setLoginItemSettings({ openAtLogin: true, name: 'Kea Connector', args: ['--hidden'] });
       watchUpdates();
     }
     if (app.isPackaged || process.env.KEA_REGISTER === '1') {

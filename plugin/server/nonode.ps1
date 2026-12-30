@@ -14,6 +14,10 @@ function Get-KeaExe {
       if ($exe -and (Test-Path $exe)) { return $exe }
     } catch {}
   }
+  foreach ($dir in 'kea-connector', 'Kea Connector') {
+    $exe = Join-Path (Join-Path (Join-Path $env:LOCALAPPDATA 'Programs') $dir) 'Kea Connector.exe'
+    if (Test-Path $exe) { return $exe }
+  }
   return $null
 }
 
@@ -35,11 +39,8 @@ if (-not $exe) {
       throw 'The download did not match the release''s checksum.'
     }
     [Console]::Error.WriteLine('[kea] Installing Kea''s service.')
-    Start-Process -FilePath $setup -ArgumentList '/S', '--force-run' -Wait
-    for ($i = 0; $i -lt 120 -and -not $exe; $i++) {
-      Start-Sleep -Milliseconds 500
-      $exe = Get-KeaExe
-    }
+    Start-Process -FilePath $setup -ArgumentList '/S' -Wait
+    $exe = Get-KeaExe
   } catch {
     [Console]::Error.WriteLine("[kea] $($_.Exception.Message)")
     exit 1

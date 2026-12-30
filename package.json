@@ -10,7 +10,7 @@
     "test": "node scripts/snapshot.cjs --check && node --test --test-concurrency=1 test/*.test.mjs",
     "e2e": "node test/e2e/claude-code.mjs",
     "snapshot": "node scripts/snapshot.cjs",
-    "dist": "node scripts/snapshot.cjs && electron-builder --win --publish never && node scripts/update-file.cjs"
+    "dist": "node scripts/dist.cjs"
   },
   "devDependencies": {
     "electron": "^44.5.0",
@@ -51,7 +51,8 @@
       "runAfterFinish": true,
       "createDesktopShortcut": false,
       "createStartMenuShortcut": true,
-      "shortcutName": "Kea Connector"
+      "shortcutName": "Kea Connector",
+      "include": "build/installer.nsh"
     }
   }
 }
