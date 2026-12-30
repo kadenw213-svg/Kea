@@ -1,0 +1,12 @@
+{
+  "name": "kea",
+  "owner": { "name": "kadenw213-svg" },
+  "description": "Kea: a real, signed-in browser window and a password vault for Claude Code.",
+  "plugins": [
+    {
+      "name": "kea",
+      "source": "./plugin",
+      "description": "A real, signed-in browser window Claude drives on your PC. Kea types your saved sign-ins itself, so Claude never sees a password."
+    }
+  ]
+}

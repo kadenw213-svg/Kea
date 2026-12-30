@@ -1,0 +1,25 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<title>Kea</title>
+<link rel="stylesheet" href="kea.css">
+</head>
+<body>
+<h1>Sign in to <span class="site" id="site"></span></h1>
+<p>Kea types this into the site for Claude and keeps it for next time. Claude never sees your password.</p>
+<p class="note" id="note" hidden></p>
+<form id="form">
+  <label>Email or user name <input id="username" autocomplete="off" spellcheck="false"></label>
+  <label style="margin-top:10px">Password <input id="password" type="password" autocomplete="off"></label>
+</form>
+<div class="row">
+  <button class="link" id="self" type="button">I’ll sign in on the site myself</button>
+  <span class="grow"></span>
+  <button id="cancel" type="button">Cancel</button>
+  <button class="main" id="ok" type="submit" form="form">Sign in</button>
+</div>
+<script src="signin.js"></script>
+</body>
+</html>

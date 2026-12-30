@@ -72,6 +72,25 @@ export async function site({ account = { username: 'pat@example.test', password:
       );
     }
     if (u.pathname === '/more') return html('More', '<h1>More</h1><p>The second page.</p>');
+    // (A small site to crawl: a menu, an article, pages two links deep, a sitemap that names one more.)
+    if (u.pathname === '/docs' || u.pathname.startsWith('/docs/')) {
+      const nav = '<nav><a href="/docs">Docs home</a> <a href="/">Site</a></nav><footer>Footer words</footer>';
+      const docs = {
+        '/docs': '<main><h1>Guide</h1><p>Start <strong>here</strong>. See <a href="/docs/setup">Setup</a> and <a href="/docs/usage#top">Usage</a>.</p><ul><li>One</li><li>Two<ul><li>Nested</li></ul></li></ul><a href="/docs/logo.png">logo</a></main>',
+        '/docs/setup': '<main><h1>Setup</h1><p>Install it.</p><pre>npm install thing</pre><table><tr><th>Key</th><th>Value</th></tr><tr><td>port</td><td>8080</td></tr></table><a href="/docs/setup/advanced">Advanced</a></main>',
+        '/docs/usage': '<main><h1>Usage</h1><p>Run it.</p><a href="/docs/private/secret">Private</a></main>',
+        '/docs/setup/advanced': '<main><h1>Advanced</h1><p>Deep page.</p><a href="/docs/setup/advanced/deeper">Deeper</a></main>',
+        '/docs/setup/advanced/deeper': '<main><h1>Deeper</h1><p>Too deep.</p></main>',
+        '/docs/private/secret': '<main><h1>Private</h1></main>',
+        '/docs/orphan': '<main><h1>Orphan</h1><p>Only the sitemap names this page.</p></main>'
+      };
+      hits.crawled = (hits.crawled || []).concat(u.pathname);
+      if (docs[u.pathname]) return html(docs[u.pathname].match(/<h1>(.*?)<\/h1>/)[1], nav + docs[u.pathname]);
+    }
+    if (u.pathname === '/sitemap.xml') {
+      res.writeHead(200, { 'content-type': 'application/xml' });
+      return res.end(`<?xml version="1.0"?><urlset><url><loc>http://${req.headers.host}/docs/orphan</loc></url><url><loc>http://${req.headers.host}/shop</loc></url></urlset>`);
+    }
     if (u.pathname === '/search') return html('Search', `<h1>Results for ${String(u.searchParams.get('q') || '').replace(/</g, '')}</h1>`);
     if (u.pathname === '/login' && req.method === 'GET') {
       return html('Sign in', `<h1>Sign in</h1>${u.searchParams.get('err') ? '<p class="err">Wrong user name or password.</p>' : ''}

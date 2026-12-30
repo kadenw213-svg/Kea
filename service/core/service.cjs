@@ -48,7 +48,7 @@ async function startService(opts) {
     downloads: opts.downloads,
     log
   });
-  const tools = makeTools({ browser, vault, prompts: opts.prompts, log });
+  const tools = makeTools({ browser, vault, prompts: opts.prompts, files: opts.downloads, log });
   const pipe = paths.pipeName(home);
   const token = secret(home);
   const server = await channel.serve({

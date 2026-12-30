@@ -236,6 +236,35 @@ test('Kea’s browser window through the MCP server', { skip: !has && 'no Chrome
     assert.equal(web.hits.deleted, 1);
   });
 
+  await t.test('page_markdown: the page’s main part as markdown', async () => {
+    const r = await mcp.call('page_markdown', { url: `${web.url}/docs/setup` });
+    assert.match(r.text, /^# Setup$/m);
+    assert.match(r.text, /```\nnpm install thing\n```/);
+    assert.match(r.text, /\| Key \| Value \|\n\| --- \| --- \|\n\| port \| 8080 \|/);
+    assert.match(r.text, /\[Advanced\]\(http:\/\/127\.0\.0\.1:\d+\/docs\/setup\/advanced\)/);
+    assert.doesNotMatch(r.text, /Footer words|Docs home/, 'menus and footers are left out');
+    const home = await mcp.call('page_markdown', { url: `${web.url}/docs` });
+    assert.match(home.text, /Start \*\*here\*\*\. See \[Setup\]/);
+    assert.match(home.text, /- One\n- Two\n  - Nested/);
+  });
+
+  await t.test('crawl: links, depth, the sitemap, include and exclude, into a folder; going on later', async () => {
+    web.hits.crawled = [];
+    let r = await mcp.call('crawl', { url: `${web.url}/docs`, depth: 2, include: ['/docs'], exclude: ['/private'], pause_seconds: 0.5, max_pages: 3 });
+    assert.match(r.text, /Crawled 3 pages of 127\.0\.0\.1 into /);
+    const dir = /into (.+?) \(3 in the folder/.exec(r.text)[1];
+    assert.ok(fs.existsSync(path.join(dir, '001-docs.md')));
+    assert.match(fs.readFileSync(path.join(dir, '001-docs.md'), 'utf8'), /^---\nurl: http:\/\/127\.0\.0\.1:\d+\/docs\ntitle: "Guide"\n---\n\n# Guide/);
+    assert.match(r.text, /more addresses are waiting/);
+    r = await mcp.call('crawl', { url: `${web.url}/docs`, depth: 2, include: ['/docs'], exclude: ['/private'], pause_seconds: 0.5, folder: dir });
+    assert.match(r.text, /Nothing is left to read/);
+    const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+    const paths = index.pages.map((p) => new URL(p.url).pathname).sort();
+    assert.deepEqual(paths, ['/docs', '/docs/orphan', '/docs/setup', '/docs/setup/advanced', '/docs/usage'], 'the sitemap’s page is in; too deep, excluded, off the include list and files are out');
+    assert.equal(new Set(web.hits.crawled).size, web.hits.crawled.length, 'no page was read twice');
+    assert.ok(!web.hits.crawled.includes('/docs/private/secret'));
+  });
+
   await t.test('show_window brings the window forward and sends it back', async () => {
     let r = await mcp.call('show_window', {});
     assert.match(r.text, /in front of the person/);
