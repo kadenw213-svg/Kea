@@ -86,7 +86,16 @@ if (!app.requestSingleInstanceLock()) {
   }
   const prompts = {
     signIn: ({ site, note }) => ask('signin.html', { site, note: note || '' }, { width: 440, height: note ? 400 : 370, whenClosed: null, maxMs: 10 * 60_000 }),
-    approve: async ({ message, kind }) => (await ask('approve.html', { message, kind }, { width: 460, height: 330, whenClosed: false, maxMs: 10 * 60_000 })) === true
+    approve: async ({ message, kind }) => (await ask('approve.html', { message, kind }, { width: 460, height: 330, whenClosed: false, maxMs: 10 * 60_000 })) === true,
+    // (A batch of drafts, one tick each. Closed or left alone: no answer, and nothing is sent.)
+    approveBatch: async ({ items }) => {
+      const r = await ask('batch.html', { items: JSON.stringify(items) }, { width: 560, height: Math.min(700, 240 + 96 * items.length), whenClosed: null, maxMs: 30 * 60_000 });
+      return Array.isArray(r) && r.length === items.length ? r.map((x) => x === true) : null;
+    },
+    secret: async ({ what, help }) => {
+      const r = await ask('key.html', { what, help: help || '' }, { width: 480, height: 440, whenClosed: null, maxMs: 10 * 60_000 });
+      return typeof r === 'string' ? r : null;
+    }
   };
   function showVault() {
     if (vaultWin && !vaultWin.isDestroyed()) return vaultWin.focus();
@@ -215,6 +224,8 @@ if (!app.requestSingleInstanceLock()) {
     if (!app.isPackaged && process.env.KEA_CAPTURE) {
       await prompts.signIn({ site: 'example.com', note: process.env.KEA_CAPTURE_NOTE || '' });
       await prompts.approve({ kind: 'purchase', message: 'Claude wants Kea to press “Place order” on shop.example.com.\nThis looks like a purchase.\nThe page says: Order total: $19.99.\nPage: Checkout\nAllow it?' });
+      await prompts.approveBatch({ items: [{ heading: 'Reply on studio.youtube.com to Sam Rivers, who wrote “Where is this harbour? It looks like the one my grandfather fished from.”', text: 'It’s Port Isaac, in Cornwall. Thanks for watching!' }, { heading: 'Reply on studio.youtube.com to Dee, who wrote “What camera did you use?”', text: 'A Sony a6400 with the kit lens.' }, { heading: 'On instagram.com: answer to Robin’s message about the print', text: 'Yes, prints are open again from Monday. I’ll send you the link then.' }] });
+      await prompts.secret({ what: 'YouTube Data API key', help: 'From Google Cloud console: APIs & Services, Credentials, Create credentials, API key (with YouTube Data API v3 turned on). Kea reads comments with it. Replies still go through Kea’s browser window.' });
       app.quit();
     }
   });

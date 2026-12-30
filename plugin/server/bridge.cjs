@@ -15,7 +15,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-const BRIDGE_VERSION = '0.1.0';
+const BRIDGE_VERSION = '0.1.1';
 const RELEASES = process.env.KEA_RELEASE_URL || 'https://github.com/kadenw213-svg/kea/releases/latest/download';
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
@@ -263,9 +263,11 @@ const askClient = (method, params) =>
 
 onServiceAsk = async (method, params) => {
   if (method === 'elicit') {
-    // (An approval: a question with nothing to fill in. The person's choice is the answer.)
-    const r = await askClient('elicitation/create', { message: String(params.message || ''), requestedSchema: { type: 'object', properties: {} } });
-    return { action: (r && r.action) || 'cancel' };
+    // (An approval: a question with nothing to fill in, and the person's choice is the answer. A batch of drafts
+    // comes with a form, one tick per draft, and the ticks go back with the choice.)
+    const form = params.schema && typeof params.schema === 'object' ? params.schema : { type: 'object', properties: {} };
+    const r = await askClient('elicitation/create', { message: String(params.message || ''), requestedSchema: form });
+    return { action: (r && r.action) || 'cancel', content: (r && r.content && typeof r.content === 'object' && r.content) || {} };
   }
   throw new Error(`unknown ask ${method}`);
 };
@@ -279,7 +281,7 @@ const notReady = () => ({
 async function onRequest(m) {
   const { id, method, params = {} } = m;
   if (method === 'initialize') {
-    caps = { elicitation: !!(params.capabilities && params.capabilities.elicitation) };
+    caps = { elicitation: !!(params.capabilities && params.capabilities.elicitation), form: true };
     // (Start, or install, the service now; the answer doesn't wait for it beyond a moment.)
     const s = await service(2500);
     if (!s) service().then((x) => x && JSON.stringify(x.hello.tools) !== JSON.stringify(snapshot.tools) && out({ method: 'notifications/tools/list_changed' }));

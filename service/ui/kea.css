@@ -24,3 +24,8 @@ li:last-child { border-bottom: none; }
 li .who { color: var(--text-2); font-size: 13px; }
 li .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .empty { padding: 18px 14px; color: var(--text-2); }
+button:disabled { opacity: 0.5; cursor: default; }
+.drafts li { align-items: flex-start; }
+.drafts input[type=checkbox] { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; }
+.drafts label.grow { flex-direction: column; gap: 3px; color: var(--text); font-size: 14px; cursor: pointer; white-space: normal; overflow: visible; }
+.drafts .draft { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }

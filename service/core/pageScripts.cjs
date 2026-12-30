@@ -261,12 +261,32 @@ const DESCRIBE = (pick) => `(() => { ${pick}
       editor: !!el.closest('.monaco-editor'), cards, text, host: location.host, url: location.href, title: document.title
     };
   })()`;
+// What a send button would send, for social.cjs (a draft the person approved in a batch goes through without a
+// second question): the text in the box the control is, or the box beside it, and the words around that box.
+const COMPOSED = (pick) => `(() => { ${pick}
+    if (!el) return { ok: false };
+    const boxes = (root) => [...root.querySelectorAll('textarea, input[type=text], input:not([type]), [contenteditable=""], [contenteditable=true], [contenteditable=plaintext-only], [role=textbox]')].filter(vis);
+    const val = (b) => (typeof b.value === 'string' && /^(TEXTAREA|INPUT)$/.test(b.tagName) ? b.value : b.innerText || '');
+    const up1 = (e) => e.parentElement || (e.getRootNode() && e.getRootNode().host) || null;
+    let box = el.matches('textarea, input[type=text], input:not([type]), [role=textbox]') || el.isContentEditable ? el : null;
+    let scope = el;
+    for (let up = el, i = 0; !box && up && i < 8; up = up1(up), i++) { const b = boxes(up).filter((x) => val(x).trim()); if (b.length) { box = b[b.length - 1]; scope = up; } }
+    if (!box) return { ok: true, text: '', around: '', url: location.href };
+    let around = box.closest('[role=dialog], dialog');
+    if (!around) { around = scope; for (let i = 0; i < 4 && around.parentElement && around.parentElement !== document.body && (around.parentElement.innerText || '').length < 4000; i++) around = around.parentElement; }
+    return { ok: true, text: val(box), around: (around.innerText || '').slice(0, 6000), url: location.href };
+  })()`;
+const PICK_FOCUS = `${VIS_SRC} ${NAME_SRC} let el = document.activeElement; while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; if (el === document.body || el === document.documentElement) el = null;`;
+const PICK_AT = (x, y) => `${VIS_SRC} ${NAME_SRC} let el = document.elementFromPoint(${Number(x) || 0}, ${Number(y) || 0}); if (el) el = el.closest('a[href],button,input,select,textarea,[role=button],[role=link],[role=menuitem],[role=tab],summary,[contenteditable=true]') || el;`;
 /** The control numbered n in the last read, or the one with that name. */
 PAGE.describe = (target) => DESCRIBE(PAGE.find(target));
 /** The control that has the keyboard (where Enter would go). */
-PAGE.describeFocus = () => DESCRIBE(`${VIS_SRC} ${NAME_SRC} let el = document.activeElement; while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; if (el === document.body || el === document.documentElement) el = null;`);
+PAGE.describeFocus = () => DESCRIBE(PICK_FOCUS);
 /** The control at a point of the page as it is showing (a click by its place in a screenshot). */
-PAGE.describeAt = (x, y) => DESCRIBE(`${VIS_SRC} ${NAME_SRC} let el = document.elementFromPoint(${Number(x) || 0}, ${Number(y) || 0}); if (el) el = el.closest('a[href],button,input,select,textarea,[role=button],[role=link],[role=menuitem],[role=tab],summary,[contenteditable=true]') || el;`);
+PAGE.describeAt = (x, y) => DESCRIBE(PICK_AT(x, y));
+PAGE.composed = (target) => COMPOSED(PAGE.find(target));
+PAGE.composedFocus = () => COMPOSED(PICK_FOCUS);
+PAGE.composedAt = (x, y) => COMPOSED(PICK_AT(x, y));
 /** Where a control is in the window, for a real mouse click on it. */
 PAGE.place = (target) => `(() => { ${PAGE.find(target)}
     if (!el) return { ok: false };

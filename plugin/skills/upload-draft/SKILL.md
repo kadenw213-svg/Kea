@@ -39,10 +39,14 @@ draft (or at the last screen before posting). You never press the button that ma
    seen by nobody else. Never choose Public or Unlisted, and never "Publish" or "Schedule", unless they asked.
 7. Tell the person where it is: Content, at the top, marked Draft or Private.
 
-## Instagram, through Meta Business Suite (drafts)
+## Instagram, through Meta Business Suite (drafts): the route to use first
 
-This needs an Instagram professional account (Creator or Business) linked to a Facebook Page. A personal account
-can't be used here: say so, and use Instagram's own site below.
+A business or creator account can save a real draft here, so use this route whenever the account is one. It is the
+only way to leave an Instagram post as a draft from a computer.
+
+- It needs an Instagram professional account (Business or Creator) linked to a Facebook Page. If Business Suite
+  opens and lists the Instagram account under "Post to", it is one.
+- A personal account can't be used here: say so, and use Instagram's own site below, which keeps no drafts.
 
 1. `open` `https://business.facebook.com/latest/home`. Signed out: `sign_in`.
 2. `click` "Create reel" (a video) or "Create post" (pictures). Check that the Instagram account is the one ticked
@@ -55,7 +59,8 @@ can't be used here: say so, and use Instagram's own site below.
 
 ## Instagram's own site (personal accounts: no drafts)
 
-Instagram on the web keeps no drafts. Take it to the last screen and hand over.
+Only when Business Suite can't be used. Instagram on the web keeps no drafts. Take it to the last screen and hand
+over.
 
 1. `open` `https://www.instagram.com`. Signed out: `sign_in`.
 2. `click` "Create" (or "New post"), then "Post". A box opens with "Select from computer".

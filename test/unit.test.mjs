@@ -375,3 +375,33 @@ test('the instructions and tools fit what Claude Code shows', () => {
   assert.deepEqual(snap.tools, TOOLS, 'run `npm run snapshot`');
   assert.equal(snap.instructions, INSTRUCTIONS);
 });
+
+test('social: what counts as the approved text, a comment’s id, the question for a batch', () => {
+  const social = require('../service/core/social.cjs');
+  assert.ok(social.sameText('Thanks for watching!', 'Thanks for watching!'));
+  assert.ok(social.sameText('Thanks\u00a0for watching!\r\n', 'Thanks for watching!'), 'the spaces and line ends a page gives back');
+  assert.ok(social.sameText('@dee.w Thanks for watching!', 'Thanks for watching!'), 'after the name a site puts in a reply box');
+  assert.ok(!social.sameText('Thanks for watching! Subscribe!', 'Thanks for watching!'));
+  assert.ok(!social.sameText('thanks for watching!', 'Thanks for watching!'));
+  assert.ok(!social.sameText('Buy now @dee Thanks for watching!', 'Thanks for watching!'));
+  assert.ok(!social.sameText('@dee @sam Thanks for watching!', 'Thanks for watching!'));
+  assert.ok(!social.sameText('', ''));
+  const items = [{ author: 'Mo', text: 'First!', link: '' }, { author: 'Mo', text: 'First!', link: '' }, { author: 'Lee', text: 'First!', link: '' }];
+  const ids = social.idsFor('example.com', items);
+  assert.equal(new Set(ids).size, 3);
+  assert.match(ids[0], /^c[0-9a-f]{7}$/);
+  assert.equal(ids[1], `${ids[0]}-2`);
+  assert.deepEqual(social.idsFor('example.com', items), ids, 'the same list gives the same ids');
+  assert.notEqual(social.idsFor('other.example', items)[0], ids[0]);
+  for (const u of ['https://www.youtube.com/watch?v=abcdefghijk&t=3', 'https://youtu.be/abcdefghijk', 'https://www.youtube.com/shorts/abcdefghijk', 'https://studio.youtube.com/video/abcdefghijk/comments']) assert.equal(social.videoId(u), 'abcdefghijk', u);
+  assert.equal(social.videoId('https://studio.youtube.com/channel/UC123/comments'), '');
+  assert.equal(social.instagramCode('https://www.instagram.com/reel/Cabc123/'), 'Cabc123');
+  const q = social.batchQuestion([{ heading: 'Reply on example.com to Mo, who wrote “First!”', text: 'Welcome' }, { heading: 'On example.com: a new post', text: 'Hello' }]);
+  assert.match(q.message, /^Claude drafted 2 messages[^\n]*\n\n1\. Reply on example\.com to Mo, who wrote “First!”\n {3}“Welcome”\n2\. On example\.com: a new post\n {3}“Hello”$/);
+  assert.deepEqual(Object.keys(q.schema.properties), ['send_1', 'send_2']);
+  // (The API keys are kept under names no website can have: a sign-in is never typed from them.)
+  for (const a of Object.values(social.APIS)) assert.match(a.vault, /\.invalid$/);
+  const y = fs.readFileSync(path.join(ROOT, 'plugin', 'skills', 'social', 'SKILL.md'), 'utf8');
+  assert.match(y, /approve_batch/);
+  assert.match(y, /never on a timer/i);
+});

@@ -6,7 +6,7 @@ description: How to get work done in Kea's browser window - a real, signed-in Ch
 # Working in Kea's browser window
 
 Kea's tools (`open`, `read`, `click`, `type`, `press`, `select`, `script`, `screenshot`, `tabs`, `close_tab`, `wait`,
-`sign_in`, `vault_list`, `show_window`, `upload`) drive a real browser window that belongs to Kea. It keeps its own sign-ins,
+`sign_in`, `vault_list`, `show_window`, `upload`, `comments`, `approve_batch`, `reply`) drive a real browser window that belongs to Kea. It keeps its own sign-ins,
 apart from the person's everyday browser, and stays signed in between sessions.
 
 ## The loop
@@ -57,6 +57,9 @@ onto YouTube, Instagram or TikTok as a draft, use the `upload-draft` skill.
 Kea itself asks the person before a click or Enter that buys something, sends a message, post or email to other
 people, or deletes something large. Use `click` or `press` for those buttons, never `script`. When the person says
 no, stop that action and tell them.
+
+Several replies or messages at once: draft them all and ask once with `approve_batch` (the `social` skill has the
+steps). The person ticks which to send, and Kea lets those through unchanged with no second question.
 
 Everything else they asked for, do without asking.
 

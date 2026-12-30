@@ -47,7 +47,7 @@ const form = (req) =>
 
 /** The stand-in site. `account`: the one sign-in it accepts. → { url, hits, close() }. */
 export async function site({ account = { username: 'pat@example.test', password: 'Corr3ct-Horse!battery' } } = {}) {
-  const hits = { orders: 0, sent: [], deleted: 0, logins: [], uploads: [], drafts: [], published: 0, shared: 0 };
+  const hits = { orders: 0, sent: [], deleted: 0, logins: [], uploads: [], drafts: [], published: 0, shared: 0, replies: [], dms: [], api: [] };
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://x');
     const signedIn = /(^|; )sid=ok/.test(req.headers.cookie || '');
@@ -193,6 +193,94 @@ export async function site({ account = { username: 'pat@example.test', password:
       res.writeHead(204);
       return res.end();
     }
+    // (Stand-ins for social sites: a studio whose comments are marked up as YouTube Studio's are, a feed whose
+    // comments are only told apart by their Reply buttons, a message box, and the two APIs. Every post is recorded.)
+    if (u.pathname === '/social/studio') {
+      return html('Stand-in Studio comments', `<h1>Channel comments</h1><input type="search" aria-label="Search comments"><div id="list"></div>
+        <script>
+          const data = [['k1', 'Sam Rivers', 'Where is this harbour?', '2 days ago'], ['k2', 'Dee', 'What camera did you use?', '1 day ago'], ['k3', 'Mo', 'First!', '3 hours ago'], ['k4', 'Lee', 'First!', '1 hour ago']];
+          for (const [id, author, text, time] of data) {
+            const c = document.createElement('ytcp-comment');
+            c.style.display = 'block';
+            c.innerHTML = '<a id="name" href="/channel/' + id + '"></a> <span class="published-time-text">' + time + '</span><div id="content-text"></div><button aria-label="Like">+1</button> <button class="open">Reply</button><div class="slot"></div>';
+            c.querySelector('#name').textContent = author;
+            c.querySelector('#content-text').textContent = text;
+            c.querySelector('.open').onclick = () => {
+              c.querySelector('.slot').innerHTML = '<textarea aria-label="Add a reply..."></textarea> <button class="cancel">Cancel</button> <button class="send">Reply</button>';
+              const box = c.querySelector('textarea');
+              if (id === 'k2') box.value = '@Dee ';
+              box.focus();
+              c.querySelector('.send').onclick = async () => {
+                await fetch('/social/post', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ to: id, text: box.value }) });
+                c.querySelector('.slot').innerHTML = '<p class="mine">You replied.</p>';
+              };
+            };
+            const thread = document.createElement('ytcp-comment-thread');
+            thread.style.display = 'block';
+            thread.append(c);
+            document.getElementById('list').append(thread);
+          }
+        </script>`);
+    }
+    if (u.pathname === '/social/feed') {
+      return html('Stand-in feed', `<h1>Harbour reel</h1><ul id="list">
+          <li data-id="f1"><strong>robin</strong> <span>5h</span><p>Love this reel</p><button>Like</button> <button>Reply</button></li>
+          <li data-id="f2"><strong>casey.w</strong> <span>2h</span><p>Is that Port Isaac?</p><button>Like</button> <button>Reply</button></li>
+        </ul><div id="composer"></div>
+        <script>
+          for (const li of document.querySelectorAll('#list li')) li.querySelectorAll('button')[1].onclick = () => {
+            const who = li.querySelector('strong').textContent;
+            document.getElementById('composer').innerHTML = '<div contenteditable="true" role="textbox" aria-label="Add a comment" style="min-height:24px;border:1px solid #999"></div><button>Post</button>';
+            const box = document.querySelector('#composer [contenteditable]');
+            box.textContent = '@' + who + ' ';
+            box.focus();
+            document.querySelector('#composer button').onclick = async () => {
+              await fetch('/social/post', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ to: li.dataset.id, text: box.innerText }) });
+              document.getElementById('composer').innerHTML = '';
+            };
+          };
+        </script>`);
+    }
+    if (u.pathname === '/social/inbox') {
+      return html('Stand-in inbox', `<h1>Messages</h1><div id="thread"><p><b>Robin</b>: Are prints open again?</p></div>
+        <textarea aria-label="Message"></textarea> <button id="send">Send</button>
+        <script>
+          document.getElementById('send').onclick = async () => {
+            const box = document.querySelector('textarea');
+            await fetch('/social/dm', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ text: box.value }) });
+            document.getElementById('thread').insertAdjacentHTML('beforeend', '<p><b>You</b>: sent</p>');
+            box.value = '';
+          };
+        </script>`);
+    }
+    if (u.pathname === '/social/post' && req.method === 'POST') {
+      hits.replies.push({ ...(await form(req)), at: Date.now() });
+      res.writeHead(204);
+      return res.end();
+    }
+    if (u.pathname === '/social/dm' && req.method === 'POST') {
+      hits.dms.push((await form(req)).text);
+      res.writeHead(204);
+      return res.end();
+    }
+    if (u.pathname.startsWith('/api/')) {
+      const json = (o, code = 200) => {
+        res.writeHead(code, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(o));
+      };
+      hits.api.push({ method: req.method, path: u.pathname, key: u.searchParams.get('key') || u.searchParams.get('access_token') || '', message: u.searchParams.get('message') || '' });
+      const key = u.searchParams.get('key') || u.searchParams.get('access_token');
+      if (!/^good-/.test(key || '')) return json({ error: { message: 'API key not valid. Please pass a valid API key.' } }, 400);
+      if (u.pathname === '/api/youtube/i18nLanguages') return json({ items: [] });
+      if (u.pathname === '/api/youtube/commentThreads') {
+        return json({ items: [{ snippet: { topLevelComment: { id: 'Ugx1', snippet: { authorDisplayName: '@samrivers', textOriginal: 'Where is this harbour?', publishedAt: '2026-12-28T10:00:00Z' } } }, replies: { comments: [{ id: 'Ugx1.r1', snippet: { authorDisplayName: '@dee', textOriginal: 'Cornwall, I think', publishedAt: '2026-12-29T08:00:00Z' } }] } }] });
+      }
+      if (u.pathname === '/api/meta/me') return json({ id: 'P1', instagram_business_account: { id: 'IG1', username: 'harbourfilms' } });
+      if (u.pathname === '/api/meta/IG1/media') return json({ data: [{ id: 'M1', caption: 'Harbour at nine', permalink: 'https://www.instagram.com/reel/Cabc123/', shortcode: 'Cabc123', comments_count: 2 }, { id: 'M2', caption: 'Quiet one', permalink: 'https://www.instagram.com/p/Cquiet/', shortcode: 'Cquiet', comments_count: 0 }] });
+      if (u.pathname === '/api/meta/M1/comments') return json({ data: [{ id: 'C1', text: 'Love this reel', username: 'robin', timestamp: '2026-12-29T09:00:00+0000', replies: { data: [{ id: 'C1a', text: 'Same', username: 'casey.w', timestamp: '2026-12-29T10:00:00+0000' }] } }] });
+      if (u.pathname === '/api/meta/C1/replies' && req.method === 'POST') return json({ id: 'C9' });
+      return json({ error: { message: 'Unsupported request' } }, 400);
+    }
     res.writeHead(404);
     res.end('not found');
   });
@@ -201,24 +289,28 @@ export async function site({ account = { username: 'pat@example.test', password:
 }
 
 /** The service, in this process, on a scratch home. `prompts`: what the person would answer. */
-export async function testService({ home, prompts = {}, windowMode = 'offscreen' } = {}) {
+export async function testService({ home, prompts = {}, windowMode = 'offscreen', apis, replyGapMs } = {}) {
   process.env.KEA_HOME = home;
   const { startService } = require('../service/core/service.cjs');
-  const asked = { signIn: [], approve: [] };
+  const asked = { signIn: [], approve: [], approveBatch: [], secret: [] };
   const svc = await startService({
     version: '0.0.0-test',
     safe: fakeSafe(),
     windowMode,
+    apis,
+    replyGapMs,
     downloads: () => path.join(home, 'Downloads'),
     prompts: {
       signIn: async (q) => (asked.signIn.push(q), prompts.signIn ? prompts.signIn(q) : null),
-      approve: async (q) => (asked.approve.push(q), prompts.approve ? prompts.approve(q) : false)
+      approve: async (q) => (asked.approve.push(q), prompts.approve ? prompts.approve(q) : false),
+      approveBatch: async (q) => (asked.approveBatch.push(q), prompts.approveBatch ? prompts.approveBatch(q) : null),
+      secret: async (q) => (asked.secret.push(q), prompts.secret ? prompts.secret(q) : null)
     }
   });
   return { ...svc, asked };
 }
 
-/** An MCP client that starts the bridge as Claude Code does. `elicit(message)` → 'accept' | 'decline' | 'cancel'; leave it out for a client with no elicitation. */
+/** An MCP client that starts the bridge as Claude Code does. `elicit(message, params)` → 'accept' | 'decline' | 'cancel', or { action, content } for a form; leave it out for a client with no elicitation. */
 export async function mcpClient({ home, elicit, env = {}, command = process.execPath, args = [path.join(ROOT, 'plugin', 'server', 'bridge.cjs')] } = {}) {
   const child = spawn(command, args, { env: { ...process.env, KEA_HOME: home, KEA_NO_INSTALL: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
   const waiting = new Map();
@@ -240,7 +332,7 @@ export async function mcpClient({ home, elicit, env = {}, command = process.exec
       if (m.method && m.id !== undefined) {
         if (m.method === 'elicitation/create') {
           elicited.push(m.params);
-          Promise.resolve(elicit ? elicit(m.params.message, m.params) : 'cancel').then((action) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { action, ...(action === 'accept' ? { content: {} } : {}) } })}\n`));
+          Promise.resolve(elicit ? elicit(m.params.message, m.params) : 'cancel').then((a) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: m.id, result: typeof a === 'string' ? { action: a, ...(a === 'accept' ? { content: {} } : {}) } : a })}\n`));
         }
       } else if (m.method) notes.push(m);
       else if (waiting.has(m.id)) {

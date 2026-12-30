@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'">
+<title>Kea</title>
+<link rel="stylesheet" href="kea.css">
+</head>
+<body>
+<h1>Connect with a <span id="what"></span></h1>
+<p id="help"></p>
+<p>Kea keeps it on this PC, encrypted by Windows. Claude never sees it.</p>
+<form id="form">
+  <label><span id="label"></span> <input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+</form>
+<div class="row">
+  <span class="grow"></span>
+  <button id="cancel" type="button">Cancel</button>
+  <button class="main" id="ok" type="submit" form="form">Connect</button>
+</div>
+<script src="key.js"></script>
+</body>
+</html>

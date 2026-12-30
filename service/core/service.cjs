@@ -48,7 +48,7 @@ async function startService(opts) {
     downloads: opts.downloads,
     log
   });
-  const tools = makeTools({ browser, vault, prompts: opts.prompts, files: opts.downloads, log });
+  const tools = makeTools({ browser, vault, prompts: opts.prompts, files: opts.downloads, apis: opts.apis, replyGapMs: opts.replyGapMs, log });
   const pipe = paths.pipeName(home);
   const token = secret(home);
   // (What Claude is doing with Kea now: the updater installs only when it is nothing.)

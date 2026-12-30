@@ -33,6 +33,9 @@ Kea needs Windows 10 or 11 and Chrome or Edge.
 | `upload` | Give a page files from your PC (a video, a picture): through its file box, or the button that opens the file chooser |
 | `page_markdown` | A page as clean markdown |
 | `crawl` | A whole site into a folder of markdown files: links, sitemap, depth, include and exclude |
+| `comments` | The comments on a page as a list (YouTube and its Studio, Instagram, TikTok, Reddit, X, any page with Reply buttons), or through the site's API when you connected one |
+| `approve_batch`, `reply` | Every drafted reply in front of you in one question, a tick each; then only the ticked ones are sent, word for word, one at a time |
+| `connect_api` | Connect a YouTube Data API key or a Meta Graph API token; Kea asks you for it in its own window and Claude never sees it |
 
 The window is a real Chrome (or Edge) on a profile that belongs to Kea, so it works on sites that need a real,
 signed-in browser: Google Sheets, Docs, Forms and Apps Script, dashboards, admin consoles. It is separate from your
@@ -75,14 +78,37 @@ buttons so that you are asked, but that is an instruction, not a lock. Messages 
 When Claude Code runs with nobody there to answer (a scheduled or `-p` run), an approval gets no answer and nothing
 is pressed.
 
+## Comments and replies
+
+Claude can read the comments and messages on your accounts in Kea's window: `comments` lists them with who wrote
+each and when. Reading asks you nothing.
+
+Replies are messages to other people, so you approve them, all at once:
+
+1. Claude drafts every reply and puts them to you in one question. Each has the comment it answers (as Kea read
+   it from the page) and the exact text, with a tick.
+2. You leave ticked the ones to send: all, some or none.
+3. Kea sends only those, exactly as written, one at a time with a few seconds between. A reply you didn't tick, a
+   reworded one, or one aimed at another comment is refused. An approval is used once and lasts two hours.
+
+The same goes for direct messages: the approved text goes through the site's Send button once; any other text asks
+you as usual. With nobody there to answer (a scheduled run), nothing is approved and nothing is sent.
+
+Kea never posts on a timer. Instagram, X and LinkedIn ban automated posting and commenting through a browser and
+close accounts for it; replies you approved, sent one by one, are not that.
+
+Kea reads the site's own page by default. If you connect a YouTube Data API key or a Meta Graph API token
+(`connect_api`), comments are read through the API, and Instagram replies are posted through it. Kea says which way
+it used. The plugin's `social` skill tells Claude where each site keeps its comments and messages.
+
 ## Uploading, and drafts
 
 `upload` hands a page a file. It posts nothing. Saving a draft needs no approval; Post, Share, Publish and Schedule
 ask you first, like every message to other people.
 
 The plugin's `upload-draft` skill has the steps for getting a video onto YouTube Studio, Instagram (through Meta
-Business Suite, which needs a professional account; on Instagram's own site Kea stops at the Share screen and brings
-the window to you) and TikTok Studio as a draft you review.
+Business Suite for a business or creator account, which saves a real draft; on Instagram's own site, for a personal
+account, Kea stops at the Share screen and brings the window to you) and TikTok Studio as a draft you review.
 
 Kea never gives a page a file from its own folder, a key folder (`.ssh`, `.aws`) or a browser's profile.
 
@@ -129,7 +155,7 @@ npm run e2e       # a real Claude Code session using the plugin (uses your Claud
 npm run dist      # Kea-Setup.exe and kea-update.json, into %LOCALAPPDATA%\KeaBuild\kea
 ```
 
-- `plugin/` is the Claude Code plugin: the MCP server (`server/bridge.cjs`, no dependencies) and a skill.
+- `plugin/` is the Claude Code plugin: the MCP server (`server/bridge.cjs`, no dependencies) and the skills.
 - `service/` is the background service (Electron): `core/` holds the vault, the browser window, the tools, the
   approvals, the updater.
 - A release is `Kea-Setup.exe` and `kea-update.json` attached to a GitHub release, made by the workflow on every
